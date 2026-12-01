@@ -4,6 +4,7 @@ import type { SettingKey, SettingRow, Settings } from './types'
 
 export const DEFAULT_SETTINGS: Settings = {
   monthStartDay: 1,
+  paydayWeekend: 'none',
   hideBalance: false,
   dailyReminderTime: '21:00',
   onboarded: false,

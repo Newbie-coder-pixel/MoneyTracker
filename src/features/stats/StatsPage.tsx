@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CalendarDays, ChartSpline, ChevronLeft, ChevronRight, Download } from 'lucide-react'
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { EmptyState } from '../../components/EmptyState'
@@ -13,6 +13,7 @@ import {
   monthPeriodByKey,
   monthPeriodLabel,
   monthPeriodOf,
+  periodConfig,
   periodLength,
   shiftMonthKey,
   shiftWeek,
@@ -38,7 +39,8 @@ export default function StatsPage() {
   })
 
   const today = todayKey()
-  const startDay = data?.settings.monthStartDay ?? 1
+  const settings = data?.settings
+  const startDay = useMemo(() => (settings ? periodConfig(settings) : 1), [settings])
   const currentWeek = weekPeriodOf(today)
   const currentMonth = monthPeriodOf(today, startDay)
   const periodParam = params.get('p')

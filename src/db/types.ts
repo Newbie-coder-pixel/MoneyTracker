@@ -3,6 +3,9 @@ export type DateKey = string
 /** Local time, `HH:mm`. */
 export type TimeKey = string
 
+/** Where the payday goes when it falls on a Saturday or Sunday. */
+export type WeekendRule = 'before' | 'after' | 'none'
+
 export type WalletType = 'cash' | 'ewallet' | 'bank' | 'credit'
 
 export interface Wallet {
@@ -149,7 +152,14 @@ export interface Reminder {
 }
 
 export interface Settings {
+  /** Payday, 1–31 (29–31 clamp to the month's end; 31 = "akhir bulan"). Month periods start here. */
   monthStartDay: number
+  /** Where a weekend payday goes; 'none' keeps the date (the default, a plain start day). */
+  paydayWeekend: WeekendRule
+  /** One-off period starts (salary early before a holiday), keyed by period key `YYYY-MM`. */
+  periodOverrides?: Record<string, DateKey>
+  /** The payday has been chosen (onboarding or settings) or the Beranda prompt was dismissed. */
+  paydayPromptDone?: boolean
   hideBalance: boolean
   dailyReminderTime: TimeKey
   pinHash?: string

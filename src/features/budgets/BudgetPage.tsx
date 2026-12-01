@@ -13,7 +13,7 @@ import { TOTAL_BUDGET_ID, type Budget, type Category } from '../../db/types'
 import { budgetLevel, budgetPercent, perDayAllowance, type BudgetLevel } from '../../lib/budget'
 import { todayKey } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
-import { daysRemaining, monthPeriodByKey, monthPeriodLabel, monthPeriodOf, shiftMonthKey, type Period } from '../../lib/period'
+import { daysRemaining, monthPeriodByKey, monthPeriodLabel, monthPeriodOf, periodConfig, shiftMonthKey, type Period } from '../../lib/period'
 import { announceBudgetAlerts } from './announce'
 
 const LEVEL = {
@@ -28,8 +28,9 @@ export function BudgetPage() {
   const settings = useSettings()
   const [offset, setOffset] = useState(0)
   if (!settings) return <AppHeader title="Budget" back />
-  const current = monthPeriodOf(todayKey(), settings.monthStartDay)
-  const period = monthPeriodByKey(shiftMonthKey(current.key, offset), settings.monthStartDay)
+  const rule = periodConfig(settings)
+  const current = monthPeriodOf(todayKey(), rule)
+  const period = monthPeriodByKey(shiftMonthKey(current.key, offset), rule)
   return <BudgetView period={period} currentKey={current.key} offset={offset} setOffset={setOffset} />
 }
 

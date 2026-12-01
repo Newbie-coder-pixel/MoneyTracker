@@ -9,28 +9,35 @@ import { db } from '../../db/schema'
 import { CASH_WALLET_ID } from '../../db/seed'
 import { setSetting } from '../../db/settings'
 import { saveWallet } from '../../db/wallets'
+import { savePayday } from '../../db/payday'
 import { todayKey } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
 import { isIOS, isStandalone } from '../../pwa/install-prompt'
 import { enablePush } from '../../pwa/push'
 import { RestorePanel } from '../backup/RestorePanel'
+import { choiceToSetting, type PaydayChoice } from '../settings/payday'
+import { PaydayPicker } from '../settings/PaydayPicker'
 import { BANK_NAMES, EWALLET_NAMES } from '../wallets/walletTypes'
 
-type Step = 'install' | 'welcome' | 'restore' | 'wallets' | 'reminder'
+type Step = 'install' | 'welcome' | 'restore' | 'payday' | 'wallets' | 'reminder'
 
 const finish = () => setSetting('onboarded', true)
+const STEPS = 4
 
 type OptionalWalletValue = { on: boolean; name: string; custom: boolean; balance: number }
 const OTHER = '__other__'
 /** "Lainnya (tulis sendiri)" was chosen but no name typed yet. */
 const missingName = (w: OptionalWalletValue) => w.on && w.custom && !w.name.trim()
 
-/** First-run flow (FR-10.4): welcome → wallets & opening balances → reminder. */
+/**
+ * First-run flow (FR-10.4): welcome → payday → wallets & opening balances → reminder.
+ * The payday step is an addition to the PRD: every month period follows it.
+ */
 export function Onboarding() {
   // iPhone in Safari: installed app and Safari don't share storage, so guide installation first (FR-10.5).
   const [step, setStep] = useState<Step>(isIOS() && !isStandalone() ? 'install' : 'welcome')
-  const stepNumber = { install: 0, welcome: 1, restore: 1, wallets: 2, reminder: 3 }[step]
-  const back: Partial<Record<Step, Step>> = { restore: 'welcome', wallets: 'welcome', reminder: 'wallets' }
+  const stepNumber = { install: 0, welcome: 1, restore: 1, payday: 2, wallets: 3, reminder: 4 }[step]
+  const back: Partial<Record<Step, Step>> = { restore: 'welcome', payday: 'welcome', wallets: 'payday', reminder: 'wallets' }
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
@@ -42,12 +49,12 @@ export function Onboarding() {
               <ChevronLeft className="size-5" aria-hidden="true" />
             </button>
           )}
-          <span className="label-caps flex-1">{stepNumber > 0 ? `Langkah ${stepNumber} dari 3` : 'Sebelum mulai'}</span>
+          <span className="label-caps flex-1">{stepNumber > 0 ? `Langkah ${stepNumber} dari ${STEPS}` : 'Sebelum mulai'}</span>
           <span className="label-caps">Money Tracker</span>
         </div>
         {stepNumber > 0 && (
           <div className="mt-1 flex gap-2" aria-hidden="true">
-            {[1, 2, 3].map((n) => (
+            {Array.from({ length: STEPS }, (_, i) => i + 1).map((n) => (
               <span key={n} className={`h-1 flex-1 rounded-full ${n <= stepNumber ? 'bg-primary' : 'bg-border'}`} />
             ))}
           </div>
@@ -55,7 +62,7 @@ export function Onboarding() {
       </header>
 
       {step === 'install' && <InstallStep onContinue={() => setStep('welcome')} />}
-      {step === 'welcome' && <WelcomeStep onNext={() => setStep('wallets')} onRestore={() => setStep('restore')} />}
+      {step === 'welcome' && <WelcomeStep onNext={() => setStep('payday')} onRestore={() => setStep('restore')} />}
       {step === 'restore' && (
         <div className="flex-1 space-y-4">
           <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">Pulihkan data</h1>
@@ -63,6 +70,7 @@ export function Onboarding() {
           <RestorePanel allowMerge={false} onRestored={() => void finish()} />
         </div>
       )}
+      {step === 'payday' && <PaydayStep onNext={() => setStep('wallets')} />}
       {step === 'wallets' && <WalletsStep onNext={() => setStep('reminder')} />}
       {step === 'reminder' && <ReminderStep />}
 
@@ -160,6 +168,33 @@ function WelcomeStep({ onNext, onRestore }: { onNext: () => void; onRestore: () 
   )
 }
 
+function PaydayStep({ onNext }: { onNext: () => void }) {
+  const [choice, setChoice] = useState<PaydayChoice | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const save = async () => {
+    if (!choice) return
+    setSaving(true)
+    const { day, weekend } = choiceToSetting(choice)
+    await savePayday(day, weekend)
+    onNext()
+  }
+
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <p className="label-caps">Langkah 2: Gajian</p>
+      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">Kapan kamu gajian?</h1>
+      <p className="text-sm text-text-muted">Bulan di aplikasi dihitung dari gajian ke gajian, jadi gaji, budget, dan statistik ada di periode yang sama. Bisa diubah nanti di Lainnya → Pengaturan.</p>
+      <PaydayPicker value={choice} onChange={setChoice} />
+      <div className="mt-auto">
+        <Primary onClick={() => void save()} disabled={!choice || saving}>
+          Lanjut ke dompet <ArrowRight className="size-5" aria-hidden="true" />
+        </Primary>
+      </div>
+    </div>
+  )
+}
+
 function WalletsStep({ onNext }: { onNext: () => void }) {
   const cash = useLiveQuery(() => db.wallets.get(CASH_WALLET_ID))
   const [cashBalance, setCashBalance] = useState<number | null>(null)
@@ -187,7 +222,7 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <p className="label-caps">Langkah 2: Dompet & akun</p>
+      <p className="label-caps">Langkah 3: Dompet & akun</p>
       <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">Berapa saldo awalmu?</h1>
       <p className="text-sm text-text-muted">Isi saldo dompet yang sering kamu pakai. Tidak harus pas; nanti bisa disesuaikan.</p>
 

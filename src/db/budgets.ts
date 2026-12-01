@@ -1,6 +1,6 @@
 import { carryOverBudgets, evaluateThresholds } from '../lib/budget'
 import { todayKey } from '../lib/dates'
-import { monthPeriodOf, type Period } from '../lib/period'
+import { monthPeriodOf, periodConfig, type Period } from '../lib/period'
 import { categorySpent, flowTotals } from '../lib/stats'
 import { newId } from './ids'
 import { upsertReminder } from './reminders'
@@ -90,12 +90,12 @@ export async function budgetsWithSpend(period: Period): Promise<{ budget: Budget
  * the current period; past periods just get their flags corrected.
  */
 export async function checkBudgets(dates: (DateKey | undefined)[]): Promise<BudgetAlert[]> {
-  const { monthStartDay } = await getSettings()
-  const current = monthPeriodOf(todayKey(), monthStartDay)
+  const rule = periodConfig(await getSettings())
+  const current = monthPeriodOf(todayKey(), rule)
   const periods = new Map<string, Period>()
   for (const date of dates) {
     if (!date) continue
-    const p = monthPeriodOf(date, monthStartDay)
+    const p = monthPeriodOf(date, rule)
     periods.set(p.key, p)
   }
 

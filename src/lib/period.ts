@@ -1,29 +1,88 @@
-import type { DateKey } from '../db/types'
-import { addDays, addMonthsClamped, dateFromKey, diffDays, formatDayShort, isoWeekday, makeDateKey, parseDateKey } from './dates'
+import type { DateKey, WeekendRule } from '../db/types'
+import { addDays, dateFromKey, daysInMonth, diffDays, formatDayShort, isoWeekday, makeDateKey, parseDateKey } from './dates'
 
 export interface Period {
-  /** Month periods: `YYYY-MM`; week periods: the Monday's DateKey. */
+  /** Month periods: `YYYY-MM` of the month the period starts in (stable storage key for budgets); week periods: the Monday's DateKey. */
   key: string
   start: DateKey
   /** Inclusive. */
   end: DateKey
 }
 
+export type { WeekendRule }
+
 /**
- * Month period for a start day N (1–28). The period is named after the month it
- * starts in: with N = 25, "2026-09" = 25 Sep – 24 Oct 2026 (PRD §6.2).
+ * How month periods are cut, from the user's payday setting. `day` is 1–31; days
+ * past the month's end clamp to its last day, so 31 means "last day of the month".
+ * `overrides` moves the start of a single period (e.g. salary paid early before a
+ * holiday), keyed by period key.
  */
-export function monthPeriodOf(date: DateKey, startDay: number): Period {
-  const { year, month, day } = parseDateKey(date)
-  const [y, m] = day >= startDay ? [year, month] : month === 1 ? [year - 1, 12] : [year, month - 1]
-  return monthPeriodByKey(`${y}-${String(m).padStart(2, '0')}`, startDay)
+export interface PeriodConfig {
+  day: number
+  weekend: WeekendRule
+  overrides?: Record<string, DateKey>
 }
 
-export function monthPeriodByKey(key: string, startDay: number): Period {
+/** A bare number is a start day with no weekend shift (the original behaviour). */
+export type PeriodRule = number | PeriodConfig
+
+/** How far a single period's start may be moved from its scheduled date. */
+export const OVERRIDE_MAX_DAYS = 7
+
+const toConfig = (rule: PeriodRule): PeriodConfig => (typeof rule === 'number' ? { day: rule, weekend: 'none' } : rule)
+
+/** Builds the period config from stored settings. */
+export function periodConfig(settings: { monthStartDay: number; paydayWeekend?: WeekendRule; periodOverrides?: Record<string, DateKey> }): PeriodConfig {
+  return { day: settings.monthStartDay, weekend: settings.paydayWeekend ?? 'none', overrides: settings.periodOverrides }
+}
+
+/** Moves a Saturday/Sunday to the previous Friday or next Monday. */
+export function shiftOffWeekend(date: DateKey, rule: WeekendRule): DateKey {
+  const weekday = isoWeekday(date)
+  if (rule === 'none' || weekday < 6) return date
+  return rule === 'before' ? addDays(date, 5 - weekday) : addDays(date, 8 - weekday)
+}
+
+/** The payday-derived start of a period, ignoring any override. */
+export function scheduledStart(key: string, rule: PeriodRule): DateKey {
+  const { day, weekend } = toConfig(rule)
   const [year, month] = key.split('-').map(Number)
-  const start = makeDateKey(year, month, startDay)
-  const nextStart = addMonthsClamped(year, month, 1, startDay)
-  return { key, start, end: addDays(nextStart, -1) }
+  return shiftOffWeekend(makeDateKey(year, month, Math.min(day, daysInMonth(year, month))), weekend)
+}
+
+/** The allowed range for a period's override: scheduled start ± OVERRIDE_MAX_DAYS. */
+export function overrideRange(key: string, rule: PeriodRule): { min: DateKey; max: DateKey } {
+  const scheduled = scheduledStart(key, rule)
+  return { min: addDays(scheduled, -OVERRIDE_MAX_DAYS), max: addDays(scheduled, OVERRIDE_MAX_DAYS) }
+}
+
+function periodStart(key: string, rule: PeriodRule): DateKey {
+  const override = toConfig(rule).overrides?.[key]
+  if (override) {
+    const { min, max } = overrideRange(key, rule)
+    // Out-of-range values (hand-edited backups) are ignored rather than trusted.
+    if (override >= min && override <= max) return override
+  }
+  return scheduledStart(key, rule)
+}
+
+export function monthPeriodByKey(key: string, rule: PeriodRule): Period {
+  return { key, start: periodStart(key, rule), end: addDays(periodStart(shiftMonthKey(key, 1), rule), -1) }
+}
+
+/**
+ * The month period containing a date. Starts can move into the previous month
+ * (weekend shift, overrides) or past the date's own day, so the candidates are
+ * the date's month and its neighbours; the latest start on/before the date wins.
+ */
+export function monthPeriodOf(date: DateKey, rule: PeriodRule): Period {
+  const { year, month } = parseDateKey(date)
+  const own = `${year}-${String(month).padStart(2, '0')}`
+  for (const offset of [1, 0, -1, -2]) {
+    const key = shiftMonthKey(own, offset)
+    if (periodStart(key, rule) <= date) return monthPeriodByKey(key, rule)
+  }
+  return monthPeriodByKey(shiftMonthKey(own, -1), rule)
 }
 
 export function shiftMonthKey(key: string, months: number): string {
@@ -59,15 +118,31 @@ export function inPeriod(date: DateKey, period: Period): boolean {
 
 const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
 
-/** "September 2026" — the name only. */
+/**
+ * The month that covers most of the period, which is the month the money is lived
+ * in: payday 30 Nov → 30 Nov – 29 Dec is "Desember 2026". Deliberate deviation
+ * from PRD §6.2 (which named it after the start month); the storage key is
+ * unchanged, only the label.
+ */
 export function monthPeriodName(period: Period): string {
-  return monthName.format(dateFromKey(`${period.key}-01`))
+  return monthName.format(namingDate(period))
 }
 
-/** "September 2026 (25 Sep – 24 Okt)" when the period doesn't start on the 1st (PRD §6.2). */
+const monthShort = new Intl.DateTimeFormat('id-ID', { month: 'short' })
+
+/** "Des", for chart axes; same month as monthPeriodName. */
+export function monthPeriodShortName(period: Period): string {
+  return monthShort.format(namingDate(period))
+}
+
+const namingDate = (period: Period) => dateFromKey(addDays(period.start, Math.floor(periodLength(period) / 2)))
+
+/** "Desember 2026 (30 Nov – 29 Des)" when the period isn't a calendar month. */
 export function monthPeriodLabel(period: Period): string {
   const name = monthPeriodName(period)
-  if (period.start.endsWith('-01')) return name
+  const { year, month } = parseDateKey(period.start)
+  const calendar = period.start.endsWith('-01') && period.end === makeDateKey(year, month, daysInMonth(year, month))
+  if (calendar) return name
   return `${name} (${formatDayShort(period.start)} – ${formatDayShort(period.end)})`
 }
 

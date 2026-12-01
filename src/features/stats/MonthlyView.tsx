@@ -2,9 +2,9 @@ import { useMemo } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Budget, Category, Transaction } from '../../db/types'
 import { TOTAL_BUDGET_ID } from '../../db/types'
-import { eachDay, formatDayLong, formatMonthShort, todayKey } from '../../lib/dates'
+import { eachDay, formatDayLong, todayKey } from '../../lib/dates'
 import { formatCompact, formatRupiah, formatSignedRupiah } from '../../lib/money'
-import { monthPeriodByKey, monthPeriodName, percentChange, shiftMonthKey, type Period } from '../../lib/period'
+import { monthPeriodByKey, monthPeriodName, monthPeriodShortName, percentChange, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { cumulative, dailyFlows, elapsedDays, expenseByCategory, flowTotals } from '../../lib/stats'
 import { CategoryBreakdown } from './CategoryBreakdown'
 import { Card, ChangeBadge, ChartTooltip, Legend } from './chartParts'
@@ -13,7 +13,7 @@ import { useChartColors } from './useChartColors'
 
 type Props = {
   period: Period
-  startDay: number
+  startDay: PeriodRule
   txs: Transaction[]
   budgets: Budget[]
   categories: Map<string, Category>
@@ -49,7 +49,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
     const trend = Array.from({ length: 6 }, (_, i) => {
       const p = monthPeriodByKey(shiftMonthKey(period.key, i - 5), startDay)
       const t = flowTotals(txs, p, filter)
-      return { key: p.key, label: formatMonthShort(`${p.key}-01`), income: t.income, expense: t.expense, net: t.income - t.expense }
+      return { key: p.key, label: monthPeriodShortName(p), income: t.income, expense: t.expense, net: t.income - t.expense }
     })
 
     const elapsed = elapsedDays(period, today)

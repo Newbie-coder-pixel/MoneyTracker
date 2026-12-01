@@ -14,10 +14,11 @@ import { upcomingBills } from '../../lib/bills'
 import { budgetLevel, budgetPercent, perDayAllowance } from '../../lib/budget'
 import { formatDayLong, formatDayShort, todayKey } from '../../lib/dates'
 import { formatCompact, formatRupiah } from '../../lib/money'
-import { daysRemaining, monthPeriodOf } from '../../lib/period'
+import { daysRemaining, monthPeriodOf, periodConfig } from '../../lib/period'
 import { categorySpent, flowTotals } from '../../lib/stats'
 import { InstallBanner } from '../../pwa/InstallBanner'
 import { BackupBanner } from '../backup/BackupBanner'
+import { PaydayBanner } from '../settings/PaydayBanner'
 import { ReminderBell } from '../reminders/ReminderBell'
 import { TransactionRow } from '../transactions/TransactionRow'
 import { useTransactionSheet } from '../transactions/useTransactionSheet'
@@ -41,7 +42,7 @@ function useHomeData() {
     if (!raw) return undefined
     const { settings, wallets, txs, recurring, occurrences, budgets } = raw
     const today = todayKey()
-    const period = monthPeriodOf(today, settings.monthStartDay)
+    const period = monthPeriodOf(today, periodConfig(settings))
     const balances = computeBalances(wallets, txs)
     const todayFlow = flowTotals(txs, { key: today, start: today, end: today })
     const monthFlow = flowTotals(txs, period)
@@ -139,6 +140,7 @@ export function HomePage() {
           <QuickAction icon={<ArrowLeftRight className="size-4" />} label="Transfer" onClick={() => sheet.openAdd('transfer')} />
         </div>
 
+        <PaydayBanner />
         <BackupBanner />
         <InstallBanner />
 

@@ -7,6 +7,7 @@ import { Sheet } from '../../components/Sheet'
 import { showToast } from '../../components/toast'
 import { deleteAllData } from '../../db/backup'
 import { checkBudgets } from '../../db/budgets'
+import { savePayday } from '../../db/payday'
 import { setSetting, useSettings } from '../../db/settings'
 import type { Settings } from '../../db/types'
 import { useTheme } from '../../hooks/useTheme'
@@ -20,6 +21,8 @@ import { refreshReminders } from '../reminders/refresh'
 import { isBiometricAvailable, registerBiometric } from '../security/biometric'
 import { unlock } from '../security/lockState'
 import { PinPad } from '../security/PinPad'
+import { choiceFromSettings, choiceToSetting } from './payday'
+import { PaydayPicker } from './PaydayPicker'
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: LucideIcon }[] = [
   { value: 'light', label: 'Terang', icon: Sun },
@@ -85,26 +88,20 @@ export function SettingsPage() {
       <AppHeader title="Pengaturan" back />
       <main className="space-y-5 p-4">
         <Section title="Preferensi keuangan">
-          <label className="flex min-h-16 items-center gap-3 px-4 py-3">
-            <span className="flex-1">
-              <span className="block font-medium">Tanggal mulai bulan</span>
-              <span className="block text-xs text-text-muted">Misal 25 untuk mengikuti tanggal gajian. Berlaku untuk statistik bulanan dan budget.</span>
+          <div className="space-y-3 px-4 py-4">
+            <span className="block">
+              <span className="block font-medium">Tanggal gajian</span>
+              <span className="block text-xs text-text-muted">Bulan dihitung dari gajian ke gajian. Berlaku untuk Beranda, Riwayat, Statistik, dan Budget.</span>
             </span>
-            <select
-              value={settings.monthStartDay}
-              onChange={async (e) => {
-                await setSetting('monthStartDay', Number(e.target.value))
-                await checkBudgets([todayKey()])
+            <PaydayPicker
+              value={choiceFromSettings(settings)}
+              onChange={async (choice) => {
+                const { day, weekend } = choiceToSetting(choice)
+                await savePayday(day, weekend)
+                showToast('Tanggal gajian disimpan')
               }}
-              className="min-h-11 rounded-xl border border-border bg-surface px-3 font-semibold"
-            >
-              {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
-                <option key={d} value={d}>
-                  Tgl {d}
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
           <label className="flex min-h-16 items-center gap-3 px-4 py-3">
             <span className="flex-1">
               <span className="block font-medium">Sembunyikan saldo</span>
