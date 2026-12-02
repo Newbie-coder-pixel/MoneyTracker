@@ -74,7 +74,8 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
       <section className="card grid grid-cols-2 overflow-hidden [&>div:nth-child(-n+2)]:border-b [&>div:nth-child(odd)]:border-r">
         <Stat label="Pemasukan" value={`+${formatRupiah(data.totals.income)}`} className="text-income" />
         <Stat label="Pengeluaran" value={`-${formatRupiah(data.totals.expense)}`} className="text-expense" />
-        <Stat label="Selisih" value={formatSignedRupiah(data.net)} className={data.net >= 0 ? 'text-income' : 'text-expense'} />
+        {/* Not the wallet balance: that also carries last period's leftover (Riwayat shows the full sum). */}
+        <Stat label="Selisih" value={formatSignedRupiah(data.net)} hint="Tanpa sisa bulan lalu" className={data.net >= 0 ? 'text-income' : 'text-expense'} />
         <Stat label="Rata-rata harian" value={formatRupiah(data.average)} />
         <div className="col-span-2 flex justify-center border-t border-border py-3">
           <ChangeBadge change={data.change} suffix="dari bulan lalu" />
@@ -195,11 +196,12 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
   )
 }
 
-function Stat({ label, value, className = '' }: { label: string; value: string; className?: string }) {
+function Stat({ label, value, hint, className = '' }: { label: string; value: string; hint?: string; className?: string }) {
   return (
     <div className="border-border px-4 py-3">
       <p className="label-caps">{label}</p>
       <p className={`mt-0.5 truncate text-[15px] font-semibold ${className}`}>{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-text-muted">{hint}</p>}
     </div>
   )
 }

@@ -17,6 +17,8 @@ import { advancedFilterCount, filterFromParams, filterToParams, filterTransactio
 import { formatNumber, formatRupiah, formatSignedRupiah, parseAmountInput } from '../../lib/money'
 import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, scheduledStart, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { summarizeRange, type RangeSummary } from '../../lib/periodSummary'
+import { computeBalances, totalBalance } from '../../lib/balance'
+import { summaryText, type SummaryText } from './summaryText'
 import { showToast } from '../../components/toast'
 import { ALL_TIME, balanceRange, PERIOD_PARAM, resolveScope, scopeRange, type HistoryScope } from './historyScope'
 import { TransactionRow } from './TransactionRow'
@@ -65,6 +67,17 @@ export function HistoryPage() {
     () => (balances && all && allWallets ? summarizeRange(allWallets, all, balances, filter.walletId) : null),
     [all, allWallets, balances, filter.walletId],
   )
+  const text = useMemo(() => {
+    if (!summary || !all || !allWallets) return null
+    return summaryText({
+      scope,
+      rule,
+      opening: summary.opening,
+      closing: summary.closing,
+      walletFiltered: !!filter.walletId,
+      homeTotal: totalBalance(allWallets, computeBalances(allWallets, all)),
+    })
+  }, [summary, all, allWallets, filter.walletId, scope, rule])
 
   const applyFilter = (next: TxFilter) => {
     setParams(filterToParams(next, params), { replace: true })
@@ -172,7 +185,12 @@ export function HistoryPage() {
 
         {scope.kind !== 'custom' && <PeriodNav scope={scope} onChange={setPeriod} onEditStart={() => setStartSheetOpen(true)} />}
 
-        <SummaryCard totals={summary ?? totals} summary={summary} hideBalance={!!settings?.hideBalance} />
+        <SummaryCard
+          totals={summary ?? totals}
+          summary={summary}
+          text={text}
+          hideBalance={!!settings?.hideBalance}
+        />
 
         {advanced > 0 && (
           <div className="flex flex-wrap gap-2 text-sm">
@@ -288,37 +306,54 @@ function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistorySco
   )
 }
 
-function SummaryCard({ totals, summary, hideBalance }: { totals: { income: number; expense: number }; summary: RangeSummary | null; hideBalance: boolean }) {
+/**
+ * Reads top to bottom as the sum it is: sisa bulan lalu + pemasukan − pengeluaran
+ * (± lainnya) = saldo akhir. Pemasukan comes first, in the same order as Statistik.
+ */
+function SummaryCard({
+  totals,
+  summary,
+  text,
+  hideBalance,
+}: {
+  totals: { income: number; expense: number }
+  summary: RangeSummary | null
+  text: SummaryText | null
+  hideBalance: boolean
+}) {
   const money = (n: number) => (hideBalance ? 'Rp ••••••' : formatRupiah(n))
+  const tone = (n: number) => (n < 0 && !hideBalance ? 'text-expense' : '')
   return (
     <section aria-label="Ringkasan" className="card divide-y divide-border">
-      {summary && <BalanceRow label="Saldo awal" value={money(summary.opening)} />}
+      {summary && text && (
+        <BalanceRow label={text.openingLabel} hint={text.openingHint} value={money(summary.opening)} valueClass={tone(summary.opening)} />
+      )}
       <div className="grid grid-cols-2 divide-x divide-border py-3">
-        <div className="px-4">
-          <p className="label-caps">Pengeluaran</p>
-          <p className="truncate font-semibold text-expense">-{formatRupiah(totals.expense)}</p>
-        </div>
         <div className="px-4">
           <p className="label-caps">Pemasukan</p>
           <p className="truncate font-semibold text-income">+{formatRupiah(totals.income)}</p>
+        </div>
+        <div className="px-4">
+          <p className="label-caps">Pengeluaran</p>
+          <p className="truncate font-semibold text-expense">-{formatRupiah(totals.expense)}</p>
         </div>
       </div>
       {summary && summary.other !== 0 && (
         <BalanceRow label="Penyesuaian & lainnya" hint="Sesuaikan Saldo, dompet baru, atau transfer ke dompet di luar total" value={hideBalance ? 'Rp ••••••' : formatSignedRupiah(summary.other)} />
       )}
-      {summary && <BalanceRow label="Saldo akhir" value={money(summary.closing)} strong />}
+      {summary && text && <BalanceRow label={text.closingLabel} hint={text.closingHint} value={money(summary.closing)} valueClass={tone(summary.closing)} strong />}
     </section>
   )
 }
 
-function BalanceRow({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
+function BalanceRow({ label, value, hint, strong, valueClass = '' }: { label: string; value: string; hint?: string; strong?: boolean; valueClass?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 px-4 py-3">
       <span className="min-w-0">
         <span className="label-caps block">{label}</span>
         {hint && <span className="block text-xs text-text-muted">{hint}</span>}
       </span>
-      <span className={`shrink-0 ${strong ? 'text-lg font-bold' : 'font-semibold'}`}>{value}</span>
+      <span className={`shrink-0 ${strong ? 'text-lg font-bold' : 'font-semibold'} ${valueClass}`}>{value}</span>
     </div>
   )
 }

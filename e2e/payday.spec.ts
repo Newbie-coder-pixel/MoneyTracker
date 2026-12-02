@@ -41,12 +41,12 @@ test('a payday on the 30th makes Riwayat show the gajian-to-gajian period with b
   await expect(page.getByText('30 Nov – 29 Des', { exact: true })).toBeVisible()
   // The wallet was opened inside this period, so its opening balance shows as "lainnya", not as income.
   const card = page.getByRole('region', { name: 'Ringkasan' })
-  await expect(card).toContainText('Saldo awalRp 0')
+  await expect(card).toContainText('Sisa November 2026Saldo di akhir periode sebelumnyaRp 0')
   await expect(card).toContainText('Pemasukan+Rp 500.000')
   await expect(card).toContainText('Pengeluaran-Rp 0')
   await expect(card).toContainText('+Rp 1.000.000')
   await expect(card).toContainText('Penyesuaian & lainnya')
-  await expect(card).toContainText('Saldo akhirRp 1.500.000')
+  await expect(card).toContainText('Saldo akhirSama dengan Saldo total di BerandaRp 1.500.000')
   // Same number as Saldo total on Beranda.
   await page.getByRole('link', { name: 'Beranda' }).click()
   await expect(page.getByText('Rp 1.500.000').first()).toBeVisible()
