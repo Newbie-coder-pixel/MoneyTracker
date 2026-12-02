@@ -1,7 +1,7 @@
 import { dismissToast, useToasts } from './toast'
 
 const TONES = {
-  default: 'bg-text text-bg',
+  default: 'glass-ink',
   warning: 'border border-warning/40 bg-warning-soft text-text',
   danger: 'bg-expense text-on-expense',
 }

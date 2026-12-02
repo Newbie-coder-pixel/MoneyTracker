@@ -1,14 +1,12 @@
 import { useMemo } from 'react'
-import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Budget, Category, Transaction, Wallet } from '../../db/types'
 import { TOTAL_BUDGET_ID } from '../../db/types'
 import { eachDay, formatDayLong, todayKey } from '../../lib/dates'
-import { formatCompact, formatRupiah, formatSignedRupiah } from '../../lib/money'
+import { formatCompact, formatRupiah } from '../../lib/money'
 import { monthPeriodByKey, monthPeriodName, monthPeriodOf, monthPeriodShortName, percentChange, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { cumulative, dailyFlows, elapsedDays, expenseByCategory, flowTotals } from '../../lib/stats'
-import { summaryText } from '../transactions/summaryText'
-import { balanceBridge } from './balanceBridge'
+import { summarizeRange } from '../../lib/periodSummary'
 import { CategoryBreakdown } from './CategoryBreakdown'
 import { Card, ChangeBadge, ChartTooltip, Legend } from './chartParts'
 import { reducedMotion } from './motion'
@@ -54,7 +52,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
     const trend = Array.from({ length: 6 }, (_, i) => {
       const p = monthPeriodByKey(shiftMonthKey(period.key, i - 5), startDay)
       const t = flowTotals(txs, p, filter)
-      return { key: p.key, label: monthPeriodShortName(p), income: t.income, expense: t.expense, net: t.income - t.expense }
+      return { key: p.key, label: monthPeriodShortName(p), income: t.income, expense: t.expense }
     })
 
     const elapsed = elapsedDays(period, today)
@@ -62,7 +60,6 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
       elapsed,
       days: thisDays.length,
       totals,
-      net: totals.income - totals.expense,
       average: elapsed ? Math.round(totals.expense / elapsed) : 0,
       change: percentChange(totals.expense, prevTotals.expense),
       line,
@@ -75,29 +72,26 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
   }, [txs, budgets, period, startDay, walletId])
 
   const name = monthPeriodName(period)
-  const money = (n: number) => (hideBalance ? 'Rp ••••••' : formatRupiah(n))
 
-  // Opening + selisih = closing: the same sum as the Riwayat card, so the two screens agree.
-  const bridge = useMemo(() => (wallets ? balanceBridge(wallets, txs, period, data.net, walletId) : null), [wallets, txs, period, data.net, walletId])
-  const text = useMemo(() => {
-    if (!bridge) return null
-    const currentKey = monthPeriodOf(todayKey(), startDay).key
-    return summaryText({
-      scope: { kind: 'period', period, isCurrent: period.key === currentKey, currentKey },
-      rule: startDay,
-      opening: bridge.opening,
-      closing: bridge.closing,
-      walletFiltered: !!walletId,
-      homeTotal: bridge.homeTotal,
-    })
-  }, [bridge, period, startDay, walletId])
+  // The real wallet balance (same as Riwayat's Saldo akhir), instead of a "selisih"
+  // that people mistook for it. The current period's value is what's in the wallets now.
+  const balance = useMemo(
+    () => (wallets ? summarizeRange(wallets, txs, { start: period.start, end: period.end }, walletId).closing : null),
+    [wallets, txs, period, walletId],
+  )
+  const isCurrent = period.key === monthPeriodOf(todayKey(), startDay).key
 
   return (
     <div className="space-y-4">
       <section className="card grid grid-cols-2 overflow-hidden [&>div:nth-child(-n+2)]:border-b [&>div:nth-child(odd)]:border-r">
         <Stat label="Pemasukan" value={`+${formatRupiah(data.totals.income)}`} className="text-income" />
         <Stat label="Pengeluaran" value={`-${formatRupiah(data.totals.expense)}`} className="text-expense" />
-        <Stat label="Selisih" value={formatSignedRupiah(data.net)} hint="Pemasukan − pengeluaran" className={data.net >= 0 ? 'text-income' : 'text-expense'} />
+        <Stat
+          label="Sisa saldo"
+          value={balance === null ? '…' : hideBalance ? 'Rp ••••••' : formatRupiah(balance)}
+          hint={isCurrent ? 'Saldo dompet sekarang' : 'Di akhir periode'}
+          className={balance !== null && balance < 0 && !hideBalance ? 'text-expense' : ''}
+        />
         <Stat
           label="Rata-rata harian"
           value={formatRupiah(data.average)}
@@ -107,25 +101,6 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
           <ChangeBadge change={data.change} suffix="dari bulan lalu" />
         </div>
       </section>
-
-      {bridge && text && (
-        <Card title="Selisih ≠ sisa saldo">
-          <p className="mb-2 text-sm text-text-muted">
-            Selisih hanya menghitung uang masuk dan keluar di {name}. Saldo di dompet juga membawa sisa dari periode sebelumnya.
-          </p>
-          <dl className="divide-y divide-border">
-            <BridgeRow label={text.openingLabel} hint={text.openingHint} value={money(bridge.opening)} tone={bridge.opening < 0 && !hideBalance ? 'text-expense' : ''} />
-            <BridgeRow label={`Selisih ${name}`} value={formatSignedRupiah(bridge.net)} tone={bridge.net >= 0 ? 'text-income' : 'text-expense'} />
-            {bridge.other !== 0 && (
-              <BridgeRow label="Penyesuaian & lainnya" hint="Sesuaikan Saldo, dompet baru, atau dompet di luar saldo total" value={hideBalance ? 'Rp ••••••' : formatSignedRupiah(bridge.other)} />
-            )}
-            <BridgeRow label={text.closingLabel} hint={text.closingHint} value={money(bridge.closing)} tone={bridge.closing < 0 && !hideBalance ? 'text-expense' : ''} strong />
-          </dl>
-          <Link to={`/riwayat?periode=${period.key}${walletId ? `&wallet=${walletId}` : ''}`} className="mt-1 flex min-h-11 items-center text-[13px] font-semibold text-accent">
-            Lihat rinciannya di Riwayat →
-          </Link>
-        </Card>
-      )}
 
       <Card title="Akumulasi pengeluaran">
         <div className="mb-2">
@@ -211,44 +186,27 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
             </BarChart>
           </ResponsiveContainer>
         </div>
-        {/* Net per month as a table: the chart's text view and the "selisih" the PRD asks for. */}
+        {/* The chart's text view. No "selisih" column: the user asked to drop selisih (it read as a balance). */}
         <table className="mt-3 w-full text-sm">
-          <caption className="sr-only">Pemasukan, pengeluaran dan selisih 6 bulan terakhir</caption>
+          <caption className="sr-only">Pemasukan dan pengeluaran 6 bulan terakhir</caption>
           <thead className="label-caps">
             <tr>
               <th className="py-1 text-left font-semibold">Bulan</th>
               <th className="py-1 text-right font-semibold">Masuk</th>
               <th className="py-1 text-right font-semibold">Keluar</th>
-              <th className="py-1 text-right font-semibold">Selisih</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
             {data.trend.map((m) => (
               <tr key={m.key} className="border-t border-border">
                 <td className="py-1.5">{m.label}</td>
-                <td className="py-1.5 text-right">{formatCompact(m.income)}</td>
-                <td className="py-1.5 text-right">{formatCompact(m.expense)}</td>
-                <td className={`py-1.5 text-right font-semibold ${m.net >= 0 ? 'text-income' : 'text-expense'}`}>
-                  {m.net > 0 ? '+' : ''}
-                  {formatCompact(m.net)}
-                </td>
+                <td className="py-1.5 text-right text-income">{formatCompact(m.income)}</td>
+                <td className="py-1.5 text-right text-expense">{formatCompact(m.expense)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </Card>
-    </div>
-  )
-}
-
-function BridgeRow({ label, value, hint, tone = '', strong }: { label: string; value: string; hint?: string; tone?: string; strong?: boolean }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-2.5">
-      <dt className="min-w-0">
-        <span className="label-caps block">{label}</span>
-        {hint && <span className="block text-xs text-text-muted">{hint}</span>}
-      </dt>
-      <dd className={`shrink-0 ${strong ? 'text-lg font-bold' : 'font-semibold'} ${tone}`}>{value}</dd>
     </div>
   )
 }

@@ -33,14 +33,14 @@ export function CategoriesPage() {
         }
       />
       <main className="space-y-4 p-4">
-        <div role="group" aria-label="Jenis kategori" className="grid grid-cols-2 gap-1 rounded-full border border-border bg-surface-muted p-1">
+        <div role="group" aria-label="Jenis kategori" className="grid grid-cols-2 gap-1 rounded-full glass p-1">
           {(['expense', 'income'] as const).map((k) => (
             <button
               key={k}
               type="button"
               aria-pressed={kind === k}
               onClick={() => setKind(k)}
-              className={`min-h-11 rounded-full font-semibold ${kind === k ? 'bg-primary text-on-primary' : 'text-text-muted'}`}
+              className={`min-h-11 rounded-full font-semibold ${kind === k ? 'glass-ink' : 'text-text-muted'}`}
             >
               {k === 'expense' ? 'Pengeluaran' : 'Pemasukan'}
             </button>

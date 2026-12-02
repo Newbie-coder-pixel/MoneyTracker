@@ -140,7 +140,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
           <button type="button" onClick={() => setEditing({})} className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary">
             <Plus className="size-4" aria-hidden="true" /> Budget kategori
           </button>
-          <button type="button" onClick={() => void copyPrevious()} className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-border bg-surface text-sm font-semibold">
+          <button type="button" onClick={() => void copyPrevious()} className="flex min-h-12 items-center justify-center gap-2 rounded-full glass text-sm font-semibold">
             <Copy className="size-4" aria-hidden="true" /> Salin bulan lalu
           </button>
         </div>

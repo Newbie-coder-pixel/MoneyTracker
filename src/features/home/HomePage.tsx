@@ -123,7 +123,7 @@ export function HomePage() {
               const balance = data.balances.get(w.id) ?? 0
               return (
                 <li key={w.id} className="shrink-0">
-                  <Link to={`/lainnya/dompet/${w.id}`} className="flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-[13px]">
+                  <Link to={`/lainnya/dompet/${w.id}`} className="flex min-h-11 items-center gap-2 rounded-full glass px-3.5 text-[13px]">
                     <span className="size-2 rounded-full" style={{ background: w.color }} aria-hidden="true" />
                     <span className="text-text-muted">{w.name}</span>
                     <span className={`font-semibold ${balance < 0 && w.type !== 'credit' ? 'text-expense' : ''}`}>{hidden ? '••••' : formatRupiah(balance)}</span>
@@ -251,7 +251,7 @@ function QuickAction({ icon, label, onClick }: { icon: ReactNode; label: string;
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-border bg-surface px-2 text-[13px] font-semibold active:bg-surface-muted"
+      className="flex min-h-11 items-center justify-center gap-1.5 rounded-full glass px-2 text-[13px] font-semibold active:bg-surface-muted"
     >
       {icon}
       {label}

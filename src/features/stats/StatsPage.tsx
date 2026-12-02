@@ -90,20 +90,20 @@ export default function StatsPage() {
         title="Statistik"
         eyebrow="Laporan"
         actions={
-          <Link to={`/lainnya/backup?${exportParams}`} aria-label="Export CSV periode ini" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface active:bg-surface-muted">
+          <Link to={`/lainnya/backup?${exportParams}`} aria-label="Export CSV periode ini" className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Download className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </Link>
         }
       />
       <main className="space-y-4 p-4" onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })} onTouchEnd={onTouchEnd}>
-        <div role="group" aria-label="Tampilan" className="grid grid-cols-2 gap-1 rounded-full border border-border bg-surface-muted p-1">
+        <div role="group" aria-label="Tampilan" className="grid grid-cols-2 gap-1 rounded-full glass p-1">
           {(['week', 'month'] as const).map((v) => (
             <button
               key={v}
               type="button"
               aria-pressed={view === v}
               onClick={() => update({ view: v, p: null })}
-              className={`min-h-11 rounded-full text-sm font-semibold ${view === v ? 'bg-primary text-on-primary' : 'text-text-muted'}`}
+              className={`min-h-11 rounded-full text-sm font-semibold ${view === v ? 'glass-ink' : 'text-text-muted'}`}
             >
               {v === 'week' ? 'Mingguan' : 'Bulanan'}
             </button>
@@ -125,7 +125,7 @@ export default function StatsPage() {
 
         <div className="flex items-center gap-2">
           {!isCurrent && (
-            <button type="button" onClick={() => update({ p: null })} className="min-h-11 rounded-full border border-border bg-surface px-4 text-[13px] font-semibold text-accent">
+            <button type="button" onClick={() => update({ p: null })} className="min-h-11 rounded-full glass px-4 text-[13px] font-semibold text-accent">
               {view === 'week' ? 'Minggu ini' : 'Bulan ini'}
             </button>
           )}
@@ -134,7 +134,7 @@ export default function StatsPage() {
             <select
               value={walletId ?? ''}
               onChange={(e) => update({ wallet: e.target.value || null })}
-              className="min-h-11 rounded-full border border-border bg-surface px-3 text-[13px] font-semibold"
+              className="min-h-11 rounded-full glass px-3 text-[13px] font-semibold"
             >
               <option value="">Semua</option>
               {wallets?.map((w) => (

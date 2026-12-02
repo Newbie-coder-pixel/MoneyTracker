@@ -80,7 +80,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
 
         <fieldset>
           <legend className="label-caps">Tipe</legend>
-          <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-full border border-border bg-surface-muted p-1">
+          <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-full glass p-1">
             {WALLET_TYPES.map((t) => (
               <button
                 key={t.type}
@@ -88,7 +88,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
                 aria-pressed={type === t.type}
                 disabled={!!existing && existing.type !== t.type && (existing.type === 'credit' || t.type === 'credit')}
                 onClick={() => pickType(t.type)}
-                className={`min-h-11 rounded-full text-xs font-semibold disabled:opacity-40 ${type === t.type ? 'bg-primary text-on-primary' : 'text-text-muted'}`}
+                className={`min-h-11 rounded-full text-xs font-semibold disabled:opacity-40 ${type === t.type ? 'glass-ink' : 'text-text-muted'}`}
               >
                 {t.label}
               </button>

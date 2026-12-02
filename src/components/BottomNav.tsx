@@ -36,7 +36,7 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
   return (
     <nav
       aria-label="Navigasi utama"
-      className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md glass-panel border-t border-border pb-[env(safe-area-inset-bottom)]"
     >
       <div className="flex items-center px-2">
         {LEFT_TABS.map((tab) => (
@@ -47,7 +47,7 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
             type="button"
             onClick={onAdd}
             aria-label="Tambah transaksi"
-            className="-mt-4 grid size-14 place-items-center rounded-full bg-primary text-on-primary active:opacity-90"
+            className="glass-ink -mt-4 grid size-14 place-items-center rounded-full active:opacity-90"
           >
             <Plus className="size-6" strokeWidth={2.25} />
           </button>

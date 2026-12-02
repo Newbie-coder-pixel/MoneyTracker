@@ -134,14 +134,14 @@ export function HistoryPage() {
         title="Riwayat"
         eyebrow={results ? `${results.length} catatan` : undefined}
         actions={
-          <Link to={`/lainnya/backup?${exportParams}`} aria-label="Export CSV" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface active:bg-surface-muted">
+          <Link to={`/lainnya/backup?${exportParams}`} aria-label="Export CSV" className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Download className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </Link>
         }
       />
       <main className="space-y-3 p-4">
         <div className="flex gap-2">
-          <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-4 focus-within:border-text">
+          <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl glass px-4 focus-within:border-text">
             <Search className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
             <span className="sr-only">Cari transaksi</span>
             <input
@@ -156,7 +156,7 @@ export function HistoryPage() {
             type="button"
             onClick={() => setFilterOpen(true)}
             aria-label={advanced ? `Filter, ${advanced} aktif` : 'Filter'}
-            className={`flex min-h-12 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold ${advanced ? 'border-primary bg-primary text-on-primary' : 'border-border bg-surface'}`}
+            className={`flex min-h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-sm font-semibold ${advanced ? 'glass-ink' : 'glass'}`}
           >
             <SlidersHorizontal className="size-4" aria-hidden="true" />
             Filter
@@ -173,9 +173,7 @@ export function HistoryPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => applyFilter({ ...filter, type: chip.value })}
-                className={`min-h-11 shrink-0 rounded-full border px-4 text-[13px] ${
-                  active ? 'border-primary bg-primary font-semibold text-on-primary' : 'border-border bg-surface font-medium text-text-muted'
-                }`}
+                className={`min-h-11 shrink-0 rounded-full px-4 text-[13px] ${active ? 'glass-ink font-semibold' : 'glass font-medium text-text-muted'}`}
               >
                 {chip.label}
               </button>
@@ -226,7 +224,7 @@ export function HistoryPage() {
             }
           />
           {all?.length && scope.kind === 'period' ? (
-            <button type="button" onClick={() => setPeriod(ALL_TIME)} className="mx-auto flex min-h-11 items-center rounded-full border border-border bg-surface px-4 text-sm font-semibold">
+            <button type="button" onClick={() => setPeriod(ALL_TIME)} className="mx-auto flex min-h-11 items-center rounded-full glass px-4 text-sm font-semibold">
               Cari di semua waktu
             </button>
           ) : null}
@@ -265,7 +263,7 @@ export function HistoryPage() {
 
 /** ‹ Desember 2026 › with the period's dates; next is disabled at the current period. */
 function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistoryScope, { kind: 'custom' }>; onChange: (value: string | null) => void; onEditStart: () => void }) {
-  const arrow = 'grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface disabled:opacity-40'
+  const arrow = 'grid size-11 shrink-0 place-items-center rounded-full glass disabled:opacity-40'
   const link = 'min-h-11 text-[13px] font-semibold text-accent'
   if (scope.kind === 'all') {
     return (

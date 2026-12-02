@@ -16,7 +16,7 @@ export function ReminderBell() {
     <Link
       to="/pengingat"
       aria-label={count ? `Pengingat, ${count} baru` : 'Pengingat'}
-      className="relative grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-text active:bg-surface-muted"
+      className="relative grid size-11 shrink-0 place-items-center rounded-full glass text-text active:bg-surface-muted"
     >
       <Bell className="size-5" strokeWidth={1.75} aria-hidden="true" />
       {!!count && (

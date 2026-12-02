@@ -35,7 +35,7 @@ export function Sheet({ open, onClose, title, subtitle, bareHeader = false, chil
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose() // backdrop click
       }}
-      className="mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-xl border border-b-0 border-border bg-surface p-0 text-text backdrop:bg-scrim open:motion-safe:animate-[sheet-up_200ms_ease-out]"
+      className="mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-xl glass-panel border border-b-0 border-border p-0 text-text backdrop:bg-scrim open:motion-safe:animate-[sheet-up_200ms_ease-out]"
     >
       <div className="px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className={`mx-auto h-1 w-10 rounded-full bg-border ${bareHeader ? 'mb-2' : 'mb-4'}`} aria-hidden="true" />

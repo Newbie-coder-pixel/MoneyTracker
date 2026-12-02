@@ -114,7 +114,7 @@ function InstallStep({ onContinue }: { onContinue: () => void }) {
         ))}
       </ol>
       <div className="mt-auto space-y-2">
-        <button type="button" onClick={onContinue} className="min-h-12 w-full rounded-full border border-border bg-surface font-semibold">
+        <button type="button" onClick={onContinue} className="min-h-12 w-full rounded-full glass font-semibold">
           Lanjut di Safari
         </button>
         <p className="text-center text-xs text-text-muted">Data yang diisi di Safari tidak ikut ke aplikasi yang dipasang nanti.</p>

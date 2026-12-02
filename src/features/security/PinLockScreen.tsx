@@ -47,7 +47,7 @@ export function PinLockScreen({ settings }: { settings: Settings }) {
         <button
           type="button"
           onClick={() => void unlockWithBiometric(credentialId)}
-          className="flex min-h-12 items-center gap-2 rounded-full border border-border bg-surface px-5 font-semibold active:bg-surface-muted"
+          className="flex min-h-12 items-center gap-2 rounded-full glass px-5 font-semibold active:bg-surface-muted"
         >
           <FingerprintPattern className="size-5" strokeWidth={1.75} aria-hidden="true" /> Buka dengan Face ID / sidik jari
         </button>

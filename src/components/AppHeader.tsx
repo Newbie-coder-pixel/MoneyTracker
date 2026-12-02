@@ -19,14 +19,14 @@ export function AppHeader({ title, eyebrow, back = false, actions }: AppHeaderPr
   const goBack = () => (location.key === 'default' ? navigate('/lainnya', { replace: true }) : navigate(-1))
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-bg pt-[env(safe-area-inset-top)]">
+    <header className="glass-panel sticky top-0 z-20 border-b border-border pt-[env(safe-area-inset-top)]">
       <div className="flex h-16 items-center gap-3 px-4">
         {back && (
           <button
             type="button"
             onClick={goBack}
             aria-label="Kembali"
-            className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-text active:bg-surface-muted"
+            className="grid size-11 shrink-0 place-items-center rounded-full glass text-text active:bg-surface-muted"
           >
             <ArrowLeft className="size-5" />
           </button>

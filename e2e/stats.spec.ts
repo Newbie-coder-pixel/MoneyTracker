@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { onboard, typeAmount } from './helpers.ts'
 
-test('Statistik explains how Selisih becomes the wallet balance', async ({ page }) => {
+test('Statistik Bulanan shows the real wallet balance instead of a selisih', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T10:00:00+07:00'))
   await onboard(page, 1_000_000)
 
@@ -14,15 +14,9 @@ test('Statistik explains how Selisih becomes the wallet balance', async ({ page 
 
   await page.getByRole('link', { name: 'Statistik' }).click()
   await page.getByRole('button', { name: 'Bulanan' }).click()
-  await expect(page.getByText('Pengeluaran ÷ 3 hari berjalan')).toBeVisible()
-
-  const bridge = page.locator('section', { has: page.getByRole('heading', { name: 'Selisih ≠ sisa saldo' }) })
-  await expect(bridge).toContainText('Sisa November 2026')
-  await expect(bridge).toContainText('Selisih Desember 2026+Rp 500.000')
-  // The wallet was opened this period, so its starting money shows as "lainnya".
-  await expect(bridge).toContainText('Penyesuaian & lainnya')
-  await expect(bridge).toContainText('Sama dengan Saldo total di BerandaRp 1.500.000')
-
-  await bridge.getByRole('link', { name: /Lihat rinciannya di Riwayat/ }).click()
-  await expect(page.getByRole('region', { name: 'Ringkasan' })).toContainText('Rp 1.500.000')
+  const main = page.getByRole('main')
+  // Same number as Saldo total on Beranda: starting cash + salary.
+  await expect(main).toContainText('Sisa saldoRp 1.500.000Saldo dompet sekarang')
+  await expect(main).toContainText('Pengeluaran ÷ 3 hari berjalan')
+  await expect(main.getByText('Selisih')).toHaveCount(0)
 })

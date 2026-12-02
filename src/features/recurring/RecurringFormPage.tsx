@@ -99,7 +99,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Misal: Kos, Netflix, Cicilan HP" className={inputClass} />
         </Field>
 
-        <div role="group" aria-label="Jenis" className="grid grid-cols-3 gap-1 rounded-full border border-border bg-surface-muted p-1">
+        <div role="group" aria-label="Jenis" className="grid grid-cols-3 gap-1 rounded-full glass p-1">
           {(
             [
               ['expense', 'Pengeluaran'],
@@ -115,7 +115,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
                 setType(t)
                 setCategoryId('')
               }}
-              className={`min-h-11 rounded-full text-sm font-semibold ${type === t ? 'bg-primary text-on-primary' : 'text-text-muted'}`}
+              className={`min-h-11 rounded-full text-sm font-semibold ${type === t ? 'glass-ink' : 'text-text-muted'}`}
             >
               {label}
             </button>

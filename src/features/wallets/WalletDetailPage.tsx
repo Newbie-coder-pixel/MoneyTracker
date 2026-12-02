@@ -75,7 +75,7 @@ export function WalletDetailPage() {
         title={wallet.name}
         back
         actions={
-          <Link to={`/lainnya/dompet/${wallet.id}/ubah`} aria-label="Ubah dompet" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface active:bg-surface-muted">
+          <Link to={`/lainnya/dompet/${wallet.id}/ubah`} aria-label="Ubah dompet" className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Pencil className="size-5" aria-hidden="true" />
           </Link>
         }
@@ -177,7 +177,7 @@ export function WalletDetailPage() {
             <button
               type="button"
               onClick={() => void run(() => unarchiveWallet(wallet.id), 'Dompet dipulihkan')}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border bg-surface font-semibold"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full glass font-semibold"
             >
               <ArchiveRestore className="size-5" aria-hidden="true" /> Pulihkan dari arsip
             </button>
@@ -187,7 +187,7 @@ export function WalletDetailPage() {
                 type="button"
                 disabled={!!data.blocker}
                 onClick={() => void run(() => archiveWallet(wallet.id), 'Dompet diarsipkan')}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border bg-surface font-semibold disabled:opacity-50"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full glass font-semibold disabled:opacity-50"
               >
                 <Archive className="size-5" aria-hidden="true" /> Arsipkan
               </button>

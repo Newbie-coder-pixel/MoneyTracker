@@ -33,6 +33,13 @@
   --chart-income: #2563eb;
   --chart-grid: #e3dfd3;
   --scrim: rgb(26 26 23 / 0.25);
+  /* Frosted glass for menus and controls (user request; see the glass utilities). */
+  --glass: rgb(255 255 255 / 0.6);
+  --glass-strong: rgb(255 255 255 / 0.88);
+  --glass-border: rgb(26 26 23 / 0.09);
+  --glass-edge: rgb(255 255 255 / 0.9);
+  --glass-ink: rgb(26 26 23 / 0.9);
+  --glass-ink-edge: rgb(255 255 255 / 0.22);
 }
 
 .dark {
@@ -58,6 +65,12 @@
   --chart-income: #3b82f6;
   --chart-grid: #33332e;
   --scrim: rgb(0 0 0 / 0.55);
+  --glass: rgb(38 38 34 / 0.55);
+  --glass-strong: rgb(30 30 27 / 0.88);
+  --glass-border: rgb(255 255 255 / 0.08);
+  --glass-edge: rgb(255 255 255 / 0.14);
+  --glass-ink: rgb(237 234 224 / 0.92);
+  --glass-ink-edge: rgb(255 255 255 / 0.6);
   color-scheme: dark;
 }
 
@@ -101,6 +114,39 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0.75rem;
+}
+
+/* Frosted glass: translucent layer + blur of what's behind + a lighter top edge
+   catching the light. For menus, bars and controls; content cards stay paper so
+   figures keep full contrast. Without backdrop-filter support it falls back to a
+   near-solid surface. */
+@utility glass {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  border: 1px solid var(--glass-border);
+  border-top-color: var(--glass-edge);
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--glass-strong);
+  }
+}
+
+/* More opaque and without its own border: bars and sheets (header, bottom nav,
+   bottom sheet) that already draw their own hairline. */
+@utility glass-panel {
+  background-color: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+}
+
+/* Ink glass: the "+" button, toasts, active segments. */
+@utility glass-ink {
+  background-color: var(--glass-ink);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid transparent;
+  border-top-color: var(--glass-ink-edge);
+  color: var(--on-primary);
 }
 
 @keyframes toast-in {
@@ -157,7 +203,7 @@ h2 {
 /* ---------------------------------------------------------------------------
    Motion. Global so every screen gets it without per-component classes. Kept in
    the base layer, so a Tailwind utility on an element always wins. Movement and
-   paper only: still no shadows, gradients or blur.
+   paper only: still no shadows or gradients.
    --------------------------------------------------------------------------- */
 :root {
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
