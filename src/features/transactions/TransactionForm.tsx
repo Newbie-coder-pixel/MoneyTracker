@@ -4,6 +4,7 @@ import { AmountKeypad } from '../../components/AmountKeypad'
 import { iconFor } from '../../components/icons'
 import { IconBadge } from '../../components/IconBadge'
 import { ColorPicker, IconPicker, inputClass } from '../../components/Pickers'
+import { OptionSheet } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { deleteCategory, findCategoryByName, findOrCreateCategory, isOtherCategory } from '../../db/categories'
 import { useBalances, useCategoriesByUsage } from '../../db/hooks'
@@ -214,7 +215,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
           className="flex min-h-11 min-w-0 items-center gap-1.5 text-lg font-bold tracking-tight"
         >
           <span className="truncate">{kindLabel}</span>
-          <ChevronDown className={`size-4 shrink-0 text-text-muted ${kindOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          <ChevronDown className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
         </button>
         <span className="flex-1" />
         <button type="button" onClick={onDone} aria-label="Tutup" className="grid size-11 shrink-0 place-items-center rounded-full border border-border active:bg-surface-muted">
@@ -222,19 +223,15 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
         </button>
       </div>
 
-      {kindOpen ? (
-        <ul className="overflow-hidden rounded-xl border border-border">
-          {TABS.map(({ kind: k, label }) => (
-            <li key={k} className="border-b border-border last:border-b-0">
-              <button type="button" onClick={() => switchKind(k)} className="flex min-h-12 w-full items-center justify-between px-4 text-left text-[15px] active:bg-surface-muted">
-                <span className={k === kind ? 'font-semibold' : ''}>{label}</span>
-                {k === kind && <Check className="size-4" aria-hidden="true" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <>
+      <OptionSheet
+        open={kindOpen}
+        onClose={() => setKindOpen(false)}
+        title="Jenis transaksi"
+        value={kind}
+        onSelect={switchKind}
+        options={TABS.map(({ kind: k, label }) => ({ value: k, label }))}
+      />
+      <>
           <div>
             <p className="label-caps">
               Langkah {stepIndex + 1} dari {steps.length}
@@ -507,7 +504,6 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
             </>
           )}
         </>
-      )}
     </div>
   )
 }
@@ -528,7 +524,7 @@ function SummaryRow({ label, onClick, children }: { label: string; onClick: () =
   )
 }
 
-/** A line that drops its list open underneath, so wallets only take space while choosing. */
+/** A summary line; tapping it opens the wallets as a bottom sheet. */
 function WalletDropdown({
   label,
   wallet,
@@ -561,22 +557,16 @@ function WalletDropdown({
             <span className="font-normal text-text-muted">Pilih dompet</span>
           )}
         </span>
-        <ChevronDown className={`size-4 shrink-0 text-text-muted ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <ChevronDown className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
       </button>
-      {open && (
-        <ul className="mb-3 overflow-hidden rounded-xl border border-border bg-surface-muted">
-          {wallets.map((w) => (
-            <li key={w.id} className="border-b border-border last:border-b-0">
-              <button type="button" onClick={() => onPick(w.id)} className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-[15px] active:bg-border">
-                <span className="size-2 shrink-0 rounded-full" style={{ background: w.color }} aria-hidden="true" />
-                <span className={`min-w-0 flex-1 truncate ${w.id === wallet?.id ? 'font-semibold' : ''}`}>{w.name}</span>
-                <span className="shrink-0 text-[13px] text-text-muted">{formatRupiah(balances?.get(w.id) ?? 0)}</span>
-                {w.id === wallet?.id && <Check className="size-4 shrink-0" aria-hidden="true" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <OptionSheet
+        open={open}
+        onClose={() => open && onToggle()}
+        title={label === 'Ke' ? 'Ke dompet' : label === 'Dari' ? 'Dari dompet' : 'Pilih dompet'}
+        value={wallet?.id}
+        onSelect={onPick}
+        options={wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: formatRupiah(balances?.get(w.id) ?? 0) }))}
+      />
     </div>
   )
 }

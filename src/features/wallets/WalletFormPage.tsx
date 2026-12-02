@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, ColorPicker, Field, IconPicker, inputClass } from '../../components/Pickers'
+import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { db } from '../../db/schema'
 import type { Wallet, WalletType } from '../../db/types'
@@ -18,7 +19,7 @@ export function WalletFormPage() {
   return <WalletForm key={id ?? 'new'} existing={existing ?? undefined} />
 }
 
-const DAYS = Array.from({ length: 28 }, (_, i) => i + 1)
+const DAY_CHOICES = Array.from({ length: 28 }, (_, i) => ({ value: i + 1, label: `Tgl ${i + 1}`, short: String(i + 1) }))
 
 function WalletForm({ existing }: { existing?: Wallet }) {
   const navigate = useNavigate()
@@ -114,24 +115,8 @@ function WalletForm({ existing }: { existing?: Wallet }) {
               <AmountInput value={creditLimit} onChange={setCreditLimit} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Tanggal cetak tagihan">
-                <select value={statementDay} onChange={(e) => setStatementDay(Number(e.target.value))} className={inputClass}>
-                  {DAYS.map((d) => (
-                    <option key={d} value={d}>
-                      Tgl {d}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Jatuh tempo">
-                <select value={dueDay} onChange={(e) => setDueDay(Number(e.target.value))} className={inputClass}>
-                  {DAYS.map((d) => (
-                    <option key={d} value={d}>
-                      Tgl {d}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <SelectField label="Tanggal cetak tagihan" value={statementDay} onChange={setStatementDay} options={DAY_CHOICES} columns={7} />
+              <SelectField label="Jatuh tempo" value={dueDay} onChange={setDueDay} options={DAY_CHOICES} columns={7} />
             </div>
           </section>
         )}

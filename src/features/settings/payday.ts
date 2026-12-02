@@ -9,9 +9,10 @@ export interface PaydayChoice {
 
 export const LAST_DAY = 31
 
-export const DAY_OPTIONS: { value: number; label: string }[] = [
-  ...Array.from({ length: 30 }, (_, i) => ({ value: i + 1, label: `Tgl ${i + 1}` })),
-  { value: LAST_DAY, label: 'Akhir bulan (tgl terakhir)' },
+/** `short` is what the day grid shows. */
+export const DAY_OPTIONS: { value: number; label: string; short: string }[] = [
+  ...Array.from({ length: 30 }, (_, i) => ({ value: i + 1, label: `Tgl ${i + 1}`, short: String(i + 1) })),
+  { value: LAST_DAY, label: 'Akhir bulan (tgl terakhir)', short: 'Akhir' },
 ]
 
 export const WEEKEND_OPTIONS: { value: WeekendRule; label: string }[] = [

@@ -19,6 +19,7 @@ import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, schedul
 import { summarizeRange, type RangeSummary } from '../../lib/periodSummary'
 import { computeBalances, totalBalance } from '../../lib/balance'
 import { summaryText, type SummaryText } from './summaryText'
+import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { ALL_TIME, balanceRange, PERIOD_PARAM, resolveScope, scopeRange, type HistoryScope } from './historyScope'
 import { TransactionRow } from './TransactionRow'
@@ -388,17 +389,12 @@ function PeriodStartForm({ period, rule, onClose }: { period: Period; rule: Peri
       <p className="text-sm text-text-muted">
         Misal gaji masuk lebih awal karena tanggal merah, atau telat. Pilih tanggal gaji benar-benar masuk. Hanya periode ini yang berubah; periode sebelumnya otomatis berakhir sehari sebelumnya.
       </p>
-      <label className="label-caps block">
-        Periode mulai
-        <select value={start} onChange={(e) => setStart(e.target.value)} className={`${inputClass} text-base font-normal tracking-normal text-text normal-case`}>
-          {eachDay(min, max).map((d) => (
-            <option key={d} value={d}>
-              {formatDayLong(d)}
-              {d === scheduled ? ' (jadwal)' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SelectField
+        label="Periode mulai"
+        value={start}
+        onChange={setStart}
+        options={eachDay(min, max).map((d) => ({ value: d, label: formatDayLong(d), detail: d === scheduled ? 'jadwal' : undefined }))}
+      />
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -454,40 +450,25 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
           <input type="date" value={draft.to ?? ''} onChange={(e) => setDraft({ ...draft, to: e.target.value || undefined })} className={field} />
         </label>
       </div>
-      <label className="label-caps block">
-        Kategori
-        <select value={draft.categoryId ?? ''} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value || undefined })} className={field}>
-          <option value="">Semua kategori</option>
-          <optgroup label="Pengeluaran">
-            {categories.filter((c) => c.kind === 'expense').map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {c.archived ? ' (arsip)' : ''}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Pemasukan">
-            {categories.filter((c) => c.kind === 'income').map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {c.archived ? ' (arsip)' : ''}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-      </label>
-      <label className="label-caps block">
-        Dompet
-        <select value={draft.walletId ?? ''} onChange={(e) => setDraft({ ...draft, walletId: e.target.value || undefined })} className={field}>
-          <option value="">Semua dompet</option>
-          {wallets.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-              {w.archived ? ' (arsip)' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SelectField
+        label="Kategori"
+        value={draft.categoryId ?? ''}
+        onChange={(v) => setDraft({ ...draft, categoryId: v || undefined })}
+        options={[
+          { value: '', label: 'Semua kategori' },
+          ...(['expense', 'income'] as const).flatMap((kind) =>
+            categories
+              .filter((c) => c.kind === kind)
+              .map((c) => ({ value: c.id, label: c.name, color: c.color, detail: c.archived ? 'arsip' : undefined, group: kind === 'expense' ? 'Pengeluaran' : 'Pemasukan' })),
+          ),
+        ]}
+      />
+      <SelectField
+        label="Dompet"
+        value={draft.walletId ?? ''}
+        onChange={(v) => setDraft({ ...draft, walletId: v || undefined })}
+        options={[{ value: '', label: 'Semua dompet' }, ...wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: w.archived ? 'arsip' : undefined }))]}
+      />
       <div className="grid grid-cols-2 gap-2">
         <label className="label-caps">
           Nominal min.

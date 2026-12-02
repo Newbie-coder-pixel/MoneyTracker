@@ -20,6 +20,7 @@ import {
   weekPeriodLabel,
   weekPeriodOf,
 } from '../../lib/period'
+import { SelectField } from '../../components/SelectField'
 import { MonthlyView } from './MonthlyView'
 import { WeeklyView } from './WeeklyView'
 
@@ -129,21 +130,16 @@ export default function StatsPage() {
               {view === 'week' ? 'Minggu ini' : 'Bulan ini'}
             </button>
           )}
-          <label className="ml-auto flex min-h-11 items-center gap-2 text-sm">
-            <span className="label-caps">Dompet</span>
-            <select
+          <div className="ml-auto">
+            <SelectField
+              variant="text"
+              ariaLabel="Dompet"
+              title="Tampilkan dari dompet"
               value={walletId ?? ''}
-              onChange={(e) => update({ wallet: e.target.value || null })}
-              className="min-h-11 rounded-full glass px-3 text-[13px] font-semibold"
-            >
-              <option value="">Semua</option>
-              {wallets?.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(v) => update({ wallet: v || null })}
+              options={[{ value: '', label: 'Semua dompet' }, ...(wallets ?? []).map((w) => ({ value: w.id, label: w.name, color: w.color }))]}
+            />
+          </div>
         </div>
 
         {!data ? null : data.txs.length === 0 ? (

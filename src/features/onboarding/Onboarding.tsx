@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { AppLogo } from '../../components/AppLogo'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, inputClass } from '../../components/Pickers'
+import { SelectField } from '../../components/SelectField'
 import { TimeWheel } from '../../components/TimeWheel'
 import { db } from '../../db/schema'
 import { CASH_WALLET_ID } from '../../db/seed'
@@ -278,21 +279,13 @@ function OptionalWallet({
       </label>
       {value.on && (
         <div className="mt-2 space-y-1">
-          <select
+          <SelectField
+            ariaLabel={`Pilih ${label}`}
+            title={`Pilih ${label}`}
             value={value.custom ? OTHER : value.name}
-            onChange={(e) =>
-              onChange(e.target.value === OTHER ? { ...value, custom: true, name: '' } : { ...value, custom: false, name: e.target.value })
-            }
-            aria-label={`Pilih ${label}`}
-            className={inputClass}
-          >
-            {names.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-            <option value={OTHER}>Lainnya (tulis sendiri)</option>
-          </select>
+            onChange={(v) => onChange(v === OTHER ? { ...value, custom: true, name: '' } : { ...value, custom: false, name: v })}
+            options={[...names.map((name) => ({ value: name, label: name })), { value: OTHER, label: 'Lainnya (tulis sendiri)' }]}
+          />
           {value.custom && (
             <input
               value={value.name}

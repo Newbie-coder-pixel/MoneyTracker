@@ -21,7 +21,10 @@ test('a payday on the 30th makes Riwayat show the gajian-to-gajian period with b
   await expect(page.getByRole('heading', { name: 'Kapan kamu gajian?' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Lanjut ke dompet/ })).toBeDisabled()
   await page.getByRole('radio', { name: /Tanggal tetap/ }).click()
-  await page.getByRole('combobox', { name: 'Tanggal gajian' }).selectOption('30')
+  // Dropdowns open as a bottom sheet of options; the chosen one closes it.
+  await page.getByRole('button', { name: /^Tanggal gajian/ }).click()
+  await page.getByRole('option', { name: 'Tgl 30' }).click()
+  await expect(page.getByRole('button', { name: 'Tanggal gajian: Tgl 30' })).toBeVisible()
   await expect(page.getByText('Desember 2026 (30 Nov – 29 Des)')).toBeVisible()
   await page.getByRole('button', { name: /Lanjut ke dompet/ }).click()
 
@@ -68,7 +71,8 @@ test('one period can start early, and the previous one ends the day before', asy
   await expect(page.getByText('1 Des – 31 Des', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Gaji masuk tanggal lain?' }).click()
-  await page.getByRole('combobox', { name: 'Periode mulai' }).selectOption('2026-11-27')
+  await page.getByRole('button', { name: /^Periode mulai/ }).click()
+  await page.getByRole('option', { name: /27 Nov/ }).click()
   await page.getByRole('button', { name: 'Simpan' }).click()
   await expect(page.getByText('27 Nov – 31 Des', { exact: true })).toBeVisible()
 

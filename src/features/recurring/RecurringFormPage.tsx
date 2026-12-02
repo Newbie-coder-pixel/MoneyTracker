@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AmountInput, ConfirmButton, Field, inputClass } from '../../components/Pickers'
+import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { useCategories, useWallets } from '../../db/hooks'
 import { deleteRecurring, processRecurring, saveRecurring } from '../../db/recurring'
@@ -59,6 +60,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
 
   const kindCategories = categories.filter((c) => c.kind === (type === 'income' ? 'income' : 'expense') && (!c.archived || c.id === categoryId))
   const effectiveWallet = walletId || wallets[0]?.id || ''
+  const walletOptions = wallets.map((w) => ({ value: w.id, label: w.name, color: w.color }))
   // No silent default: a schedule filed under the wrong category skews every chart.
   const effectiveCategory = type === 'transfer' ? undefined : categoryId || undefined
   const schedule = {
@@ -127,40 +129,19 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
         </Field>
 
         {type !== 'transfer' && (
-          <Field label="Kategori">
-            <select value={effectiveCategory ?? ''} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
-              <option value="" disabled>
-                Pilih kategori
-              </option>
-              {kindCategories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <SelectField
+            label="Kategori"
+            placeholder="Pilih kategori"
+            value={effectiveCategory}
+            onChange={setCategoryId}
+            options={kindCategories.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
+          />
         )}
 
         <div className={type === 'transfer' ? 'grid grid-cols-2 gap-3' : ''}>
-          <Field label={type === 'transfer' ? 'Dari dompet' : 'Dompet'}>
-            <select value={effectiveWallet} onChange={(e) => setWalletId(e.target.value)} className={inputClass}>
-              {wallets.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <SelectField label={type === 'transfer' ? 'Dari dompet' : 'Dompet'} value={effectiveWallet} onChange={setWalletId} options={walletOptions} />
           {type === 'transfer' && (
-            <Field label="Ke dompet">
-              <select value={toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id} onChange={(e) => setToWalletId(e.target.value)} className={inputClass}>
-                {wallets.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <SelectField label="Ke dompet" value={toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id} onChange={setToWalletId} options={walletOptions} />
           )}
         </div>
 
@@ -170,15 +151,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
 
         <section className="space-y-4 rounded-xl border border-border bg-surface p-4">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Frekuensi">
-              <select value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency)} className={inputClass}>
-                {FREQUENCIES.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <SelectField<Frequency> label="Frekuensi" value={frequency} onChange={setFrequency} options={FREQUENCIES} />
             <Field label="Setiap">
               <div className="mt-1 flex items-center gap-2">
                 <input
@@ -196,38 +169,21 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
           </div>
 
           {frequency === 'weekly' && (
-            <Field label="Hari">
-              <select value={dayOfWeek} onChange={(e) => setDayOfWeek(Number(e.target.value))} className={inputClass}>
-                {WEEKDAYS.map((d, i) => (
-                  <option key={d} value={i + 1}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <SelectField label="Hari" value={dayOfWeek} onChange={setDayOfWeek} options={WEEKDAYS.map((d, i) => ({ value: i + 1, label: d }))} />
           )}
           {(frequency === 'monthly' || frequency === 'yearly') && (
             <div className={frequency === 'yearly' ? 'grid grid-cols-2 gap-3' : ''}>
               {frequency === 'yearly' && (
-                <Field label="Bulan">
-                  <select value={monthOfYear} onChange={(e) => setMonthOfYear(Number(e.target.value))} className={inputClass}>
-                    {MONTHS.map((m, i) => (
-                      <option key={m} value={i + 1}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                <SelectField label="Bulan" value={monthOfYear} onChange={setMonthOfYear} options={MONTHS.map((m, i) => ({ value: i + 1, label: m }))} />
               )}
-              <Field label="Tanggal" hint={dayOfMonth >= 29 ? 'Di bulan yang lebih pendek, jatuh ke hari terakhir bulan itu.' : undefined}>
-                <select value={dayOfMonth} onChange={(e) => setDayOfMonth(Number(e.target.value))} className={inputClass}>
-                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>
-                      Tgl {d}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <SelectField
+                label="Tanggal"
+                hint={dayOfMonth >= 29 ? 'Di bulan yang lebih pendek, jatuh ke hari terakhir bulan itu.' : undefined}
+                value={dayOfMonth}
+                onChange={setDayOfMonth}
+                columns={7}
+                options={Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: `Tgl ${i + 1}`, short: String(i + 1) }))}
+              />
             </div>
           )}
 
@@ -235,13 +191,16 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
             <input type="date" value={startDate} onChange={(e) => e.target.value && setStartDate(e.target.value)} className={inputClass} />
           </Field>
 
-          <Field label="Berakhir">
-            <select value={endMode} onChange={(e) => setEndMode(e.target.value as typeof endMode)} className={inputClass}>
-              <option value="never">Tidak pernah</option>
-              <option value="date">Pada tanggal</option>
-              <option value="count">Setelah sejumlah kali</option>
-            </select>
-          </Field>
+          <SelectField<typeof endMode>
+            label="Berakhir"
+            value={endMode}
+            onChange={setEndMode}
+            options={[
+              { value: 'never', label: 'Tidak pernah' },
+              { value: 'date', label: 'Pada tanggal' },
+              { value: 'count', label: 'Setelah sejumlah kali' },
+            ]}
+          />
           {endMode === 'date' && <input type="date" aria-label="Tanggal berakhir" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} />}
           {endMode === 'count' && (
             <label className="flex items-center gap-2 text-sm">

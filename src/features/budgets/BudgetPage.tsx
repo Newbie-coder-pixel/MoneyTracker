@@ -3,7 +3,8 @@ import { CalendarDays, ChevronLeft, ChevronRight, Copy, Plus, Repeat, Trash2 } f
 import { useEffect, useState } from 'react'
 import { AppHeader } from '../../components/AppHeader'
 import { IconBadge } from '../../components/IconBadge'
-import { AmountInput, Field, inputClass } from '../../components/Pickers'
+import { AmountInput, Field } from '../../components/Pickers'
+import { SelectField } from '../../components/SelectField'
 import { Sheet } from '../../components/Sheet'
 import { showToast } from '../../components/toast'
 import { budgetsWithSpend, copyPreviousBudgets, ensureBudgetsForPeriod, removeBudget, setAutoRepeat, setBudget } from '../../db/budgets'
@@ -264,15 +265,7 @@ function BudgetForm({
           </p>
         )
       ) : available.length ? (
-        <Field label="Kategori">
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
-            {available.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <SelectField label="Kategori" value={categoryId} onChange={setCategoryId} options={available.map((c) => ({ value: c.id, label: c.name, color: c.color }))} />
       ) : (
         <p className="text-sm text-text-muted">Semua kategori sudah punya budget.</p>
       )}

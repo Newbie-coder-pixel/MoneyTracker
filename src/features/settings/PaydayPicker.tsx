@@ -1,6 +1,6 @@
 import { CalendarCheck, Shuffle } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { inputClass } from '../../components/Pickers'
+import { SelectField } from '../../components/SelectField'
 import type { WeekendRule } from '../../db/types'
 import { todayKey } from '../../lib/dates'
 import { monthPeriodLabel, monthPeriodOf } from '../../lib/period'
@@ -36,26 +36,14 @@ export function PaydayPicker({ value, onChange }: { value: PaydayChoice | null; 
 
       {fixed && (
         <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
-          <label className="block">
-            <span className="label-caps">Tanggal gajian</span>
-            <select value={fixed.day} onChange={(e) => onChange({ ...fixed, day: Number(e.target.value) })} className={inputClass}>
-              {DAY_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="label-caps">Kalau jatuh di Sabtu/Minggu, gaji masuk</span>
-            <select value={fixed.weekend} onChange={(e) => onChange({ ...fixed, weekend: e.target.value as WeekendRule })} className={inputClass}>
-              {WEEKEND_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField label="Tanggal gajian" value={fixed.day} options={DAY_OPTIONS} columns={7} onChange={(day) => onChange({ ...fixed, day })} />
+          <SelectField<WeekendRule>
+            label="Kalau jatuh di Sabtu/Minggu, gaji masuk"
+            title="Gaji masuk"
+            value={fixed.weekend}
+            options={WEEKEND_OPTIONS}
+            onChange={(weekend) => onChange({ ...fixed, weekend })}
+          />
         </div>
       )}
 
