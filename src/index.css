@@ -153,3 +153,115 @@ h2 {
   color: var(--text-muted);
   opacity: 1;
 }
+
+/* ---------------------------------------------------------------------------
+   Motion. Global so every screen gets it without per-component classes. Kept in
+   the base layer, so a Tailwind utility on an element always wins. Movement and
+   paper only: still no shadows, gradients or blur.
+   --------------------------------------------------------------------------- */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tab-pop {
+  40% {
+    transform: translateY(-3px) scale(1.15);
+  }
+}
+
+@layer base {
+  /* Everything tappable answers the finger: a quick press-in, colours fade. */
+  :where(button, a, [role='button'], summary, select) {
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease,
+      opacity 160ms ease;
+  }
+  :where(button, a, [role='button'], summary):not(:disabled):active {
+    transform: scale(0.96);
+  }
+  /* Wide rows and full-width buttons would shrink too visibly; they press in a touch and tint. */
+  :where(.card li > button, .card li > a, .card > a, .card > button, button.w-full, a.w-full):not(:disabled):active {
+    transform: scale(0.985);
+    background-color: var(--surface-muted);
+  }
+
+  /* Screens build up instead of popping in: each block rises, one after the other. */
+  :where(main > *, main > .space-y-4 > *) {
+    animation: rise 360ms var(--ease-out) backwards;
+  }
+  :where(main > *, main > .space-y-4 > *):nth-child(2) { animation-delay: 40ms; }
+  :where(main > *, main > .space-y-4 > *):nth-child(3) { animation-delay: 80ms; }
+  :where(main > *, main > .space-y-4 > *):nth-child(4) { animation-delay: 120ms; }
+  :where(main > *, main > .space-y-4 > *):nth-child(5) { animation-delay: 160ms; }
+  :where(main > *, main > .space-y-4 > *):nth-child(6) { animation-delay: 200ms; }
+  :where(main > *, main > .space-y-4 > *):nth-child(n + 7) { animation-delay: 240ms; }
+
+  /* The tab you land on gives a small hop. */
+  nav a[aria-current='page'] svg {
+    animation: tab-pop 380ms var(--ease-spring);
+  }
+  /* The "+" turns as it's pressed. */
+  nav button svg {
+    transition: transform 220ms var(--ease-spring);
+  }
+  nav button:active svg {
+    transform: rotate(90deg);
+  }
+
+  dialog[open]::backdrop {
+    animation: fade-in 200ms ease-out;
+  }
+
+  /* Mouse / trackpad only: hover would stick after a tap on a phone. */
+  @media (hover: hover) and (pointer: fine) {
+    :where(button, a, [role='button']):not(:disabled):hover {
+      border-color: color-mix(in srgb, var(--border), var(--text) 35%);
+    }
+    :where(.card li > button, .card li > a):hover {
+      background-color: var(--surface-muted);
+    }
+    /* A card that is itself a link lifts a little. */
+    :where(a.card, button.card) {
+      transition:
+        transform 200ms var(--ease-out),
+        border-color 200ms ease;
+    }
+    :where(a.card, button.card):hover {
+      transform: translateY(-2px);
+    }
+  }
+}
+
+/* PRD §7.1: respect "reduce motion" — colours may still change, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  :where(button, a, [role='button'], summary):active,
+  :where(a.card, button.card):hover,
+  nav button:active svg {
+    transform: none !important;
+  }
+}

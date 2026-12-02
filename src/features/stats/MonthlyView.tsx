@@ -1,11 +1,14 @@
 import { useMemo } from 'react'
+import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { Budget, Category, Transaction } from '../../db/types'
+import type { Budget, Category, Transaction, Wallet } from '../../db/types'
 import { TOTAL_BUDGET_ID } from '../../db/types'
 import { eachDay, formatDayLong, todayKey } from '../../lib/dates'
 import { formatCompact, formatRupiah, formatSignedRupiah } from '../../lib/money'
-import { monthPeriodByKey, monthPeriodName, monthPeriodShortName, percentChange, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
+import { monthPeriodByKey, monthPeriodName, monthPeriodOf, monthPeriodShortName, percentChange, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { cumulative, dailyFlows, elapsedDays, expenseByCategory, flowTotals } from '../../lib/stats'
+import { summaryText } from '../transactions/summaryText'
+import { balanceBridge } from './balanceBridge'
 import { CategoryBreakdown } from './CategoryBreakdown'
 import { Card, ChangeBadge, ChartTooltip, Legend } from './chartParts'
 import { reducedMotion } from './motion'
@@ -18,9 +21,11 @@ type Props = {
   budgets: Budget[]
   categories: Map<string, Category>
   walletId?: string
+  wallets?: Wallet[]
+  hideBalance: boolean
 }
 
-export function MonthlyView({ period, startDay, txs, budgets, categories, walletId }: Props) {
+export function MonthlyView({ period, startDay, txs, budgets, categories, walletId, wallets, hideBalance }: Props) {
   const colors = useChartColors()
 
   const data = useMemo(() => {
@@ -54,6 +59,8 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
 
     const elapsed = elapsedDays(period, today)
     return {
+      elapsed,
+      days: thisDays.length,
       totals,
       net: totals.income - totals.expense,
       average: elapsed ? Math.round(totals.expense / elapsed) : 0,
@@ -68,19 +75,57 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
   }, [txs, budgets, period, startDay, walletId])
 
   const name = monthPeriodName(period)
+  const money = (n: number) => (hideBalance ? 'Rp ••••••' : formatRupiah(n))
+
+  // Opening + selisih = closing: the same sum as the Riwayat card, so the two screens agree.
+  const bridge = useMemo(() => (wallets ? balanceBridge(wallets, txs, period, data.net, walletId) : null), [wallets, txs, period, data.net, walletId])
+  const text = useMemo(() => {
+    if (!bridge) return null
+    const currentKey = monthPeriodOf(todayKey(), startDay).key
+    return summaryText({
+      scope: { kind: 'period', period, isCurrent: period.key === currentKey, currentKey },
+      rule: startDay,
+      opening: bridge.opening,
+      closing: bridge.closing,
+      walletFiltered: !!walletId,
+      homeTotal: bridge.homeTotal,
+    })
+  }, [bridge, period, startDay, walletId])
 
   return (
     <div className="space-y-4">
       <section className="card grid grid-cols-2 overflow-hidden [&>div:nth-child(-n+2)]:border-b [&>div:nth-child(odd)]:border-r">
         <Stat label="Pemasukan" value={`+${formatRupiah(data.totals.income)}`} className="text-income" />
         <Stat label="Pengeluaran" value={`-${formatRupiah(data.totals.expense)}`} className="text-expense" />
-        {/* Not the wallet balance: that also carries last period's leftover (Riwayat shows the full sum). */}
-        <Stat label="Selisih" value={formatSignedRupiah(data.net)} hint="Tanpa sisa bulan lalu" className={data.net >= 0 ? 'text-income' : 'text-expense'} />
-        <Stat label="Rata-rata harian" value={formatRupiah(data.average)} />
+        <Stat label="Selisih" value={formatSignedRupiah(data.net)} hint="Pemasukan − pengeluaran" className={data.net >= 0 ? 'text-income' : 'text-expense'} />
+        <Stat
+          label="Rata-rata harian"
+          value={formatRupiah(data.average)}
+          hint={data.elapsed ? `Pengeluaran ÷ ${data.elapsed} hari${data.elapsed < data.days ? ' berjalan' : ''}` : undefined}
+        />
         <div className="col-span-2 flex justify-center border-t border-border py-3">
           <ChangeBadge change={data.change} suffix="dari bulan lalu" />
         </div>
       </section>
+
+      {bridge && text && (
+        <Card title="Selisih ≠ sisa saldo">
+          <p className="mb-2 text-sm text-text-muted">
+            Selisih hanya menghitung uang masuk dan keluar di {name}. Saldo di dompet juga membawa sisa dari periode sebelumnya.
+          </p>
+          <dl className="divide-y divide-border">
+            <BridgeRow label={text.openingLabel} hint={text.openingHint} value={money(bridge.opening)} tone={bridge.opening < 0 && !hideBalance ? 'text-expense' : ''} />
+            <BridgeRow label={`Selisih ${name}`} value={formatSignedRupiah(bridge.net)} tone={bridge.net >= 0 ? 'text-income' : 'text-expense'} />
+            {bridge.other !== 0 && (
+              <BridgeRow label="Penyesuaian & lainnya" hint="Sesuaikan Saldo, dompet baru, atau dompet di luar saldo total" value={hideBalance ? 'Rp ••••••' : formatSignedRupiah(bridge.other)} />
+            )}
+            <BridgeRow label={text.closingLabel} hint={text.closingHint} value={money(bridge.closing)} tone={bridge.closing < 0 && !hideBalance ? 'text-expense' : ''} strong />
+          </dl>
+          <Link to={`/riwayat?periode=${period.key}${walletId ? `&wallet=${walletId}` : ''}`} className="mt-1 flex min-h-11 items-center text-[13px] font-semibold text-accent">
+            Lihat rinciannya di Riwayat →
+          </Link>
+        </Card>
+      )}
 
       <Card title="Akumulasi pengeluaran">
         <div className="mb-2">
@@ -192,6 +237,18 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
           </tbody>
         </table>
       </Card>
+    </div>
+  )
+}
+
+function BridgeRow({ label, value, hint, tone = '', strong }: { label: string; value: string; hint?: string; tone?: string; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2.5">
+      <dt className="min-w-0">
+        <span className="label-caps block">{label}</span>
+        {hint && <span className="block text-xs text-text-muted">{hint}</span>}
+      </dt>
+      <dd className={`shrink-0 ${strong ? 'text-lg font-bold' : 'font-semibold'} ${tone}`}>{value}</dd>
     </div>
   )
 }

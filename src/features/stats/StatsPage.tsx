@@ -151,7 +151,16 @@ export default function StatsPage() {
         ) : view === 'week' ? (
           <WeeklyView period={period} txs={data.txs} categories={categories} walletId={walletId} dailyTarget={dailyTarget} />
         ) : (
-          <MonthlyView period={period} startDay={startDay} txs={data.txs} budgets={data.budgets} categories={categories} walletId={walletId} />
+          <MonthlyView
+            period={period}
+            startDay={startDay}
+            txs={data.txs}
+            budgets={data.budgets}
+            categories={categories}
+            walletId={walletId}
+            wallets={wallets}
+            hideBalance={!!data.settings.hideBalance}
+          />
         )}
       </main>
     </>
