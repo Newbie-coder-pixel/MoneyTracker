@@ -12,6 +12,19 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    {
+      // The font is only discovered after the CSS has loaded (HTML → CSS → font, PageSpeed
+      // "network dependency tree"); preloading the Latin subset fetches it alongside the CSS.
+      name: 'preload-latin-font',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler(_html, ctx) {
+          const font = Object.keys(ctx.bundle ?? {}).find((n) => /plus-jakarta-sans-latin-wght-normal-.*\.woff2$/.test(n))
+          return font ? [{ tag: 'link', attrs: { rel: 'preload', href: `/${font}`, as: 'font', type: 'font/woff2', crossorigin: true }, injectTo: 'head' }] : []
+        },
+      },
+    },
     VitePWA({
       // Own service worker (src/sw/sw.ts) for push + notification clicks (FR-8).
       strategies: 'injectManifest',
