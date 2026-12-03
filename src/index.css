@@ -121,14 +121,13 @@
    figures keep full contrast. Without backdrop-filter support it falls back to a
    near-solid surface. */
 @utility glass {
+  /* No backdrop-filter here on purpose: pills and controls sit on the flat paper
+     canvas, where a blur looks identical to none but costs GPU work on every frame
+     (dozens of them per screen made iPhones sluggish). The real blur is on the
+     layers that cover scrolling content: glass-panel and glass-ink. */
   background-color: var(--glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6);
-  backdrop-filter: blur(18px) saturate(1.6);
   border: 1px solid var(--glass-border);
   border-top-color: var(--glass-edge);
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    background-color: var(--glass-strong);
-  }
 }
 
 /* More opaque and without its own border: bars and sheets (header, bottom nav,
@@ -212,8 +211,8 @@ h2 {
 
 @keyframes rise {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    opacity: 0.6;
+    transform: translateY(4px);
   }
 }
 
@@ -248,16 +247,12 @@ h2 {
     background-color: var(--surface-muted);
   }
 
-  /* Screens build up instead of popping in: each block rises, one after the other. */
-  :where(main > *, main > .space-y-4 > *) {
-    animation: rise 360ms var(--ease-out) backwards;
+  /* A screen settles in, but must never look late: no stagger, short, and it starts
+     already readable (a staggered 360 ms rise from opacity 0 made tab switches feel
+     ~0.6 s slow on phones). */
+  :where(main > *) {
+    animation: rise 150ms var(--ease-out) backwards;
   }
-  :where(main > *, main > .space-y-4 > *):nth-child(2) { animation-delay: 40ms; }
-  :where(main > *, main > .space-y-4 > *):nth-child(3) { animation-delay: 80ms; }
-  :where(main > *, main > .space-y-4 > *):nth-child(4) { animation-delay: 120ms; }
-  :where(main > *, main > .space-y-4 > *):nth-child(5) { animation-delay: 160ms; }
-  :where(main > *, main > .space-y-4 > *):nth-child(6) { animation-delay: 200ms; }
-  :where(main > *, main > .space-y-4 > *):nth-child(n + 7) { animation-delay: 240ms; }
 
   /* The tab you land on gives a small hop. */
   nav a[aria-current='page'] svg {
