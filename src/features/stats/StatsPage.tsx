@@ -3,6 +3,7 @@ import { CalendarDays, ChartSpline, ChevronLeft, ChevronRight, Download } from '
 import { useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { PageLoading } from '../../components/PageLoading'
 import { EmptyState } from '../../components/EmptyState'
 import { useCategoryMap, useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
@@ -144,7 +145,9 @@ export default function StatsPage() {
           </div>
         </div>
 
-        {!data ? null : data.txs.length === 0 ? (
+        {!data ? (
+          <PageLoading />
+        ) : data.txs.length === 0 ? (
           <EmptyState icon={ChartSpline} message={t.common.noTransactionsYet} />
         ) : view === 'week' ? (
           <WeeklyView period={period} txs={data.txs} categories={categories} walletId={walletId} dailyTarget={dailyTarget} />

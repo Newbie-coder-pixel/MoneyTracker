@@ -2,6 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { AsyncButton } from '../../components/AsyncButton'
+import { PageLoading } from '../../components/PageLoading'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, ColorPicker, Field, IconPicker, inputClass } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
@@ -17,7 +19,14 @@ export function WalletFormPage() {
   const { id } = useParams()
   const existing = useLiveQuery(async () => (id ? ((await db.wallets.get(id)) ?? null) : null), [id])
   const t = useT()
-  if (id && existing === undefined) return <AppHeader title={t.wallets.editTitle} back />
+  if (id && existing === undefined) {
+    return (
+      <>
+        <AppHeader title={t.wallets.editTitle} back />
+        <PageLoading />
+      </>
+    )
+  }
   return <WalletForm key={id ?? 'new'} existing={existing ?? undefined} />
 }
 
@@ -147,9 +156,9 @@ function WalletForm({ existing }: { existing?: Wallet }) {
             {error}
           </p>
         )}
-        <button type="button" onClick={save} className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary">
+        <AsyncButton onClick={save} className="flex min-h-13 w-full items-center justify-center rounded-full bg-primary text-base font-semibold text-on-primary">
           {t.common.save}
-        </button>
+        </AsyncButton>
       </main>
     </>
   )

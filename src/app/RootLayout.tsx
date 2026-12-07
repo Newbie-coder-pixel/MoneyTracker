@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
+import { PageLoading } from '../components/PageLoading'
 import { ToastViewport } from '../components/ToastViewport'
+import { RouteProgress } from '../components/TopProgress'
 import { useSettings } from '../db/settings'
 import type { Settings } from '../db/types'
 import { useLang } from '../i18n/useT'
@@ -35,11 +37,23 @@ export function RootLayout() {
     }
   }, [])
 
-  if (!ready || !settings) return <div className="min-h-dvh bg-bg" aria-busy="true" />
-
-  // Keyed by language: a switch remounts every screen, so no text, date or number
-  // formatted in the old language can survive in state or a memo.
-  return <Fragment key={lang}>{content(settings, locked)}</Fragment>
+  const starting = !ready || !settings
+  return (
+    <>
+      {/* One loading line for the whole app, outside the keyed part, so neither the end of
+          startup nor a language switch restarts it. */}
+      <RouteProgress force={starting} />
+      {starting ? (
+        <div className="min-h-dvh bg-bg">
+          <PageLoading />
+        </div>
+      ) : (
+        // Keyed by language: a switch remounts every screen, so no text, date or number
+        // formatted in the old language can survive in state or a memo.
+        <Fragment key={lang}>{content(settings, locked)}</Fragment>
+      )}
+    </>
+  )
 }
 
 function content(settings: Settings, locked: boolean) {

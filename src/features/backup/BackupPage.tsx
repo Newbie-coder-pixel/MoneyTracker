@@ -3,6 +3,7 @@ import { DatabaseBackup, FileSpreadsheet, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { AsyncButton } from '../../components/AsyncButton'
 import { downloadFile } from '../../components/download'
 import { Field, inputClass } from '../../components/Pickers'
 import { showToast } from '../../components/toast'
@@ -61,9 +62,9 @@ export function BackupPage() {
           <p className="text-sm text-text-muted">
             {settings?.lastBackupAt ? m.last(formatDateTime(settings.lastBackupAt)) : m.never}
           </p>
-          <button type="button" onClick={() => void backup()} className="min-h-12 w-full rounded-full bg-primary font-semibold text-on-primary">
+          <AsyncButton onClick={backup} className="flex min-h-12 w-full items-center justify-center rounded-full bg-primary font-semibold text-on-primary">
             {m.backupNow}
-          </button>
+          </AsyncButton>
         </section>
 
         <section className="space-y-3 rounded-xl border border-border bg-surface p-4">
@@ -84,14 +85,13 @@ export function BackupPage() {
               <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className={inputClass} />
             </Field>
           </div>
-          <button
-            type="button"
+          <AsyncButton
             disabled={!csvCount}
-            onClick={() => void exportCsv()}
-            className="min-h-12 w-full rounded-full border border-border font-semibold active:bg-surface-muted disabled:opacity-50"
+            onClick={exportCsv}
+            className="flex min-h-12 w-full items-center justify-center rounded-full border border-border font-semibold active:bg-surface-muted disabled:opacity-50"
           >
             {csvCount ? m.downloadCsv(csvCount) : m.noTxInRange}
-          </button>
+          </AsyncButton>
         </section>
       </main>
     </>

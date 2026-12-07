@@ -1,6 +1,7 @@
 import { ArrowDownUp, ArrowRight, Check, ChevronDown, ChevronLeft, CopyPlus, Repeat, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { createElement, useMemo, useState, type ReactNode } from 'react'
 import { AmountKeypad } from '../../components/AmountKeypad'
+import { AsyncButton } from '../../components/AsyncButton'
 import { iconFor } from '../../components/icons'
 import { IconBadge } from '../../components/IconBadge'
 import { ColorPicker, IconPicker, inputClass } from '../../components/Pickers'
@@ -140,6 +141,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   }, [balances, type, wallets, walletId, existing, existingFee, amount, isTransfer, adminFee, m])
 
   const save = async () => {
+    if (saving) return
     setSaving(true)
     setError(null)
     let finalCategoryId = categoryId
@@ -493,19 +495,28 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                 </p>
               )}
 
-              <button type="button" onClick={save} disabled={saving} className={PRIMARY}>
-                <Check className="size-5" aria-hidden="true" />
+              <AsyncButton icon={<Check className="size-5" aria-hidden="true" />} onClick={save} className={PRIMARY}>
                 {existing ? m.saveChanges : isTransfer ? msg.types.transfer : msg.common.save}
-              </button>
+              </AsyncButton>
 
               {existing && (
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={duplicate} className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-border text-sm font-semibold active:bg-surface-muted">
-                    <CopyPlus className="size-4" aria-hidden="true" /> {m.duplicate}
-                  </button>
-                  <button type="button" onClick={remove} className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-expense/30 text-sm font-semibold text-expense active:bg-expense-soft">
-                    <Trash2 className="size-4" aria-hidden="true" /> {msg.common.delete}
-                  </button>
+                  <AsyncButton
+                    icon={<CopyPlus className="size-4" aria-hidden="true" />}
+                    spinnerClassName="size-4"
+                    onClick={duplicate}
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-border text-sm font-semibold active:bg-surface-muted"
+                  >
+                    {m.duplicate}
+                  </AsyncButton>
+                  <AsyncButton
+                    icon={<Trash2 className="size-4" aria-hidden="true" />}
+                    spinnerClassName="size-4"
+                    onClick={remove}
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-expense/30 text-sm font-semibold text-expense active:bg-expense-soft"
+                  >
+                    {msg.common.delete}
+                  </AsyncButton>
                 </div>
               )}
             </>

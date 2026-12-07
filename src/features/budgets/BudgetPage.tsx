@@ -2,6 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { CalendarDays, ChevronLeft, ChevronRight, Copy, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AppHeader } from '../../components/AppHeader'
+import { AsyncButton } from '../../components/AsyncButton'
+import { PageLoading } from '../../components/PageLoading'
+import { SaveBar } from '../../components/SaveBar'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, Field } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
@@ -31,7 +34,14 @@ export function BudgetPage() {
   const settings = useSettings()
   const [offset, setOffset] = useState(0)
   const t = useT()
-  if (!settings) return <AppHeader title={t.budget.title} back />
+  if (!settings) {
+    return (
+      <>
+        <AppHeader title={t.budget.title} back />
+        <PageLoading />
+      </>
+    )
+  }
   const rule = periodConfig(settings)
   const current = monthPeriodOf(todayKey(), rule)
   const period = monthPeriodByKey(shiftMonthKey(current.key, offset), rule)
@@ -42,6 +52,8 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
   const categories = useCategories()
   const [filter, setFilter] = useState<Filter>('all')
   const [editing, setEditing] = useState<{ categoryId?: string; budget?: Budget } | null>(null)
+  // "Ulangi otomatis" waits for "Simpan perubahan"; the draft belongs to one period.
+  const [repeatDraft, setRepeatDraft] = useState<{ key: string; value: boolean } | null>(null)
   const t = useT()
   const m = t.budget
 
@@ -61,7 +73,14 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
     : categoryRows.length
       ? { amount: categoryRows.reduce((s, r) => s + r.budget.amount, 0), spent: categoryRows.reduce((s, r) => s + r.spent, 0) }
       : null
-  const autoRepeat = rows?.[0]?.budget.autoRepeat ?? true
+  const savedAutoRepeat = rows?.[0]?.budget.autoRepeat ?? true
+  const autoRepeat = repeatDraft?.key === period.key ? repeatDraft.value : savedAutoRepeat
+  const repeatDirty = !!rows?.length && autoRepeat !== savedAutoRepeat
+  const saveRepeat = async () => {
+    await setAutoRepeat(period.key, autoRepeat)
+    setRepeatDraft(null)
+    showToast(t.common.changesSaved)
+  }
   const counts = {
     warning: categoryRows.filter((r) => budgetLevel(r.spent, r.budget.amount) === 'warning').length,
     over: categoryRows.filter((r) => budgetLevel(r.spent, r.budget.amount) === 'over').length,
@@ -134,7 +153,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
               <span className="block text-[15px] font-semibold">{m.autoRepeat}</span>
               <span className="block text-xs text-text-muted">{m.autoRepeatHint}</span>
             </span>
-            <input type="checkbox" checked={autoRepeat} onChange={(e) => void setAutoRepeat(period.key, e.target.checked)} className="size-5 accent-primary" />
+            <input type="checkbox" checked={autoRepeat} onChange={(e) => setRepeatDraft({ key: period.key, value: e.target.checked })} className="size-5 accent-primary" />
           </label>
         )}
 
@@ -142,10 +161,17 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
           <button type="button" onClick={() => setEditing({})} className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary">
             <Plus className="size-4" aria-hidden="true" /> {m.addCategory}
           </button>
-          <button type="button" onClick={() => void copyPrevious()} className="flex min-h-12 items-center justify-center gap-2 rounded-full glass text-sm font-semibold">
-            <Copy className="size-4" aria-hidden="true" /> {m.copyPrevious}
-          </button>
+          <AsyncButton
+            icon={<Copy className="size-4" aria-hidden="true" />}
+            spinnerClassName="size-4"
+            onClick={copyPrevious}
+            className="flex min-h-12 items-center justify-center gap-2 rounded-full glass text-sm font-semibold"
+          >
+            {m.copyPrevious}
+          </AsyncButton>
         </div>
+
+        {rows === undefined && <PageLoading />}
 
         {categoryRows.length > 0 && (
           <section>
@@ -199,6 +225,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
           </section>
         )}
       </main>
+      <SaveBar dirty={repeatDirty} onSave={saveRepeat} onDiscard={() => setRepeatDraft(null)} />
 
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing?.categoryId === TOTAL_BUDGET_ID ? m.totalTitle : m.categoryTitle}>
         {editing && (
@@ -275,8 +302,7 @@ function BudgetForm({
       <Field label={t.budget.budgetFor(monthPeriodLabel(period))}>
         <AmountInput value={amount} onChange={setAmount} />
       </Field>
-      <button
-        type="button"
+      <AsyncButton
         disabled={!categoryId || amount <= 0}
         onClick={async () => {
           const alerts = await setBudget(period, categoryId, amount)
@@ -284,13 +310,13 @@ function BudgetForm({
           announceBudgetAlerts(alerts)
           onDone()
         }}
-        className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-50"
+        className="flex min-h-13 w-full items-center justify-center rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-50"
       >
         {t.common.save}
-      </button>
+      </AsyncButton>
       {budget && (
-        <button
-          type="button"
+        <AsyncButton
+          icon={<Trash2 className="size-5" aria-hidden="true" />}
           onClick={async () => {
             await removeBudget(budget.id)
             showToast(t.budget.deleted)
@@ -298,8 +324,8 @@ function BudgetForm({
           }}
           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
         >
-          <Trash2 className="size-5" aria-hidden="true" /> {t.budget.deleteButton}
-        </button>
+          {t.budget.deleteButton}
+        </AsyncButton>
       )}
     </div>
   )

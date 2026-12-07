@@ -1,6 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Trash2 } from 'lucide-react'
+import { AsyncButton } from '../../components/AsyncButton'
 import { Sheet } from '../../components/Sheet'
+import { Spinner } from '../../components/Spinner'
+import { useDelayed } from '../../components/useDelayed'
 import { showToast } from '../../components/toast'
 import { useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
@@ -35,9 +38,17 @@ export function TransactionSheet() {
   const showsForm = !!ready && !(sheet.editId && (!edit?.tx || edit.tx.type === 'adjustment'))
 
   const title = sheet.editId ? t.transaction.editTitle : t.transaction.addTitle
+  // The sheet is open but its data isn't in yet (e.g. a deep link to ?edit=).
+  const waiting = useDelayed(sheet.isOpen && !ready)
 
   return (
     <Sheet open={sheet.isOpen} onClose={sheet.close} title={title} bareHeader={showsForm}>
+      {waiting && (
+        <p role="status" className="flex flex-col items-center gap-3 py-10 text-sm text-text-muted">
+          <Spinner className="size-7 text-text" />
+          {t.common.loading}
+        </p>
+      )}
       {/* Mounted only while open, so every opening starts with a fresh form. */}
       {sheet.isOpen && ready && (
         <>
@@ -79,9 +90,13 @@ function AdjustmentDetail({ tx, walletName, onDone }: { tx: Transaction; walletN
         <p className="mt-1 text-sm text-text-muted">{formatDayLong(tx.date)}</p>
         <p className="mt-3 text-xs text-text-muted">{t.transaction.adjustmentNotCounted}</p>
       </div>
-      <button type="button" onClick={remove} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense">
-        <Trash2 className="size-5" aria-hidden="true" /> {t.transaction.deleteAdjustment}
-      </button>
+      <AsyncButton
+        icon={<Trash2 className="size-5" aria-hidden="true" />}
+        onClick={remove}
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
+      >
+        {t.transaction.deleteAdjustment}
+      </AsyncButton>
     </div>
   )
 }

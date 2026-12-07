@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRight, BellRing, ChevronLeft, NotebookText, Share, ShieldCheck, SquarePlus, WifiOff, Zap } from 'lucide-react'
 import { createElement, useState, type ReactNode } from 'react'
 import { AppLogo } from '../../components/AppLogo'
+import { AsyncButton } from '../../components/AsyncButton'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, inputClass } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
@@ -110,16 +111,16 @@ function LanguageSwitch() {
   )
 }
 
-function Primary({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+/** The step's main button; an async `onClick` ignores repeat taps and spins while it saves. */
+function Primary({ children, onClick, disabled }: { children: ReactNode; onClick: () => unknown; disabled?: boolean }) {
   return (
-    <button
-      type="button"
+    <AsyncButton
       onClick={onClick}
       disabled={disabled}
       className="flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-60"
     >
       {children}
-    </button>
+    </AsyncButton>
   )
 }
 
@@ -202,12 +203,10 @@ function WelcomeStep({ onNext, onRestore }: { onNext: () => void; onRestore: () 
 
 function PaydayStep({ onNext }: { onNext: () => void }) {
   const [choice, setChoice] = useState<PaydayChoice | null>(null)
-  const [saving, setSaving] = useState(false)
   const m = useT().onboarding
 
   const save = async () => {
     if (!choice) return
-    setSaving(true)
     const { day, weekend } = choiceToSetting(choice)
     await savePayday(day, weekend)
     onNext()
@@ -220,7 +219,7 @@ function PaydayStep({ onNext }: { onNext: () => void }) {
       <p className="text-sm text-text-muted">{m.paydayHint}</p>
       <PaydayPicker value={choice} onChange={setChoice} />
       <div className="mt-auto">
-        <Primary onClick={() => void save()} disabled={!choice || saving}>
+        <Primary onClick={save} disabled={!choice}>
           {m.toWallets} <ArrowRight className="size-5" aria-hidden="true" />
         </Primary>
       </div>
@@ -233,7 +232,6 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
   const [cashBalance, setCashBalance] = useState<number | null>(null)
   const [ewallet, setEwallet] = useState<OptionalWalletValue>({ on: true, name: 'GoPay', custom: false, balance: 0 })
   const [bank, setBank] = useState<OptionalWalletValue>({ on: true, name: 'BCA', custom: false, balance: 0 })
-  const [saving, setSaving] = useState(false)
   const [showErrors, setShowErrors] = useState(false)
   const m = useT().onboarding
   const cashValue = cashBalance ?? cash?.initialBalance ?? 0
@@ -245,7 +243,6 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
       requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus())
       return
     }
-    setSaving(true)
     const today = todayKey()
     if (cash) await db.wallets.update(cash.id, { initialBalance: cashValue, initialDate: today })
     const base = { initialDate: today, includeInTotal: true }
@@ -276,7 +273,7 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
           <span className="label-caps">{m.totalInitial}</span>
           <span className="text-xl font-bold tracking-tight">{formatRupiah(total)}</span>
         </div>
-        <Primary onClick={() => void save()} disabled={saving}>
+        <Primary onClick={save}>
           {m.toReminder} <ArrowRight className="size-5" aria-hidden="true" />
         </Primary>
       </div>
@@ -352,15 +349,12 @@ function OptionalWallet({
 function ReminderStep() {
   const [time, setTime] = useState('21:00')
   const [message, setMessage] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const ios = isIOS() && !isStandalone()
   const m = useT().onboarding
 
   const activate = async () => {
-    setBusy(true)
     await setSetting('dailyReminderTime', time)
     const result = await enablePush()
-    setBusy(false)
     if (result.ok) return void finish()
     setMessage(
       result.reason === 'denied'
@@ -397,20 +391,19 @@ function ReminderStep() {
       )}
       <div className="mt-auto space-y-2">
         {message ? (
-          <Primary onClick={() => void finish()}>{m.done}</Primary>
+          <Primary onClick={finish}>{m.done}</Primary>
         ) : (
-          <Primary onClick={() => void activate()} disabled={busy}>
+          <Primary onClick={activate}>
             {m.activate}
           </Primary>
         )}
         {!message && (
-          <button
-            type="button"
-            onClick={() => void setSetting('dailyReminderTime', time).then(finish)}
-            className="min-h-12 w-full rounded-full font-semibold text-text-muted"
+          <AsyncButton
+            onClick={() => setSetting('dailyReminderTime', time).then(finish)}
+            className="flex min-h-12 w-full items-center justify-center rounded-full font-semibold text-text-muted"
           >
             {m.skip}
-          </button>
+          </AsyncButton>
         )}
       </div>
     </div>

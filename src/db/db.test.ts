@@ -197,10 +197,14 @@ describe('category rules (FR-2.5, FR-2.6)', () => {
   })
 
   it('reorders within a kind', async () => {
-    const { moveCategory } = await import('./categories')
-    await moveCategory('cat-transport', 'expense', -1)
+    const { setCategoryOrder } = await import('./categories')
+    const before = (await db.categories.where('kind').equals('expense').sortBy('order')).map((c) => c.id)
+    expect(before.slice(0, 2)).toEqual(['cat-food', 'cat-transport'])
+    // Unknown and other-kind ids are ignored; unlisted ones follow in their old order.
+    await setCategoryOrder('expense', ['cat-transport', 'nope', 'cat-salary', 'cat-food'])
     const ordered = (await db.categories.where('kind').equals('expense').sortBy('order')).map((c) => c.id)
     expect(ordered.slice(0, 2)).toEqual(['cat-transport', 'cat-food'])
+    expect(ordered.slice(2)).toEqual(before.slice(2))
   })
 })
 

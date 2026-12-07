@@ -76,16 +76,19 @@ export async function deleteCategory(id: string): Promise<void> {
   })
 }
 
-/** Moves a category one step up/down among the active ones of its kind (FR-2.4). */
-export async function moveCategory(id: string, kind: CategoryKind, direction: -1 | 1): Promise<void> {
+/**
+ * Stores the order of one kind's active categories as shown (ids first to last).
+ * Ids of another kind or archived ones are ignored; active ones missing from the
+ * list keep their place after the listed ones.
+ */
+export async function setCategoryOrder(kind: CategoryKind, ids: string[]): Promise<void> {
   await db.transaction('rw', db.categories, async () => {
-    const list = (await db.categories.where('kind').equals(kind).toArray())
+    const active = (await db.categories.where('kind').equals(kind).toArray())
       .filter((c) => !c.archived)
       .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)
-    const index = list.findIndex((c) => c.id === id)
-    if (index < 0 || !list[index + direction]) return
-    const [moved] = list.splice(index, 1)
-    list.splice(index + direction, 0, moved)
-    await Promise.all(list.map((c, i) => db.categories.update(c.id, { order: i })))
+    const byId = new Map(active.map((c) => [c.id, c]))
+    const listed = ids.filter((id) => byId.has(id))
+    const rest = active.filter((c) => !listed.includes(c.id)).map((c) => c.id)
+    await Promise.all([...listed, ...rest].map((id, i) => db.categories.update(id, { order: i })))
   })
 }

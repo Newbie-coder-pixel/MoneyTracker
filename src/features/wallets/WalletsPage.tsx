@@ -2,6 +2,7 @@ import { ChevronRight, Eye, EyeOff, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { PageLoading } from '../../components/PageLoading'
 import { IconBadge } from '../../components/IconBadge'
 import { useBalances } from '../../db/hooks'
 import type { Wallet } from '../../db/types'
@@ -13,7 +14,14 @@ export function WalletsPage() {
   const data = useBalances()
   const [showArchived, setShowArchived] = useState(false)
   const t = useT()
-  if (!data) return <AppHeader title={t.wallets.title} back />
+  if (!data) {
+    return (
+      <>
+        <AppHeader title={t.wallets.title} back />
+        <PageLoading />
+      </>
+    )
+  }
 
   const active = data.wallets.filter((w) => !w.archived)
   const archived = data.wallets.filter((w) => w.archived)

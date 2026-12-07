@@ -37,3 +37,10 @@ export function choiceFromSettings(settings: { monthStartDay: number; paydayWeek
 export function choiceToSetting(choice: PaydayChoice): { day: number; weekend: WeekendRule } {
   return choice.irregular ? { day: 1, weekend: 'none' } : { day: choice.day, weekend: choice.weekend }
 }
+
+/** Whether two choices store the same setting (a "Tidak tentu" draft equals a saved day 1). */
+export function samePayday(a: PaydayChoice, b: PaydayChoice): boolean {
+  const x = choiceToSetting(a)
+  const y = choiceToSetting(b)
+  return x.day === y.day && x.weekend === y.weekend
+}

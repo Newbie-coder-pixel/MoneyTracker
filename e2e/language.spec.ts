@@ -7,7 +7,11 @@ test('switching the language in Pengaturan changes the whole app and survives a 
 
   await page.goto('/lainnya/pengaturan')
   await page.getByRole('radio', { name: 'English' }).click()
+  // Nothing changes until the choice is saved.
+  await expect(page.getByRole('heading', { name: 'Pengaturan' })).toBeVisible()
+  await page.getByRole('button', { name: 'Simpan perubahan' }).click()
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await expect(page.getByText('Changes saved')).toBeVisible()
   await expect(page.getByRole('radio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 
@@ -24,6 +28,7 @@ test('switching the language in Pengaturan changes the whole app and survives a 
 
   await page.goto('/lainnya/pengaturan')
   await page.getByRole('radio', { name: 'Bahasa Indonesia' }).click()
+  await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('heading', { name: 'Pengaturan' })).toBeVisible()
   await page.goto('/lainnya/kategori')
   await expect(page.getByRole('button', { name: 'Makan & Minum', exact: true })).toBeVisible()

@@ -2,6 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Bell, CalendarClock, ChevronRight, DatabaseBackup, PieChart, Settings, Shapes, ShieldCheck, Wallet, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { Spinner } from '../../components/Spinner'
+import { usePendingPath } from '../../components/usePendingPath'
 import { db } from '../../db/schema'
 import { getSettings } from '../../db/settings'
 import { backupAgeDays, BACKUP_REMINDER_DAYS } from '../../lib/backup'
@@ -12,9 +14,10 @@ type MenuItem = { to: string; label: string; description: string; icon: LucideIc
 
 function MenuRow({ to, label, description, icon: Icon, badge, dot }: MenuItem) {
   const t = useT()
+  const pending = usePendingPath(to)
   return (
     <li>
-      <Link to={to} className="flex min-h-16 items-center gap-4 px-4 py-3 active:bg-surface-muted">
+      <Link to={to} aria-busy={pending || undefined} className="flex min-h-16 items-center gap-4 px-4 py-3 active:bg-surface-muted">
         <span className="relative grid size-11 shrink-0 place-items-center rounded-[10px] border border-border bg-surface-muted">
           <Icon className="size-5" strokeWidth={1.75} aria-hidden="true" />
           {dot && (
@@ -30,7 +33,7 @@ function MenuRow({ to, label, description, icon: Icon, badge, dot }: MenuItem) {
           </span>
           <span className="block truncate text-[13px] text-text-muted">{description}</span>
         </span>
-        <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />
+        {pending ? <Spinner className="size-4 text-text-muted" /> : <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />}
       </Link>
     </li>
   )

@@ -2,27 +2,46 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArchiveRestore, ArrowDown, ArrowUp, Eye, EyeOff, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { AppHeader } from '../../components/AppHeader'
+import { AsyncButton } from '../../components/AsyncButton'
+import { PageLoading } from '../../components/PageLoading'
+import { SaveBar } from '../../components/SaveBar'
 import { IconBadge } from '../../components/IconBadge'
 import { ColorPicker, ConfirmButton, Field, IconPicker, inputClass } from '../../components/Pickers'
 import { Sheet } from '../../components/Sheet'
 import { showToast } from '../../components/toast'
-import { archiveCategory, canDeleteCategory, deleteCategory, isOtherCategory, moveCategory, saveCategory } from '../../db/categories'
+import { archiveCategory, canDeleteCategory, deleteCategory, isOtherCategory, saveCategory, setCategoryOrder } from '../../db/categories'
 import { useCategories } from '../../db/hooks'
 import type { Category, CategoryKind } from '../../db/types'
 import { PICKER_COLORS } from '../../lib/palette'
 import { useT } from '../../i18n/useT'
+import { applyOrder, moveId, sameOrder } from './order'
 
 export function CategoriesPage() {
   const categories = useCategories()
   const [kind, setKind] = useState<CategoryKind>('expense')
   const [editing, setEditing] = useState<Category | 'new' | null>(null)
   const [showArchived, setShowArchived] = useState(false)
+  // Reordering waits for "Simpan perubahan"; one draft per kind (ids, first to last).
+  const [orderDraft, setOrderDraft] = useState<Partial<Record<CategoryKind, string[]>>>({})
   const t = useT()
   const m = t.categories
 
+  const activeOf = (k: CategoryKind) => categories?.filter((c) => c.kind === k && !c.archived) ?? []
   const ofKind = categories?.filter((c) => c.kind === kind) ?? []
-  const active = ofKind.filter((c) => !c.archived)
+  const active = applyOrder(activeOf(kind), orderDraft[kind])
   const archived = ofKind.filter((c) => c.archived)
+
+  const changedKinds = (['expense', 'income'] as const).filter((k) => {
+    const draft = orderDraft[k]
+    const saved = activeOf(k).map((c) => c.id)
+    return !!draft && !sameOrder(applyOrder(activeOf(k), draft).map((c) => c.id), saved)
+  })
+  const move = (id: string, direction: -1 | 1) => setOrderDraft({ ...orderDraft, [kind]: moveId(active.map((c) => c.id), id, direction) })
+  const saveOrder = async () => {
+    for (const k of changedKinds) await setCategoryOrder(k, applyOrder(activeOf(k), orderDraft[k]).map((c) => c.id))
+    setOrderDraft({})
+    showToast(t.common.changesSaved)
+  }
 
   return (
     <>
@@ -50,6 +69,7 @@ export function CategoriesPage() {
           ))}
         </div>
 
+        {categories === undefined && <PageLoading />}
         <ul className="card divide-y divide-border overflow-hidden">
           {active.map((c, i) => (
             <li key={c.id} className="flex items-center">
@@ -60,7 +80,7 @@ export function CategoriesPage() {
               <button
                 type="button"
                 disabled={i === 0}
-                onClick={() => void moveCategory(c.id, kind, -1)}
+                onClick={() => move(c.id, -1)}
                 aria-label={m.moveUp(c.name)}
                 className="grid size-11 place-items-center disabled:opacity-25"
               >
@@ -69,7 +89,7 @@ export function CategoriesPage() {
               <button
                 type="button"
                 disabled={i === active.length - 1}
-                onClick={() => void moveCategory(c.id, kind, 1)}
+                onClick={() => move(c.id, 1)}
                 aria-label={m.moveDown(c.name)}
                 className="mr-1 grid size-11 place-items-center disabled:opacity-25"
               >
@@ -90,13 +110,14 @@ export function CategoriesPage() {
                   <li key={c.id} className="flex min-h-16 items-center gap-3 px-4 opacity-80">
                     <IconBadge icon={c.icon} color={c.color} />
                     <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => void archiveCategory(c.id, false).then(() => showToast(m.restored))}
+                    <AsyncButton
+                      icon={<ArchiveRestore className="size-4" aria-hidden="true" />}
+                      spinnerClassName="size-4"
+                      onClick={() => archiveCategory(c.id, false).then(() => showToast(m.restored))}
                       className="flex min-h-11 items-center gap-1 rounded-full border border-border px-3 text-sm font-semibold"
                     >
-                      <ArchiveRestore className="size-4" aria-hidden="true" /> {t.common.restore}
-                    </button>
+                      {t.common.restore}
+                    </AsyncButton>
                   </li>
                 ))}
               </ul>
@@ -105,6 +126,7 @@ export function CategoriesPage() {
         )}
         <p className="px-1 text-xs text-text-muted">{m.archiveNote}</p>
       </main>
+      <SaveBar dirty={changedKinds.length > 0} onSave={saveOrder} onDiscard={() => setOrderDraft({})} />
 
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? m.newTitle : m.editTitle}>
         {editing !== null && (
@@ -157,24 +179,23 @@ function CategoryForm({ kind, existing, onDone }: { kind: CategoryKind; existing
           {error}
         </p>
       )}
-      <button
-        type="button"
-        onClick={() => void act(() => saveCategory({ name, icon, color, kind: existing?.kind ?? kind }, existing?.id), existing ? m.updated : m.added)}
-        className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary"
+      <AsyncButton
+        onClick={() => act(() => saveCategory({ name, icon, color, kind: existing?.kind ?? kind }, existing?.id), existing ? m.updated : m.added)}
+        className="flex min-h-13 w-full items-center justify-center rounded-full bg-primary text-base font-semibold text-on-primary"
       >
         {t.common.save}
-      </button>
+      </AsyncButton>
       {existing && !locked && (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => void act(() => archiveCategory(existing.id, true), m.archived)} className="min-h-12 rounded-full border border-border font-semibold">
+          <AsyncButton onClick={() => act(() => archiveCategory(existing.id, true), m.archived)} className="flex min-h-12 items-center justify-center rounded-full border border-border font-semibold">
             {t.common.archive}
-          </button>
+          </AsyncButton>
           {deletable ? (
             <ConfirmButton
               label={t.common.delete}
               confirmLabel={m.confirmDelete}
-              onConfirm={() => void act(() => deleteCategory(existing.id), m.deleted)}
-              className="min-h-12 rounded-full border border-expense/30 font-semibold text-expense"
+              onConfirm={() => act(() => deleteCategory(existing.id), m.deleted)}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
             />
           ) : (
             <p className="self-center text-xs text-text-muted">{m.usedOnlyArchive}</p>

@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react'
+import { AsyncButton } from '../components/AsyncButton'
 import { useT } from '../i18n/useT'
 import { updateServiceWorker, useNeedRefresh } from './register'
 
@@ -12,9 +13,9 @@ export function UpdateBanner() {
       <div className="flex w-full items-center gap-3 glass-ink rounded-xl px-4 py-2 text-sm">
         <RefreshCw className="size-5 shrink-0" aria-hidden="true" />
         <span className="flex-1 font-medium">{t.update.available}</span>
-        <button type="button" onClick={() => void updateServiceWorker(true)} className="min-h-11 rounded-xl px-2 font-bold underline underline-offset-2">
+        <AsyncButton onClick={() => updateServiceWorker(true)} spinnerClassName="size-4" className="flex min-h-11 items-center rounded-xl px-2 font-bold underline underline-offset-2">
           {t.update.reload}
-        </button>
+        </AsyncButton>
       </div>
     </div>
   )

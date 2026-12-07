@@ -4,6 +4,8 @@ import { useT } from '../i18n/useT'
 import { PICKER_COLORS } from '../lib/palette'
 import { formatNumber, parseAmountInput } from '../lib/money'
 import { ICONS } from './icons'
+import { Spinner } from './Spinner'
+import { useAsyncAction } from './useAsyncAction'
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -100,16 +102,22 @@ export function IconPicker({ value, color, onChange, hide }: { value: string; co
   )
 }
 
-/** A destructive button that asks "yakin?" inline on the first tap — no modal needed. */
-export function ConfirmButton({ label, confirmLabel, onConfirm, className }: { label: ReactNode; confirmLabel: string; onConfirm: () => void; className: string }) {
+/**
+ * A destructive button that asks "yakin?" inline on the first tap — no modal needed.
+ * `onConfirm` may be async: it then ignores further taps and spins while it runs.
+ */
+export function ConfirmButton({ label, confirmLabel, onConfirm, className }: { label: ReactNode; confirmLabel: string; onConfirm: () => unknown; className: string }) {
   const [armed, setArmed] = useState(false)
+  const { busy, showSpinner, run } = useAsyncAction()
   return (
     <button
       type="button"
-      onClick={() => (armed ? onConfirm() : setArmed(true))}
-      onBlur={() => setArmed(false)}
+      aria-busy={busy || undefined}
+      onClick={() => (armed ? void run(onConfirm) : setArmed(true))}
+      onBlur={() => !busy && setArmed(false)}
       className={className}
     >
+      {showSpinner && <Spinner />}
       {armed ? confirmLabel : label}
     </button>
   )

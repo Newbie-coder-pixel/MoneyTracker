@@ -1,6 +1,8 @@
 import { ChartNoAxesColumn, Ellipsis, History, House, Plus, type LucideIcon } from 'lucide-react'
 import { NavLink } from 'react-router'
 import { useT } from '../i18n/useT'
+import { Spinner } from './Spinner'
+import { usePendingPath } from './usePendingPath'
 
 type Tab = { to: string; label: 'home' | 'history' | 'stats' | 'more'; icon: LucideIcon }
 
@@ -16,9 +18,12 @@ const RIGHT_TABS: Tab[] = [
 
 function TabLink({ to, label, icon: Icon }: Tab) {
   const t = useT()
+  // Statistik is loaded on its first open; its icon turns while that takes a moment.
+  const pending = usePendingPath(to)
   return (
     <NavLink
       to={to}
+      aria-busy={pending || undefined}
       end={to === '/'}
       className={({ isActive }) =>
         // The active tab sits on its own pill (shape, not colour alone, marks it).
@@ -27,7 +32,7 @@ function TabLink({ to, label, icon: Icon }: Tab) {
         }`
       }
     >
-      <Icon className="size-[22px]" strokeWidth={1.9} aria-hidden="true" />
+      {pending ? <Spinner className="size-[22px]" /> : <Icon className="size-[22px]" strokeWidth={1.9} aria-hidden="true" />}
       {t.nav[label]}
     </NavLink>
   )

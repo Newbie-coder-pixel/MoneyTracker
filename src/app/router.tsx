@@ -1,5 +1,6 @@
-import { lazy, Suspense } from 'react'
 import { createBrowserRouter } from 'react-router'
+import { PageLoading } from '../components/PageLoading'
+import { TopProgressBar } from '../components/TopProgress'
 import { HomePage } from '../features/home/HomePage'
 import { MorePage } from '../features/more/MorePage'
 import { HistoryPage } from '../features/transactions/HistoryPage'
@@ -8,15 +9,14 @@ import { RootLayout } from './RootLayout'
 import { SubPageLayout } from './SubPageLayout'
 import { TabLayout } from './TabLayout'
 
-// Recharts is heavy; load Statistik on demand to keep the initial bundle small (PRD §7.1).
-const StatsPage = lazy(() => import('../features/stats/StatsPage'))
-
 // Screens under Lainnya are opened rarely, so they are split out of the startup bundle
-// (PageSpeed "unused JavaScript"). The router's `lazy` keeps the current screen up until
+// (PageSpeed "unused JavaScript"), and so is Statistik, because Recharts is heavy (PRD §7.1).
+// The router's `lazy` keeps the current screen up, with the loading line at the top, until
 // the chunk is in, so there is no blank flash, and they are fetched after the first tap,
 // so in practice they are already loaded (and precached by the service worker) by the
-// time someone taps them. The four tabs stay in the main bundle: switching must be instant.
+// time someone taps them. The other three tabs stay in the main bundle: switching must be instant.
 const pages = {
+  stats: () => import('../features/stats/StatsPage').then((m) => ({ Component: m.default })),
   reminders: () => import('../features/reminders/RemindersPage').then((m) => ({ Component: m.RemindersPage })),
   budget: () => import('../features/budgets/BudgetPage').then((m) => ({ Component: m.BudgetPage })),
   recurring: () => import('../features/recurring/RecurringPage').then((m) => ({ Component: m.RecurringPage })),
@@ -31,7 +31,6 @@ const pages = {
 
 function prefetchPages() {
   for (const load of Object.values(pages)) void load().catch(() => {})
-  void import('../features/stats/StatsPage').catch(() => {})
 }
 // On the first touch rather than on load: by then startup is done, and a fetch during
 // load would only be counted as "unused JavaScript" again.
@@ -49,22 +48,20 @@ if (typeof window !== 'undefined') {
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
-    // Opening a Lainnya screen directly (reload, deep link) waits a moment for its chunk.
-    HydrateFallback: () => null,
+    // Opening a split-out screen directly (reload, deep link) waits a moment for its chunk.
+    HydrateFallback: () => (
+      <>
+        <TopProgressBar active />
+        <PageLoading />
+      </>
+    ),
     children: [
       {
         element: <TabLayout />,
         children: [
           { path: '/', element: <HomePage /> },
           { path: '/riwayat', element: <HistoryPage /> },
-          {
-            path: '/statistik',
-            element: (
-              <Suspense fallback={null}>
-                <StatsPage />
-              </Suspense>
-            ),
-          },
+          { path: '/statistik', lazy: pages.stats },
           { path: '/lainnya', element: <MorePage /> },
         ],
       },

@@ -2,9 +2,15 @@ import { Bell, Check, ChevronRight, DatabaseBackup, FingerprintPattern, HardDriv
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { AsyncButton } from '../../components/AsyncButton'
+import { PageLoading } from '../../components/PageLoading'
 import { inputClass } from '../../components/Pickers'
+import { SaveBar } from '../../components/SaveBar'
 import { Sheet } from '../../components/Sheet'
+import { Spinner } from '../../components/Spinner'
 import { showToast } from '../../components/toast'
+import { SKIP_UNSAVED_GUARD } from '../../components/unsavedGuard'
+import { usePendingPath } from '../../components/usePendingPath'
 import { deleteAllData } from '../../db/backup'
 import { checkBudgets } from '../../db/budgets'
 import { savePayday } from '../../db/payday'
@@ -21,10 +27,11 @@ import { refreshReminders } from '../reminders/refresh'
 import { isBiometricAvailable, registerBiometric } from '../security/biometric'
 import { unlock } from '../security/lockState'
 import { PinPad } from '../security/PinPad'
-import { choiceFromSettings, choiceToSetting } from './payday'
+import { choiceFromSettings, choiceToSetting, samePayday, type PaydayChoice } from './payday'
 import { PaydayPicker } from './PaydayPicker'
 import { applyLanguage } from './applyLanguage'
-import { LANGS } from '../../i18n/lang'
+import { t as messages } from '../../i18n'
+import { LANGS, type Lang } from '../../i18n/lang'
 import { rich } from '../../i18n/rich'
 import { useLang, useT } from '../../i18n/useT'
 
@@ -43,6 +50,11 @@ export function SettingsPage() {
   const [deleting, setDeleting] = useState(false)
   const [biometricAvailable, setBiometricAvailable] = useState(false)
   const [storage, setStorage] = useState<StorageFacts | null>(null)
+  // Edits wait here until "Simpan perubahan"; null = unchanged, show the stored value.
+  const [paydayDraft, setPaydayDraft] = useState<PaydayChoice | null>(null)
+  const [hideDraft, setHideDraft] = useState<boolean | null>(null)
+  const [themeDraft, setThemeDraft] = useState<ThemePreference | null>(null)
+  const [langDraft, setLangDraft] = useState<Lang | null>(null)
   const t = useT()
   const lang = useLang()
   const m = t.settings
@@ -52,7 +64,43 @@ export function SettingsPage() {
     void readStorageFacts().then(setStorage)
   }, [])
 
-  if (!settings) return <AppHeader title={m.title} back />
+  if (!settings) {
+    return (
+      <>
+        <AppHeader title={m.title} back />
+        <PageLoading />
+      </>
+    )
+  }
+
+  const savedPayday = choiceFromSettings(settings)
+  const payday = paydayDraft ?? savedPayday
+  const paydayChanged = !!paydayDraft && !samePayday(paydayDraft, savedPayday)
+  const hideBalance = hideDraft ?? settings.hideBalance
+  const theme = themeDraft ?? preference
+  const language = langDraft ?? lang
+  const dirty = paydayChanged || hideBalance !== settings.hideBalance || theme !== preference || language !== lang
+
+  const discard = () => {
+    setPaydayDraft(null)
+    setHideDraft(null)
+    setThemeDraft(null)
+    setLangDraft(null)
+  }
+
+  const saveChanges = async () => {
+    if (paydayDraft && paydayChanged) {
+      const { day, weekend } = choiceToSetting(paydayDraft)
+      await savePayday(day, weekend)
+    }
+    if (hideBalance !== settings.hideBalance) await setSetting('hideBalance', hideBalance)
+    if (theme !== preference) setPreference(theme)
+    // Last: switching the language remounts every screen, this one included.
+    if (language !== lang) await applyLanguage(language)
+    discard()
+    // Read at call time, so after a language switch the toast is in the new language.
+    showToast(messages().common.changesSaved)
+  }
 
   const deleteAll = async () => {
     await deleteAllData()
@@ -60,7 +108,8 @@ export function SettingsPage() {
     await refreshReminders()
     void syncPushOnOpen()
     showToast(m.allDeleted)
-    navigate('/', { replace: true })
+    // Everything is gone, so unsaved edits here don't matter any more.
+    navigate('/', { replace: true, state: SKIP_UNSAVED_GUARD })
   }
 
   const toggleBiometric = async (enable: boolean) => {
@@ -100,21 +149,14 @@ export function SettingsPage() {
               <span className="block font-medium">{m.payday}</span>
               <span className="block text-xs text-text-muted">{m.paydayHint}</span>
             </span>
-            <PaydayPicker
-              value={choiceFromSettings(settings)}
-              onChange={async (choice) => {
-                const { day, weekend } = choiceToSetting(choice)
-                await savePayday(day, weekend)
-                showToast(m.paydaySaved)
-              }}
-            />
+            <PaydayPicker value={payday} onChange={setPaydayDraft} />
           </div>
           <label className="flex min-h-16 items-center gap-3 px-4 py-3">
             <span className="flex-1">
               <span className="block font-medium">{m.hideBalance}</span>
               <span className="block text-xs text-text-muted">{m.hideBalanceHint}</span>
             </span>
-            <input type="checkbox" checked={settings.hideBalance} onChange={(e) => void setSetting('hideBalance', e.target.checked)} className="size-5 accent-primary" />
+            <input type="checkbox" checked={hideBalance} onChange={(e) => setHideDraft(e.target.checked)} className="size-5 accent-primary" />
           </label>
           <NavRow to="/lainnya/dompet" icon={Wallet} label={m.manageWallets} />
           <NavRow to="/lainnya/kategori" icon={Shapes} label={m.manageCategories} />
@@ -127,14 +169,14 @@ export function SettingsPage() {
             </p>
             <div role="radiogroup" aria-labelledby="theme-heading" className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-surface-muted p-1">
               {THEME_OPTIONS.map(({ value, icon: Icon }) => {
-                const selected = preference === value
+                const selected = theme === value
                 return (
                   <button
                     key={value}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setPreference(value)}
+                    onClick={() => setThemeDraft(value)}
                     className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border text-[13px] ${selected ? 'border-border bg-surface font-semibold text-text' : 'border-transparent font-medium text-text-muted'}`}
                   >
                     <Icon className="size-5" aria-hidden="true" />
@@ -155,7 +197,7 @@ export function SettingsPage() {
             </p>
             <div role="radiogroup" aria-label={m.language} className="space-y-2">
               {LANGS.map(({ code, nativeName, short }) => {
-                const selected = lang === code
+                const selected = language === code
                 return (
                   <button
                     key={code}
@@ -163,7 +205,7 @@ export function SettingsPage() {
                     role="radio"
                     aria-checked={selected}
                     lang={code}
-                    onClick={() => void applyLanguage(code)}
+                    onClick={() => setLangDraft(code)}
                     className={`flex min-h-12 w-full items-center gap-3 rounded-xl border px-4 text-left ${selected ? 'border-primary bg-surface-muted font-semibold' : 'border-border font-medium'}`}
                   >
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface text-xs font-bold text-text-muted" aria-hidden="true">
@@ -228,9 +270,9 @@ export function SettingsPage() {
                 </span>
                 <span className="block text-xs text-text-muted">{storageInfo.hint}</span>
                 {storageInfo.canRequest && (
-                  <button type="button" onClick={() => void protectStorage()} className="mt-2 min-h-11 rounded-full border border-border px-4 text-sm font-semibold">
+                  <AsyncButton onClick={protectStorage} spinnerClassName="size-4" className="mt-2 min-h-11 rounded-full border border-border px-4 text-sm font-semibold">
                     {m.protect}
-                  </button>
+                  </AsyncButton>
                 )}
               </span>
             </div>
@@ -257,14 +299,13 @@ export function SettingsPage() {
                 <button type="button" onClick={() => setDeleting(false)} className="min-h-12 rounded-full border border-border font-semibold">
                   {t.common.cancel}
                 </button>
-                <button
-                  type="button"
+                <AsyncButton
                   disabled={confirmText.trim() !== m.confirmWord}
-                  onClick={() => void deleteAll()}
-                  className="min-h-12 rounded-full bg-expense font-semibold text-on-expense disabled:opacity-40"
+                  onClick={deleteAll}
+                  className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-expense font-semibold text-on-expense disabled:opacity-40"
                 >
                   {m.deleteAll}
-                </button>
+                </AsyncButton>
               </div>
             </>
           ) : (
@@ -276,6 +317,7 @@ export function SettingsPage() {
 
         <p className="text-center text-xs text-text-muted">{m.version(__APP_VERSION__)}</p>
       </main>
+      <SaveBar dirty={dirty} onSave={saveChanges} onDiscard={discard} />
 
       <Sheet open={pinFlow !== null} onClose={() => setPinFlow(null)} title={m.pinSheet[pinFlow ?? 'set']}>
         {pinFlow && <PinFlow key={pinFlow} flow={pinFlow} settings={settings} onDone={() => setPinFlow(null)} />}
@@ -294,14 +336,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function NavRow({ to, icon: Icon, label, hint }: { to: string; icon: LucideIcon; label: string; hint?: string }) {
+  const pending = usePendingPath(to)
   return (
-    <Link to={to} className="flex min-h-14 items-center gap-3 px-4 py-3 active:bg-surface-muted">
+    <Link to={to} aria-busy={pending || undefined} className="flex min-h-14 items-center gap-3 px-4 py-3 active:bg-surface-muted">
       <Icon className="size-5" aria-hidden="true" />
       <span className="flex-1">
         <span className="block font-medium">{label}</span>
         {hint && <span className="block text-xs text-text-muted">{hint}</span>}
       </span>
-      <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />
+      {pending ? <Spinner className="size-4 text-text-muted" /> : <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />}
     </Link>
   )
 }

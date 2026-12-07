@@ -161,6 +161,16 @@
   }
 }
 
+/* Loading ring (components/Spinner.tsx). */
+@keyframes spinner-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spinner {
+  animation: spinner-turn 700ms linear infinite;
+}
+
 html,
 body {
   background: var(--bg);
@@ -299,6 +309,11 @@ h2 {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
+  }
+  /* A spinner that stops reads as "stuck", so it keeps turning, just slower. */
+  .spinner {
+    animation-duration: 1400ms !important;
+    animation-iteration-count: infinite !important;
   }
   :where(button, a, [role='button'], summary):active,
   :where(a.card, button.card):hover,

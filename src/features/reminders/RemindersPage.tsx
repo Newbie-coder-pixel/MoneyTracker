@@ -3,7 +3,13 @@ import { BellOff, BellRing, CalendarPlus, CheckCheck, ChevronRight, Send, X } fr
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { AsyncButton } from '../../components/AsyncButton'
 import { downloadFile } from '../../components/download'
+import { PageLoading } from '../../components/PageLoading'
+import { SaveBar } from '../../components/SaveBar'
+import { Spinner } from '../../components/Spinner'
+import { useDelayed } from '../../components/useDelayed'
+import { beginProgress } from '../../components/progress'
 import { TimeWheel } from '../../components/TimeWheel'
 import { showToast } from '../../components/toast'
 import { setReminderStatus } from '../../db/reminders'
@@ -50,10 +56,15 @@ export function RemindersPage() {
   const m = msg.reminders
   const status = notificationStatus()
   const pushOn = !!settings?.pushEnabled && status === 'granted'
+  const pushSpinner = useDelayed(busy)
 
+  // Push asks the OS for permission and registers with the server right away, like
+  // the biometric switch in Pengaturan, so it isn't part of "Simpan perubahan".
   const togglePush = async () => {
+    if (busy) return
     setBusy(true)
     setMessage(null)
+    const end = beginProgress()
     try {
       if (pushOn) {
         await disablePush()
@@ -65,16 +76,18 @@ export function RemindersPage() {
       }
     } finally {
       setBusy(false)
+      end()
     }
   }
 
-  const changeTime = async (time: string) => {
-    if (!time) return
-    await setSetting('dailyReminderTime', time)
+  const timeDirty = !!settings && !!draftTime && draftTime !== settings.dailyReminderTime
+  const saveTime = async () => {
+    if (!draftTime) return
+    await setSetting('dailyReminderTime', draftTime)
     await refreshReminders()
     await pushUpdate().catch(() => undefined)
     setDraftTime(null)
-    showToast(m.dailyAt(time))
+    showToast(m.dailyAt(draftTime))
   }
 
   const exportIcs = async () => {
@@ -114,17 +127,20 @@ export function RemindersPage() {
         <div className="flex items-center justify-between gap-2">
           <span className={`rounded-full px-3 py-1 text-[13px] font-semibold ${statusChip.className}`}>{m.status(statusChip.text)}</span>
           {!!reminders?.length && (
-            <button
-              type="button"
-              onClick={() => void Promise.all(reminders.map((r) => setReminderStatus(r.id, 'done')))}
+            <AsyncButton
+              icon={<CheckCheck className="size-4" aria-hidden="true" />}
+              spinnerClassName="size-4"
+              onClick={() => Promise.all(reminders.map((r) => setReminderStatus(r.id, 'done')))}
               className="flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-accent"
             >
-              <CheckCheck className="size-4" aria-hidden="true" /> {m.markRead}
-            </button>
+              {m.markRead}
+            </AsyncButton>
           )}
         </div>
 
-        {reminders?.length ? (
+        {reminders === undefined ? (
+          <PageLoading />
+        ) : reminders.length ? (
           <ul className="space-y-2">
             {reminders.map((r) => (
               <li key={r.id} className="rounded-xl border border-border bg-surface p-4">
@@ -137,9 +153,12 @@ export function RemindersPage() {
                     <p className="mt-1 font-semibold">{r.title}</p>
                     <p className="text-sm text-text-muted">{r.body}</p>
                   </div>
-                  <button type="button" onClick={() => void setReminderStatus(r.id, 'dismissed')} aria-label={m.dismiss} className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full">
-                    <X className="size-5" aria-hidden="true" />
-                  </button>
+                  <AsyncButton
+                    icon={<X className="size-5" aria-hidden="true" />}
+                    onClick={() => setReminderStatus(r.id, 'dismissed')}
+                    aria-label={m.dismiss}
+                    className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full"
+                  />
                 </div>
                 {r.link && (
                   <Link
@@ -166,7 +185,15 @@ export function RemindersPage() {
               <span className="block font-medium">{m.devicePush}</span>
               <span className="block text-xs text-text-muted">{m.devicePushHint}</span>
             </span>
-            <input type="checkbox" checked={pushOn} disabled={busy || status === 'unsupported'} onChange={() => void togglePush()} className="size-5 accent-primary" />
+            {pushSpinner && <Spinner className="size-5 text-text-muted" />}
+            <input
+              type="checkbox"
+              checked={pushOn}
+              disabled={status === 'unsupported'}
+              aria-busy={busy || undefined}
+              onChange={() => void togglePush()}
+              className="size-5 accent-primary"
+            />
           </label>
 
           {isIOS() && !isStandalone() && (
@@ -189,36 +216,36 @@ export function RemindersPage() {
             <p className="font-medium">{m.dailyTime}</p>
             <p className="text-xs text-text-muted">{m.dailyTimeHint}</p>
             {settings && (
-              <div className="mt-2 space-y-2">
+              <div className="mt-2">
                 <TimeWheel value={draftTime ?? settings.dailyReminderTime} onChange={setDraftTime} />
-                {draftTime && draftTime !== settings.dailyReminderTime && (
-                  <button type="button" onClick={() => void changeTime(draftTime)} className="min-h-12 w-full rounded-full bg-primary font-semibold text-on-primary">
-                    {m.saveTime(draftTime)}
-                  </button>
-                )}
               </div>
             )}
           </div>
 
           {pushOn && (
-            <button
-              type="button"
+            <AsyncButton
+              icon={<Send className="size-5" aria-hidden="true" />}
               onClick={async () => showToast((await sendTestPush()) ? m.testSent : m.testFailed, { tone: 'default' })}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border font-semibold"
             >
-              <Send className="size-5" aria-hidden="true" /> {m.sendTest}
-            </button>
+              {m.sendTest}
+            </AsyncButton>
           )}
 
           <div className="border-t border-border pt-4">
             <p className="label-caps">{m.calendarBackup}</p>
             <p className="text-xs text-text-muted">{m.calendarHint}</p>
-            <button type="button" onClick={() => void exportIcs()} className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border font-semibold active:bg-surface-muted">
-              <CalendarPlus className="size-5" aria-hidden="true" /> {m.addToCalendar}
-            </button>
+            <AsyncButton
+              icon={<CalendarPlus className="size-5" aria-hidden="true" />}
+              onClick={exportIcs}
+              className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border font-semibold active:bg-surface-muted"
+            >
+              {m.addToCalendar}
+            </AsyncButton>
           </div>
         </section>
       </main>
+      <SaveBar dirty={timeDirty} onSave={saveTime} onDiscard={() => setDraftTime(null)} />
     </>
   )
 }

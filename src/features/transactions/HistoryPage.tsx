@@ -3,7 +3,9 @@ import { ChevronLeft, ChevronRight, Download, ReceiptText, Search, SlidersHorizo
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { AsyncButton } from '../../components/AsyncButton'
 import { EmptyState } from '../../components/EmptyState'
+import { PageLoading } from '../../components/PageLoading'
 import { inputClass } from '../../components/Pickers'
 import { Sheet } from '../../components/Sheet'
 import { useCategories, useCategoryMap, useWalletMap, useWallets } from '../../db/hooks'
@@ -208,7 +210,9 @@ export function HistoryPage() {
           </div>
         )}
 
-        {results && results.length === 0 ? (
+        {!results ? (
+          <PageLoading />
+        ) : results.length === 0 ? (
           <>
           <EmptyState
             icon={ReceiptText}
@@ -373,6 +377,8 @@ function PeriodStartForm({ period, rule, onClose }: { period: Period; rule: Peri
   const t = useT()
 
   const save = async (value: string | undefined) => {
+    // One save at a time across both buttons.
+    if (saving) return
     setSaving(true)
     try {
       await setPeriodStart(period.key, value)
@@ -394,17 +400,20 @@ function PeriodStartForm({ period, rule, onClose }: { period: Period; rule: Peri
         options={eachDay(min, max).map((d) => ({ value: d, label: formatDayLong(d), detail: d === scheduled ? t.history.scheduled : undefined }))}
       />
       <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          disabled={saving || period.start === scheduled}
-          onClick={() => void save(undefined)}
-          className="min-h-12 rounded-full border border-border font-semibold active:bg-surface-muted disabled:opacity-50"
+        <AsyncButton
+          disabled={period.start === scheduled}
+          onClick={() => save(undefined)}
+          className="flex min-h-12 items-center justify-center rounded-full border border-border font-semibold active:bg-surface-muted disabled:opacity-50"
         >
           {t.history.followSchedule}
-        </button>
-        <button type="button" disabled={saving || start === period.start} onClick={() => void save(start)} className="min-h-12 rounded-full bg-primary font-semibold text-on-primary disabled:opacity-60">
+        </AsyncButton>
+        <AsyncButton
+          disabled={start === period.start}
+          onClick={() => save(start)}
+          className="flex min-h-12 items-center justify-center rounded-full bg-primary font-semibold text-on-primary disabled:opacity-60"
+        >
           {t.common.save}
-        </button>
+        </AsyncButton>
       </div>
     </div>
   )

@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { EmptyState } from '../../components/EmptyState'
+import { PageLoading } from '../../components/PageLoading'
 import { useCategoryMap, useWalletMap } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { getSettings, setSetting } from '../../db/settings'
@@ -87,7 +88,14 @@ export function HomePage() {
   const sheet = useTransactionSheet()
   const t = useT()
 
-  if (!data) return <AppHeader title={t.nav.home} />
+  if (!data) {
+    return (
+      <>
+        <AppHeader title={t.nav.home} />
+        <PageLoading />
+      </>
+    )
+  }
   const hidden = data.settings.hideBalance
   const money = (n: number) => (hidden ? t.common.hiddenAmount : formatRupiah(n))
 

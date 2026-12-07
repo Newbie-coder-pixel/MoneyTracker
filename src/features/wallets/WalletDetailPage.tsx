@@ -3,6 +3,8 @@ import { Archive, ArchiveRestore, ArrowLeftRight, CircleMinus, CreditCard, Penci
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
+import { AsyncButton } from '../../components/AsyncButton'
+import { PageLoading } from '../../components/PageLoading'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, ConfirmButton, Field } from '../../components/Pickers'
 import { Sheet } from '../../components/Sheet'
@@ -48,7 +50,14 @@ export function WalletDetailPage() {
     }
   }, [id])
 
-  if (data === undefined) return <AppHeader title={m.title} back />
+  if (data === undefined) {
+    return (
+      <>
+        <AppHeader title={m.title} back />
+        <PageLoading />
+      </>
+    )
+  }
   if (data === null) {
     return (
       <>
@@ -177,23 +186,23 @@ export function WalletDetailPage() {
 
         <section className="space-y-2">
           {wallet.archived ? (
-            <button
-              type="button"
-              onClick={() => void run(() => unarchiveWallet(wallet.id), m.restored)}
+            <AsyncButton
+              icon={<ArchiveRestore className="size-5" aria-hidden="true" />}
+              onClick={() => run(() => unarchiveWallet(wallet.id), m.restored)}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full glass font-semibold"
             >
-              <ArchiveRestore className="size-5" aria-hidden="true" /> {m.unarchive}
-            </button>
+              {m.unarchive}
+            </AsyncButton>
           ) : (
             <>
-              <button
-                type="button"
+              <AsyncButton
+                icon={<Archive className="size-5" aria-hidden="true" />}
                 disabled={!!data.blocker}
-                onClick={() => void run(() => archiveWallet(wallet.id), m.archived)}
+                onClick={() => run(() => archiveWallet(wallet.id), m.archived)}
                 className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full glass font-semibold disabled:opacity-50"
               >
-                <Archive className="size-5" aria-hidden="true" /> {t.common.archive}
-              </button>
+                {t.common.archive}
+              </AsyncButton>
               {data.blocker && <p className="px-2 text-xs text-text-muted">{data.blocker}</p>}
             </>
           )}
@@ -205,7 +214,7 @@ export function WalletDetailPage() {
                 </>
               }
               confirmLabel={t.common.tapAgainToDelete}
-              onConfirm={() => void run(() => deleteWallet(wallet.id), m.deleted, () => navigate('/lainnya/dompet', { replace: true }))}
+              onConfirm={() => run(() => deleteWallet(wallet.id), m.deleted, () => navigate('/lainnya/dompet', { replace: true }))}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
             />
           )}
@@ -253,18 +262,17 @@ function AdjustForm({ wallet, balance, onDone }: { wallet: Wallet; balance: numb
         {rich(m.adjustment, { amount: <b className="tabular-nums">{formatSignedRupiah(delta)}</b> })}
         <span className="block text-xs text-text-muted">{m.adjustmentNotCounted}</span>
       </p>
-      <button
-        type="button"
+      <AsyncButton
         disabled={delta === 0}
         onClick={async () => {
           await createAdjustment(wallet.id, delta)
           showToast(m.adjusted)
           onDone()
         }}
-        className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-50"
+        className="flex min-h-13 w-full items-center justify-center rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-50"
       >
         {m.saveAdjustment}
-      </button>
+      </AsyncButton>
     </div>
   )
 }

@@ -1,6 +1,9 @@
 import { FileUp } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { beginProgress } from '../../components/progress'
+import { Spinner } from '../../components/Spinner'
 import { showToast } from '../../components/toast'
+import { useDelayed } from '../../components/useDelayed'
 import { restoreBackup } from '../../db/backup'
 import { checkBudgets, retranslateBudgetReminders } from '../../db/budgets'
 import { processRecurring } from '../../db/recurring'
@@ -23,6 +26,10 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
   const [mode, setMode] = useState<'replace' | 'merge'>('replace')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // A big backup file takes a moment to read and check.
+  const [reading, setReading] = useState(false)
+  const readingSpinner = useDelayed(reading)
+  const restoreSpinner = useDelayed(busy)
   const t = useT()
   const m = t.backup
 
@@ -30,18 +37,24 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
     setError(null)
     setFile(null)
     if (!f) return
+    setReading(true)
+    const end = beginProgress()
     try {
       const check = checkBackup(JSON.parse(await f.text()), SCHEMA_VERSION)
       if (check.ok) setFile({ backup: check.file, counts: check.counts })
       else setError(check.error)
     } catch {
       setError(m.unreadable)
+    } finally {
+      setReading(false)
+      end()
     }
   }
 
   const restore = async () => {
-    if (!file) return
+    if (!file || busy) return
     setBusy(true)
+    const end = beginProgress()
     try {
       await restoreBackup(file.backup, mode)
       // A backup from a device in another language: default names and texts follow this one.
@@ -58,14 +71,21 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
+      end()
     }
   }
 
   return (
     <div className="space-y-3">
       <input ref={input} type="file" accept=".json,application/json" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} aria-label={m.pickFile} />
-      <button type="button" onClick={() => input.current?.click()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border font-semibold">
-        <FileUp className="size-5" aria-hidden="true" /> {m.pickFile}
+      <button
+        type="button"
+        disabled={reading || busy}
+        aria-busy={reading || undefined}
+        onClick={() => input.current?.click()}
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border font-semibold disabled:opacity-60"
+      >
+        {readingSpinner ? <Spinner /> : <FileUp className="size-5" aria-hidden="true" />} {m.pickFile}
       </button>
       {error && (
         <p role="alert" className="rounded-xl border border-expense/30 bg-expense-soft px-4 py-3 text-sm text-expense">
@@ -103,7 +123,13 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
               ))}
             </fieldset>
           )}
-          <button type="button" disabled={busy} onClick={() => void restore()} className="min-h-12 w-full rounded-full bg-primary font-semibold text-on-primary disabled:opacity-60">
+          <button
+            type="button"
+            aria-busy={busy || undefined}
+            onClick={() => void restore()}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary font-semibold text-on-primary"
+          >
+            {restoreSpinner && <Spinner />}
             {mode === 'replace' ? m.replaceButton : m.mergeButton}
           </button>
         </div>
