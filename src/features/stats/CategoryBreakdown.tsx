@@ -9,10 +9,10 @@ import { foldCategories, OTHER_SLICE } from '../../lib/stats'
 import { Card, ChartTooltip } from './chartParts'
 import { reducedMotion } from './motion'
 import { useChartColors } from './useChartColors'
+import { useT } from '../../i18n/useT'
 
 const OTHER_COLOR = '#78716c'
 const LEVEL_BAR = { safe: 'bg-accent', warning: 'bg-warning', over: 'bg-expense' }
-const LEVEL_TEXT = { safe: 'aman', warning: 'hampir habis', over: 'terlampaui' }
 
 type Props = {
   rows: { categoryId: string; amount: number }[]
@@ -28,13 +28,14 @@ type Props = {
 export function CategoryBreakdown({ rows, categories, period, walletId, budgets, caption }: Props) {
   const colors = useChartColors()
   const navigate = useNavigate()
+  const t = useT()
   const total = rows.reduce((s, r) => s + r.amount, 0)
   // Top 5 slices; the tail folds into one gray "Lainnya" slice. The list below stays complete.
   const slices = foldCategories(rows, 5).map((r) => {
     const c = categories.get(r.categoryId)
     return {
       ...r,
-      name: r.categoryId === OTHER_SLICE ? 'Kategori lain' : (c?.name ?? 'Kategori'),
+      name: r.categoryId === OTHER_SLICE ? t.stats.otherCategories : (c?.name ?? t.common.category),
       color: r.categoryId === OTHER_SLICE ? OTHER_COLOR : (c?.color ?? OTHER_COLOR),
     }
   })
@@ -49,14 +50,14 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
 
   if (!rows.length) {
     return (
-      <Card title="Pengeluaran per kategori">
-        <p className="py-8 text-center text-sm text-text-muted">Belum ada pengeluaran di periode ini.</p>
+      <Card title={t.stats.byCategory}>
+        <p className="py-8 text-center text-sm text-text-muted">{t.stats.noExpense}</p>
       </Card>
     )
   }
 
   return (
-    <Card title="Pengeluaran per kategori" aside={<span className="text-xs text-text-muted">{rows.length} kategori</span>}>
+    <Card title={t.stats.byCategory} aside={<span className="text-xs text-text-muted">{t.stats.categoryCount(rows.length)}</span>}>
       <div className="relative mx-auto h-56 max-w-64">
         <ResponsiveContainer>
           <PieChart>
@@ -90,7 +91,7 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
-            <p className="text-xs text-text-muted">Total</p>
+            <p className="text-xs text-text-muted">{t.stats.total}</p>
             <p className="text-xl font-bold tracking-tight">Rp {formatCompact(total)}</p>
             <p className="text-xs text-text-muted">{caption}</p>
           </div>
@@ -108,11 +109,11 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
                 <span className="flex items-center gap-3">
                   <IconBadge icon={c?.icon ?? 'ellipsis'} color={c?.color ?? OTHER_COLOR} size="sm" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">{c?.name ?? 'Kategori'}</span>
+                    <span className="block truncate text-[15px] font-semibold">{c?.name ?? t.common.category}</span>
                     <span className="block text-xs text-text-muted">
                       {budget
-                        ? `${formatRupiah(row.amount)} dari ${formatRupiah(budget.amount)} · ${LEVEL_TEXT[budgetLevel(row.amount, budget.amount)]}`
-                        : `${pct}% dari total`}
+                        ? t.stats.ofBudget(formatRupiah(row.amount), formatRupiah(budget.amount), t.stats.levels[budgetLevel(row.amount, budget.amount)])
+                        : t.stats.ofTotal(pct)}
                     </span>
                   </span>
                   <span className="shrink-0 text-right">

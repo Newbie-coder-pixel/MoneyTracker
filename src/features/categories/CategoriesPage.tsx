@@ -10,12 +10,15 @@ import { archiveCategory, canDeleteCategory, deleteCategory, isOtherCategory, mo
 import { useCategories } from '../../db/hooks'
 import type { Category, CategoryKind } from '../../db/types'
 import { PICKER_COLORS } from '../../lib/palette'
+import { useT } from '../../i18n/useT'
 
 export function CategoriesPage() {
   const categories = useCategories()
   const [kind, setKind] = useState<CategoryKind>('expense')
   const [editing, setEditing] = useState<Category | 'new' | null>(null)
   const [showArchived, setShowArchived] = useState(false)
+  const t = useT()
+  const m = t.categories
 
   const ofKind = categories?.filter((c) => c.kind === kind) ?? []
   const active = ofKind.filter((c) => !c.archived)
@@ -24,16 +27,16 @@ export function CategoriesPage() {
   return (
     <>
       <AppHeader
-        title="Kategori"
+        title={m.title}
         back
         actions={
           <button type="button" onClick={() => setEditing('new')} className="flex min-h-11 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary">
-            <Plus className="size-4" aria-hidden="true" /> Tambah
+            <Plus className="size-4" aria-hidden="true" /> {t.common.add}
           </button>
         }
       />
       <main className="space-y-4 p-4">
-        <div role="group" aria-label="Jenis kategori" className="grid grid-cols-2 gap-1 rounded-full glass p-1">
+        <div role="group" aria-label={m.kindGroup} className="grid grid-cols-2 gap-1 rounded-full glass p-1">
           {(['expense', 'income'] as const).map((k) => (
             <button
               key={k}
@@ -42,7 +45,7 @@ export function CategoriesPage() {
               onClick={() => setKind(k)}
               className={`min-h-11 rounded-full font-semibold ${kind === k ? 'glass-ink' : 'text-text-muted'}`}
             >
-              {k === 'expense' ? 'Pengeluaran' : 'Pemasukan'}
+              {t.types[k]}
             </button>
           ))}
         </div>
@@ -58,7 +61,7 @@ export function CategoriesPage() {
                 type="button"
                 disabled={i === 0}
                 onClick={() => void moveCategory(c.id, kind, -1)}
-                aria-label={`Naikkan ${c.name}`}
+                aria-label={m.moveUp(c.name)}
                 className="grid size-11 place-items-center disabled:opacity-25"
               >
                 <ArrowUp className="size-5" aria-hidden="true" />
@@ -67,7 +70,7 @@ export function CategoriesPage() {
                 type="button"
                 disabled={i === active.length - 1}
                 onClick={() => void moveCategory(c.id, kind, 1)}
-                aria-label={`Turunkan ${c.name}`}
+                aria-label={m.moveDown(c.name)}
                 className="mr-1 grid size-11 place-items-center disabled:opacity-25"
               >
                 <ArrowDown className="size-5" aria-hidden="true" />
@@ -79,7 +82,7 @@ export function CategoriesPage() {
         {archived.length > 0 && (
           <section>
             <button type="button" onClick={() => setShowArchived(!showArchived)} className="flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-text-muted">
-              {showArchived ? <EyeOff className="size-4" /> : <Eye className="size-4" />} Diarsipkan ({archived.length})
+              {showArchived ? <EyeOff className="size-4" /> : <Eye className="size-4" />} {t.common.archivedCount(archived.length)}
             </button>
             {showArchived && (
               <ul className="card divide-y divide-border overflow-hidden">
@@ -89,10 +92,10 @@ export function CategoriesPage() {
                     <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
                     <button
                       type="button"
-                      onClick={() => void archiveCategory(c.id, false).then(() => showToast('Kategori dipulihkan'))}
+                      onClick={() => void archiveCategory(c.id, false).then(() => showToast(m.restored))}
                       className="flex min-h-11 items-center gap-1 rounded-full border border-border px-3 text-sm font-semibold"
                     >
-                      <ArchiveRestore className="size-4" aria-hidden="true" /> Pulihkan
+                      <ArchiveRestore className="size-4" aria-hidden="true" /> {t.common.restore}
                     </button>
                   </li>
                 ))}
@@ -100,10 +103,10 @@ export function CategoriesPage() {
             )}
           </section>
         )}
-        <p className="px-1 text-xs text-text-muted">Kategori yang sudah dipakai hanya bisa diarsipkan; tetap muncul di riwayat dan chart.</p>
+        <p className="px-1 text-xs text-text-muted">{m.archiveNote}</p>
       </main>
 
-      <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'Kategori baru' : 'Ubah kategori'}>
+      <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? m.newTitle : m.editTitle}>
         {editing !== null && (
           <CategoryForm key={editing === 'new' ? 'new' : editing.id} kind={kind} existing={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />
         )}
@@ -117,6 +120,8 @@ function CategoryForm({ kind, existing, onDone }: { kind: CategoryKind; existing
   const [icon, setIcon] = useState(existing?.icon ?? 'shopping-bag')
   const [color, setColor] = useState(existing?.color ?? PICKER_COLORS[7])
   const [error, setError] = useState<string | null>(null)
+  const t = useT()
+  const m = t.categories
   const deletable = useLiveQuery(async () => (existing ? canDeleteCategory(existing.id) : false), [existing?.id])
   const locked = existing ? isOtherCategory(existing) : false
 
@@ -134,17 +139,17 @@ function CategoryForm({ kind, existing, onDone }: { kind: CategoryKind; existing
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <IconBadge icon={icon} color={color} size="lg" />
-        <span className="text-sm text-text-muted">{(existing?.kind ?? kind) === 'expense' ? 'Kategori pengeluaran' : 'Kategori pemasukan'}</span>
+        <span className="text-sm text-text-muted">{(existing?.kind ?? kind) === 'expense' ? m.expenseCategory : m.incomeCategory}</span>
       </div>
-      <Field label="Nama">
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="Misal: Kopi" className={inputClass} />
+      <Field label={t.common.name}>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder={m.placeholder} className={inputClass} />
       </Field>
       <div>
-        <p className="label-caps">Warna</p>
+        <p className="label-caps">{t.common.color}</p>
         <ColorPicker value={color} onChange={setColor} />
       </div>
       <div>
-        <p className="label-caps">Ikon</p>
+        <p className="label-caps">{t.common.icon}</p>
         <IconPicker value={icon} color={color} onChange={setIcon} />
       </div>
       {error && (
@@ -154,29 +159,29 @@ function CategoryForm({ kind, existing, onDone }: { kind: CategoryKind; existing
       )}
       <button
         type="button"
-        onClick={() => void act(() => saveCategory({ name, icon, color, kind: existing?.kind ?? kind }, existing?.id), existing ? 'Kategori diperbarui' : 'Kategori ditambahkan')}
+        onClick={() => void act(() => saveCategory({ name, icon, color, kind: existing?.kind ?? kind }, existing?.id), existing ? m.updated : m.added)}
         className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary"
       >
-        Simpan
+        {t.common.save}
       </button>
       {existing && !locked && (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => void act(() => archiveCategory(existing.id, true), 'Kategori diarsipkan')} className="min-h-12 rounded-full border border-border font-semibold">
-            Arsipkan
+          <button type="button" onClick={() => void act(() => archiveCategory(existing.id, true), m.archived)} className="min-h-12 rounded-full border border-border font-semibold">
+            {t.common.archive}
           </button>
           {deletable ? (
             <ConfirmButton
-              label="Hapus"
-              confirmLabel="Yakin hapus?"
-              onConfirm={() => void act(() => deleteCategory(existing.id), 'Kategori dihapus')}
+              label={t.common.delete}
+              confirmLabel={m.confirmDelete}
+              onConfirm={() => void act(() => deleteCategory(existing.id), m.deleted)}
               className="min-h-12 rounded-full border border-expense/30 font-semibold text-expense"
             />
           ) : (
-            <p className="self-center text-xs text-text-muted">Sudah dipakai: hanya bisa diarsipkan.</p>
+            <p className="self-center text-xs text-text-muted">{m.usedOnlyArchive}</p>
           )}
         </div>
       )}
-      {locked && <p className="text-xs text-text-muted">Kategori "Lainnya" selalu tersedia dan tidak bisa diarsipkan.</p>}
+      {locked && <p className="text-xs text-text-muted">{m.otherLocked}</p>}
     </div>
   )
 }

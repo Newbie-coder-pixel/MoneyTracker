@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRight, BellRing, ChevronLeft, NotebookText, Share, ShieldCheck, SquarePlus, WifiOff, Zap } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { createElement, useState, type ReactNode } from 'react'
 import { AppLogo } from '../../components/AppLogo'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, inputClass } from '../../components/Pickers'
@@ -19,6 +19,10 @@ import { RestorePanel } from '../backup/RestorePanel'
 import { choiceToSetting, type PaydayChoice } from '../settings/payday'
 import { PaydayPicker } from '../settings/PaydayPicker'
 import { BANK_NAMES, EWALLET_NAMES } from '../wallets/walletTypes'
+import { LANGS } from '../../i18n/lang'
+import { rich } from '../../i18n/rich'
+import { useLang, useT } from '../../i18n/useT'
+import { applyLanguage } from '../settings/applyLanguage'
 
 type Step = 'install' | 'welcome' | 'restore' | 'payday' | 'wallets' | 'reminder'
 
@@ -39,6 +43,8 @@ export function Onboarding() {
   const [step, setStep] = useState<Step>(isIOS() && !isStandalone() ? 'install' : 'welcome')
   const stepNumber = { install: 0, welcome: 1, restore: 1, payday: 2, wallets: 3, reminder: 4 }[step]
   const back: Partial<Record<Step, Step>> = { restore: 'welcome', payday: 'welcome', wallets: 'payday', reminder: 'wallets' }
+  const t = useT()
+  const m = t.onboarding
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
@@ -46,12 +52,13 @@ export function Onboarding() {
       <header className="pb-5">
         <div className="flex h-11 items-center gap-2">
           {back[step] && (
-            <button type="button" onClick={() => setStep(back[step]!)} aria-label="Kembali" className="-ml-3 grid size-11 place-items-center rounded-full">
+            <button type="button" onClick={() => setStep(back[step]!)} aria-label={t.common.back} className="-ml-3 grid size-11 place-items-center rounded-full">
               <ChevronLeft className="size-5" aria-hidden="true" />
             </button>
           )}
-          <span className="label-caps flex-1">{stepNumber > 0 ? `Langkah ${stepNumber} dari ${STEPS}` : 'Sebelum mulai'}</span>
-          <span className="label-caps">Money Tracker</span>
+          <span className="label-caps flex-1">{stepNumber > 0 ? m.step(stepNumber, STEPS) : m.beforeStart}</span>
+          {/* The language can be picked before anything else is read; later it's in Pengaturan. */}
+          {step === 'install' || step === 'welcome' ? <LanguageSwitch /> : <span className="label-caps">Money Tracker</span>}
         </div>
         {stepNumber > 0 && (
           <div className="mt-1 flex gap-2" aria-hidden="true">
@@ -66,8 +73,8 @@ export function Onboarding() {
       {step === 'welcome' && <WelcomeStep onNext={() => setStep('payday')} onRestore={() => setStep('restore')} />}
       {step === 'restore' && (
         <div className="flex-1 space-y-4">
-          <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">Pulihkan data</h1>
-          <p className="text-text-muted">Pilih file backup (.json) yang pernah kamu simpan dari Money Tracker.</p>
+          <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">{m.restoreTitle}</h1>
+          <p className="text-text-muted">{m.restoreHint}</p>
           <RestorePanel allowMerge={false} onRestored={() => void finish()} />
         </div>
       )}
@@ -76,6 +83,30 @@ export function Onboarding() {
       {step === 'reminder' && <ReminderStep />}
 
     </main>
+  )
+}
+
+/** Compact ID / EN switch for the first screens, before Pengaturan is reachable. */
+function LanguageSwitch() {
+  const t = useT()
+  const lang = useLang()
+  return (
+    <div role="radiogroup" aria-label={t.onboarding.language} className="flex gap-1 rounded-full glass p-1">
+      {LANGS.map(({ code, nativeName, short }) => (
+        <button
+          key={code}
+          type="button"
+          role="radio"
+          aria-checked={lang === code}
+          aria-label={nativeName}
+          lang={code}
+          onClick={() => void applyLanguage(code)}
+          className={`min-h-9 min-w-11 rounded-full px-2 text-xs font-bold ${lang === code ? 'glass-ink' : 'text-text-muted'}`}
+        >
+          {short}
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -92,19 +123,20 @@ function Primary({ children, onClick, disabled }: { children: ReactNode; onClick
   )
 }
 
+const INSTALL_ICONS = [Share, SquarePlus, AppLogo]
+
 function InstallStep({ onContinue }: { onContinue: () => void }) {
+  const m = useT().onboarding
   return (
     <div className="flex flex-1 flex-col gap-5">
-      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">Pasang dulu ke Layar Utama</h1>
-      <p className="text-text-muted">Di iPhone, data di Safari dan di aplikasi yang dipasang itu terpisah. Pasang dulu supaya datamu tersimpan di tempat yang benar dan pengingat bisa jalan.</p>
+      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">{m.installTitle}</h1>
+      <p className="text-text-muted">{m.installIntro}</p>
       <ol className="space-y-3">
-        {[
-          [<Share key="s" className="size-5" />, 'Ketuk ikon Bagikan', 'Di bilah bawah Safari.'],
-          [<SquarePlus key="p" className="size-5" />, 'Tambahkan ke Layar Utama', 'Gulir menu lalu pilih "Add to Home Screen".'],
-          [<AppLogo key="l" className="size-5" />, 'Buka dari ikon baru', 'Lanjutkan pengaturan di sana.'],
-        ].map(([icon, title, hint], i) => (
+        {m.installSteps.map(([title, hint], i) => (
           <li key={i} className="flex items-start gap-3 rounded-xl border border-border bg-surface p-4">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted">{icon}</span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted">
+              {createElement(INSTALL_ICONS[i], { className: 'size-5' })}
+            </span>
             <span>
               <span className="block font-semibold">
                 {i + 1}. {title}
@@ -116,20 +148,17 @@ function InstallStep({ onContinue }: { onContinue: () => void }) {
       </ol>
       <div className="mt-auto space-y-2">
         <button type="button" onClick={onContinue} className="min-h-12 w-full rounded-full glass font-semibold">
-          Lanjut di Safari
+          {m.continueInSafari}
         </button>
-        <p className="text-center text-xs text-text-muted">Data yang diisi di Safari tidak ikut ke aplikasi yang dipasang nanti.</p>
+        <p className="text-center text-xs text-text-muted">{m.safariNote}</p>
       </div>
     </div>
   )
 }
 
 function WelcomeStep({ onNext, onRestore }: { onNext: () => void; onRestore: () => void }) {
-  const points: [ReactNode, string, string][] = [
-    [<Zap key="z" className="size-5" />, 'Tanpa login & registrasi', 'Langsung pakai, tanpa kata sandi atau email.'],
-    [<ShieldCheck key="s" className="size-5" />, 'Data hanya milikmu', 'Tersimpan di HP ini saja. Data di tiap perangkat tidak tersinkron.'],
-    [<WifiOff key="w" className="size-5" />, 'Tetap jalan offline', 'Catat transaksi kapan saja tanpa kuota.'],
-  ]
+  const m = useT().onboarding
+  const icons = [Zap, ShieldCheck, WifiOff]
   return (
     <div className="flex flex-1 flex-col gap-5">
       <div className="grid size-14 place-items-center rounded-xl border border-border bg-surface-muted">
@@ -137,16 +166,18 @@ function WelcomeStep({ onNext, onRestore }: { onNext: () => void; onRestore: () 
       </div>
       <div>
         <h1 className="text-[2rem] leading-[1.15] font-bold tracking-tight">
-          Catat uangmu,
+          {m.headline1}
           <br />
-          tanpa ribet.
+          {m.headline2}
         </h1>
-        <p className="mt-3 text-text-muted">Semua data tersimpan di HP ini, tanpa akun. Data tidak tersinkron antar perangkat.</p>
+        <p className="mt-3 text-text-muted">{m.intro}</p>
       </div>
       <ul className="card space-y-4 p-4">
-        {points.map(([icon, title, hint]) => (
+        {m.points.map(([title, hint], i) => (
           <li key={title} className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-accent">{icon}</span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-accent">
+              {createElement(icons[i], { className: 'size-5' })}
+            </span>
             <span>
               <span className="block text-[15px] font-semibold">{title}</span>
               <span className="block text-[13px] text-text-muted">{hint}</span>
@@ -156,12 +187,12 @@ function WelcomeStep({ onNext, onRestore }: { onNext: () => void; onRestore: () 
       </ul>
       <div className="mt-auto space-y-3">
         <Primary onClick={onNext}>
-          Mulai <ArrowRight className="size-5" aria-hidden="true" />
+          {m.start} <ArrowRight className="size-5" aria-hidden="true" />
         </Primary>
         <p className="text-center text-sm text-text-muted">
-          Sudah punya file backup?{' '}
+          {m.haveBackup}{' '}
           <button type="button" onClick={onRestore} className="min-h-11 font-semibold text-accent underline underline-offset-2">
-            Pulihkan data
+            {m.restoreLink}
           </button>
         </p>
       </div>
@@ -172,6 +203,7 @@ function WelcomeStep({ onNext, onRestore }: { onNext: () => void; onRestore: () 
 function PaydayStep({ onNext }: { onNext: () => void }) {
   const [choice, setChoice] = useState<PaydayChoice | null>(null)
   const [saving, setSaving] = useState(false)
+  const m = useT().onboarding
 
   const save = async () => {
     if (!choice) return
@@ -183,13 +215,13 @@ function PaydayStep({ onNext }: { onNext: () => void }) {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <p className="label-caps">Langkah 2: Gajian</p>
-      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">Kapan kamu gajian?</h1>
-      <p className="text-sm text-text-muted">Bulan di aplikasi dihitung dari gajian ke gajian, jadi gaji, budget, dan statistik ada di periode yang sama. Bisa diubah nanti di Lainnya → Pengaturan.</p>
+      <p className="label-caps">{m.paydayEyebrow}</p>
+      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">{m.paydayTitle}</h1>
+      <p className="text-sm text-text-muted">{m.paydayHint}</p>
       <PaydayPicker value={choice} onChange={setChoice} />
       <div className="mt-auto">
         <Primary onClick={() => void save()} disabled={!choice || saving}>
-          Lanjut ke dompet <ArrowRight className="size-5" aria-hidden="true" />
+          {m.toWallets} <ArrowRight className="size-5" aria-hidden="true" />
         </Primary>
       </div>
     </div>
@@ -203,6 +235,7 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
   const [bank, setBank] = useState<OptionalWalletValue>({ on: true, name: 'BCA', custom: false, balance: 0 })
   const [saving, setSaving] = useState(false)
   const [showErrors, setShowErrors] = useState(false)
+  const m = useT().onboarding
   const cashValue = cashBalance ?? cash?.initialBalance ?? 0
   const total = cashValue + (ewallet.on ? ewallet.balance : 0) + (bank.on ? bank.balance : 0)
 
@@ -223,28 +256,28 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <p className="label-caps">Langkah 3: Dompet & akun</p>
-      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">Berapa saldo awalmu?</h1>
-      <p className="text-sm text-text-muted">Isi saldo dompet yang sering kamu pakai. Tidak harus pas; nanti bisa disesuaikan.</p>
+      <p className="label-caps">{m.walletsEyebrow}</p>
+      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">{m.walletsTitle}</h1>
+      <p className="text-sm text-text-muted">{m.walletsHint}</p>
 
       <section className="rounded-xl border border-border bg-surface p-4">
         <div className="flex items-center gap-3">
           <IconBadge icon="banknote" color="#059669" />
-          <span className="font-semibold">Uang tunai (Cash)</span>
+          <span className="font-semibold">{m.cash}</span>
         </div>
         <AmountInput value={cashValue} onChange={setCashBalance} />
       </section>
-      <OptionalWallet icon="smartphone" color="#0891b2" label="E-wallet" names={EWALLET_NAMES} value={ewallet} showError={showErrors} onChange={setEwallet} />
-      <OptionalWallet icon="landmark" color="#2563eb" label="Rekening bank" names={BANK_NAMES} value={bank} showError={showErrors} onChange={setBank} />
-      <p className="text-xs text-text-muted">Kartu kredit dan dompet lain bisa ditambah nanti di Lainnya → Dompet.</p>
+      <OptionalWallet id="ewallet" icon="smartphone" color="#0891b2" label={m.ewallet} names={EWALLET_NAMES} value={ewallet} showError={showErrors} onChange={setEwallet} />
+      <OptionalWallet id="bank" icon="landmark" color="#2563eb" label={m.bank} names={BANK_NAMES} value={bank} showError={showErrors} onChange={setBank} />
+      <p className="text-xs text-text-muted">{m.addLater}</p>
 
       <div className="mt-auto space-y-3">
         <div className="flex items-baseline justify-between border-t border-border pt-3">
-          <span className="label-caps">Total saldo awal</span>
+          <span className="label-caps">{m.totalInitial}</span>
           <span className="text-xl font-bold tracking-tight">{formatRupiah(total)}</span>
         </div>
         <Primary onClick={() => void save()} disabled={saving}>
-          Lanjut ke pengingat <ArrowRight className="size-5" aria-hidden="true" />
+          {m.toReminder} <ArrowRight className="size-5" aria-hidden="true" />
         </Primary>
       </div>
     </div>
@@ -252,6 +285,7 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
 }
 
 function OptionalWallet({
+  id,
   icon,
   color,
   label,
@@ -260,6 +294,8 @@ function OptionalWallet({
   onChange,
   showError,
 }: {
+  /** Stable DOM id prefix (the label changes with the language). */
+  id: string
   icon: string
   color: string
   label: string
@@ -269,29 +305,30 @@ function OptionalWallet({
   showError: boolean
 }) {
   const invalid = showError && missingName(value)
-  const errorId = `${label.replace(/\W+/g, '-').toLowerCase()}-error`
+  const errorId = `${id}-error`
+  const m = useT().onboarding
   return (
     <section className={`rounded-xl border border-border bg-surface p-4 ${value.on ? '' : 'opacity-70'}`}>
       <label className="flex items-center gap-3">
         <IconBadge icon={icon} color={color} />
         <span className="flex-1 font-semibold">{label}</span>
-        <input type="checkbox" checked={value.on} onChange={(e) => onChange({ ...value, on: e.target.checked })} className="size-5 accent-primary" aria-label={`Tambah ${label}`} />
+        <input type="checkbox" checked={value.on} onChange={(e) => onChange({ ...value, on: e.target.checked })} className="size-5 accent-primary" aria-label={m.addWallet(label)} />
       </label>
       {value.on && (
         <div className="mt-2 space-y-1">
           <SelectField
-            ariaLabel={`Pilih ${label}`}
-            title={`Pilih ${label}`}
+            ariaLabel={m.chooseWallet(label)}
+            title={m.chooseWallet(label)}
             value={value.custom ? OTHER : value.name}
             onChange={(v) => onChange(v === OTHER ? { ...value, custom: true, name: '' } : { ...value, custom: false, name: v })}
-            options={[...names.map((name) => ({ value: name, label: name })), { value: OTHER, label: 'Lainnya (tulis sendiri)' }]}
+            options={[...names.map((name) => ({ value: name, label: name })), { value: OTHER, label: m.otherWallet }]}
           />
           {value.custom && (
             <input
               value={value.name}
               onChange={(e) => onChange({ ...value, name: e.target.value })}
-              aria-label={`Nama ${label}`}
-              placeholder={`Tulis nama ${label.toLowerCase()}`}
+              aria-label={m.walletName(label)}
+              placeholder={m.writeWalletName(label)}
               maxLength={40}
               required
               autoFocus
@@ -302,7 +339,7 @@ function OptionalWallet({
           )}
           {invalid && (
             <p id={errorId} className="px-1 text-sm text-expense">
-              Nama {label.toLowerCase()} wajib diisi.
+              {m.walletNameRequired(label)}
             </p>
           )}
           <AmountInput value={value.balance} onChange={(balance) => onChange({ ...value, balance })} />
@@ -317,6 +354,7 @@ function ReminderStep() {
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const ios = isIOS() && !isStandalone()
+  const m = useT().onboarding
 
   const activate = async () => {
     setBusy(true)
@@ -326,30 +364,30 @@ function ReminderStep() {
     if (result.ok) return void finish()
     setMessage(
       result.reason === 'denied'
-        ? 'Izin notifikasi ditolak. Kamu tetap bisa melihat pengingat lewat ikon lonceng, atau mengaktifkannya nanti.'
+        ? m.pushDenied
         : result.reason === 'ios-install'
-          ? 'Di iPhone, notifikasi hanya jalan dari aplikasi yang dipasang di Layar Utama. Aktifkan nanti dari sana.'
-          : `Notifikasi belum bisa diaktifkan sekarang (${result.detail ?? result.reason}). Coba lagi nanti di Lainnya → Pengingat.`,
+          ? m.pushIosInstall
+          : m.pushFailed(result.detail ?? result.reason),
     )
   }
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <p className="label-caps">Langkah terakhir</p>
-      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">Jangan lupa catat setiap hari</h1>
-      <p className="text-sm text-text-muted">Pengingat hanya muncul kalau hari itu kamu belum mencatat apa pun.</p>
+      <p className="label-caps">{m.reminderEyebrow}</p>
+      <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">{m.reminderTitle}</h1>
+      <p className="text-sm text-text-muted">{m.reminderHint}</p>
       <section className="rounded-xl border border-border bg-surface p-4">
         <p className="flex items-center gap-2 font-semibold">
-          <BellRing className="size-5" aria-hidden="true" /> Pengingat harian
+          <BellRing className="size-5" aria-hidden="true" /> {m.dailyReminder}
         </p>
-        <p className="mt-1 text-sm text-text-muted">Geser untuk memilih jam. Rekomendasi: 21:00.</p>
+        <p className="mt-1 text-sm text-text-muted">{m.wheelHint}</p>
         <div className="mt-3">
           <TimeWheel value={time} onChange={setTime} />
         </div>
       </section>
       {ios && (
         <p className="rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-sm">
-          iPhone mewajibkan aplikasi dipasang di Layar Utama (iOS 16.4+) sebelum notifikasi bisa diizinkan: <b>Bagikan → Tambahkan ke Layar Utama</b>, lalu buka dari ikonnya.
+          {rich(m.iosWarning, { path: <b>{m.iosPath}</b> })}
         </p>
       )}
       {message && (
@@ -359,10 +397,10 @@ function ReminderStep() {
       )}
       <div className="mt-auto space-y-2">
         {message ? (
-          <Primary onClick={() => void finish()}>Selesai</Primary>
+          <Primary onClick={() => void finish()}>{m.done}</Primary>
         ) : (
           <Primary onClick={() => void activate()} disabled={busy}>
-            Aktifkan pengingat & selesai
+            {m.activate}
           </Primary>
         )}
         {!message && (
@@ -371,7 +409,7 @@ function ReminderStep() {
             onClick={() => void setSetting('dailyReminderTime', time).then(finish)}
             className="min-h-12 w-full rounded-full font-semibold text-text-muted"
           >
-            Lewati dan langsung ke Beranda
+            {m.skip}
           </button>
         )}
       </div>

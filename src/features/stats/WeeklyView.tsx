@@ -11,6 +11,7 @@ import { CategoryBreakdown } from './CategoryBreakdown'
 import { Card, ChangeBadge, ChartTooltip, Legend } from './chartParts'
 import { reducedMotion } from './motion'
 import { useChartColors } from './useChartColors'
+import { useT } from '../../i18n/useT'
 
 type Props = {
   period: Period
@@ -23,6 +24,7 @@ type Props = {
 
 export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: Props) {
   const colors = useChartColors()
+  const t = useT()
   const [showIncome, setShowIncome] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
 
@@ -54,29 +56,29 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
       <section className="card overflow-hidden">
         <div className="flex items-start justify-between gap-2 p-4">
           <div>
-            <p className="label-caps">Total pengeluaran</p>
+            <p className="label-caps">{t.stats.totalExpense}</p>
             <p className="mt-1 text-[1.75rem] leading-9 font-bold tracking-tight text-expense">{formatRupiah(data.total)}</p>
           </div>
           <ChangeBadge change={data.change} suffix="" />
         </div>
         <div className="grid grid-cols-2 divide-x divide-border border-t border-border text-[15px]">
           <div className="px-4 py-3">
-            <p className="label-caps">Rata-rata</p>
-            <p className="font-semibold tabular-nums">{formatRupiah(data.average)}/hari</p>
+            <p className="label-caps">{t.stats.average}</p>
+            <p className="font-semibold tabular-nums">{t.stats.perDay(formatRupiah(data.average))}</p>
           </div>
           <div className="px-4 py-3">
-            <p className="label-caps">Hari terboros</p>
+            <p className="label-caps">{t.stats.peakDay}</p>
             <p className="font-semibold">{data.peak ? `${formatWeekdayShort(data.peak.date)} (${formatCompact(data.peak.expense)})` : '–'}</p>
           </div>
         </div>
       </section>
 
       <Card
-        title="Pengeluaran harian"
+        title={t.stats.dailyExpense}
         aside={
           <label className="flex min-h-11 items-center gap-2 text-xs">
             <input type="checkbox" checked={showIncome} onChange={(e) => setShowIncome(e.target.checked)} className="size-4 accent-primary" />
-            Pemasukan
+            {t.types.income}
           </label>
         }
       >
@@ -84,8 +86,8 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
           <div className="mb-2">
             <Legend
               items={[
-                { label: 'Pengeluaran', color: colors.expense },
-                { label: 'Pemasukan', color: colors.income },
+                { label: t.types.expense, color: colors.expense },
+                { label: t.types.income, color: colors.income },
               ]}
             />
           </div>
@@ -110,8 +112,8 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
                   <ChartTooltip
                     title={(_, d) => formatDayLong(String(d?.date))}
                     rows={(d) => [
-                      { label: 'Pengeluaran', value: Number(d.expense), color: colors.expense },
-                      ...(showIncome ? [{ label: 'Pemasukan', value: Number(d.income), color: colors.income }] : []),
+                      { label: t.types.expense, value: Number(d.expense), color: colors.expense },
+                      ...(showIncome ? [{ label: t.types.income, value: Number(d.income), color: colors.income }] : []),
                     ]}
                   />
                 }
@@ -122,12 +124,12 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
                   stroke={colors.muted}
                   strokeDasharray="4 4"
                   ifOverflow="extendDomain"
-                  label={{ value: `Target ≤ ${formatCompact(dailyTarget)}`, position: 'insideTopRight', fill: colors.muted, fontSize: 11 }}
+                  label={{ value: t.stats.target(formatCompact(dailyTarget)), position: 'insideTopRight', fill: colors.muted, fontSize: 11 }}
                 />
               )}
-              <Bar dataKey="expense" name="Pengeluaran" fill={colors.expense} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={!reducedMotion()} />
+              <Bar dataKey="expense" name={t.types.expense} fill={colors.expense} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={!reducedMotion()} />
               {showIncome && (
-                <Bar dataKey="income" name="Pemasukan" fill={colors.income} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={!reducedMotion()} />
+                <Bar dataKey="income" name={t.types.income} fill={colors.income} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={!reducedMotion()} />
               )}
             </BarChart>
           </ResponsiveContainer>
@@ -137,15 +139,15 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
             <span className="flex-1">
               <b>{formatDayLong(pick.date)}</b> · {formatRupiah(pick.expense)}
             </span>
-            <span className="font-semibold text-accent">Lihat transaksi</span>
+            <span className="font-semibold text-accent">{t.stats.seeTransactions}</span>
             <ChevronRight className="size-4 text-accent" aria-hidden="true" />
           </Link>
         ) : (
-          <p className="mt-2 text-center text-xs text-text-muted">Ketuk batang untuk melihat transaksinya</p>
+          <p className="mt-2 text-center text-xs text-text-muted">{t.stats.tapBar}</p>
         )}
       </Card>
 
-      <CategoryBreakdown rows={data.categories} categories={categories} period={period} walletId={walletId} caption={`${periodLength(period)} hari`} />
+      <CategoryBreakdown rows={data.categories} categories={categories} period={period} walletId={walletId} caption={t.dates.days(periodLength(period))} />
     </div>
   )
 }

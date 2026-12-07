@@ -11,18 +11,22 @@ import type { Wallet, WalletType } from '../../db/types'
 import { saveWallet } from '../../db/wallets'
 import { todayKey } from '../../lib/dates'
 import { walletTypeInfo, WALLET_TYPES } from './walletTypes'
+import { useT } from '../../i18n/useT'
 
 export function WalletFormPage() {
   const { id } = useParams()
   const existing = useLiveQuery(async () => (id ? ((await db.wallets.get(id)) ?? null) : null), [id])
-  if (id && existing === undefined) return <AppHeader title="Ubah Dompet" back />
+  const t = useT()
+  if (id && existing === undefined) return <AppHeader title={t.wallets.editTitle} back />
   return <WalletForm key={id ?? 'new'} existing={existing ?? undefined} />
 }
 
-const DAY_CHOICES = Array.from({ length: 28 }, (_, i) => ({ value: i + 1, label: `Tgl ${i + 1}`, short: String(i + 1) }))
 
 function WalletForm({ existing }: { existing?: Wallet }) {
   const navigate = useNavigate()
+  const t = useT()
+  const m = t.wallets
+  const dayChoices = Array.from({ length: 28 }, (_, i) => ({ value: i + 1, label: t.dates.dayOfMonth(i + 1), short: String(i + 1) }))
   const [type, setType] = useState<WalletType>(existing?.type ?? 'ewallet')
   const [name, setName] = useState(existing?.name ?? '')
   const [color, setColor] = useState(existing?.color ?? walletTypeInfo('ewallet').color)
@@ -37,12 +41,12 @@ function WalletForm({ existing }: { existing?: Wallet }) {
   const [error, setError] = useState<string | null>(null)
   const touchedLook = existing !== undefined
 
-  const pickType = (t: WalletType) => {
-    setType(t)
+  const pickType = (next: WalletType) => {
+    setType(next)
     // Follow the type's default look until the user customises it.
     if (!touchedLook) {
-      setColor(walletTypeInfo(t).color)
-      setIcon(walletTypeInfo(t).icon)
+      setColor(walletTypeInfo(next).color)
+      setIcon(walletTypeInfo(next).icon)
     }
   }
 
@@ -63,7 +67,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
         },
         existing?.id,
       )
-      showToast(existing ? 'Dompet diperbarui' : 'Dompet ditambahkan')
+      showToast(existing ? m.updated : m.added)
       navigate(`/lainnya/dompet/${id}`, { replace: true })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -72,69 +76,69 @@ function WalletForm({ existing }: { existing?: Wallet }) {
 
   return (
     <>
-      <AppHeader title={existing ? 'Ubah Dompet' : 'Tambah Dompet'} back />
+      <AppHeader title={existing ? m.editTitle : m.addTitle} back />
       <main className="space-y-5 p-4">
         <div className="flex items-center gap-3">
           <IconBadge icon={icon} color={color} size="lg" />
-          <p className="text-lg font-semibold">{name || 'Dompet baru'}</p>
+          <p className="text-lg font-semibold">{name || m.newWallet}</p>
         </div>
 
         <fieldset>
-          <legend className="label-caps">Tipe</legend>
+          <legend className="label-caps">{m.type}</legend>
           <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-full glass p-1">
-            {WALLET_TYPES.map((t) => (
+            {WALLET_TYPES.map((info) => (
               <button
-                key={t.type}
+                key={info.type}
                 type="button"
-                aria-pressed={type === t.type}
-                disabled={!!existing && existing.type !== t.type && (existing.type === 'credit' || t.type === 'credit')}
-                onClick={() => pickType(t.type)}
-                className={`min-h-11 rounded-full text-xs font-semibold disabled:opacity-40 ${type === t.type ? 'glass-ink' : 'text-text-muted'}`}
+                aria-pressed={type === info.type}
+                disabled={!!existing && existing.type !== info.type && (existing.type === 'credit' || info.type === 'credit')}
+                onClick={() => pickType(info.type)}
+                className={`min-h-11 rounded-full text-xs font-semibold disabled:opacity-40 ${type === info.type ? 'glass-ink' : 'text-text-muted'}`}
               >
-                {t.label}
+                {m.types[info.type]}
               </button>
             ))}
           </div>
         </fieldset>
 
-        <Field label="Nama">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Misal: GoPay, BCA" maxLength={40} className={inputClass} />
+        <Field label={t.common.name}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={m.namePlaceholder} maxLength={40} className={inputClass} />
         </Field>
 
-        <Field label={type === 'credit' ? 'Utang awal' : 'Saldo awal'} hint={type === 'credit' ? 'Tagihan yang sudah ada saat mulai mencatat.' : undefined}>
+        <Field label={type === 'credit' ? m.initialDebt : m.initialBalance} hint={type === 'credit' ? m.initialDebtHint : undefined}>
           <AmountInput value={initial} onChange={setInitial} signed={type !== 'credit'} />
         </Field>
 
-        <Field label="Tanggal saldo awal" hint="Transaksi sebelum tanggal ini tidak mengubah saldo dompet.">
+        <Field label={m.initialDate} hint={m.initialDateHint}>
           <input type="date" value={initialDate} onChange={(e) => e.target.value && setInitialDate(e.target.value)} className={inputClass} />
         </Field>
 
         {type === 'credit' && (
           <section className="space-y-4 rounded-xl border border-border bg-surface p-4">
-            <Field label="Limit kartu">
+            <Field label={m.limit}>
               <AmountInput value={creditLimit} onChange={setCreditLimit} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <SelectField label="Tanggal cetak tagihan" value={statementDay} onChange={setStatementDay} options={DAY_CHOICES} columns={7} />
-              <SelectField label="Jatuh tempo" value={dueDay} onChange={setDueDay} options={DAY_CHOICES} columns={7} />
+              <SelectField label={m.statementDay} value={statementDay} onChange={setStatementDay} options={dayChoices} columns={7} />
+              <SelectField label={m.dueDay} value={dueDay} onChange={setDueDay} options={dayChoices} columns={7} />
             </div>
           </section>
         )}
 
         <label className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4">
           <span>
-            <span className="block font-medium">Sertakan dalam saldo total</span>
-            <span className="block text-xs text-text-muted">Matikan untuk menyembunyikan tabungan dari saldo total.</span>
+            <span className="block font-medium">{m.includeInTotal}</span>
+            <span className="block text-xs text-text-muted">{m.includeHint}</span>
           </span>
           <input type="checkbox" checked={includeInTotal} onChange={(e) => setIncludeInTotal(e.target.checked)} className="size-5 accent-primary" />
         </label>
 
         <div>
-          <p className="label-caps">Warna</p>
+          <p className="label-caps">{t.common.color}</p>
           <ColorPicker value={color} onChange={setColor} />
         </div>
         <div>
-          <p className="label-caps">Ikon</p>
+          <p className="label-caps">{t.common.icon}</p>
           <IconPicker value={icon} color={color} onChange={setIcon} />
         </div>
 
@@ -144,7 +148,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
           </p>
         )}
         <button type="button" onClick={save} className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary">
-          Simpan
+          {t.common.save}
         </button>
       </main>
     </>

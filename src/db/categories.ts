@@ -1,4 +1,5 @@
 import { PICKER_COLORS } from '../lib/palette'
+import { t } from '../i18n'
 import { newId } from './ids'
 import { db } from './schema'
 import type { Category, CategoryKind } from './types'
@@ -9,7 +10,7 @@ export const isOtherCategory = (c: Pick<Category, 'systemKey'>) => c.systemKey =
 
 export async function saveCategory(draft: CategoryDraft, existingId?: string): Promise<string> {
   const name = draft.name.trim()
-  if (!name) throw new Error('Nama kategori wajib diisi')
+  if (!name) throw new Error(t().errors.categoryNameRequired)
   if (existingId) {
     // Kind never changes: existing transactions depend on it.
     await db.categories.update(existingId, { name, icon: draft.icon, color: draft.color })
@@ -38,10 +39,10 @@ export async function findOrCreateCategory(
   kind: CategoryKind,
   look?: Pick<Category, 'icon' | 'color'>,
 ): Promise<{ id: string; created: boolean }> {
-  if (!name.trim()) throw new Error('Nama kategori baru wajib diisi')
+  if (!name.trim()) throw new Error(t().errors.newCategoryNameRequired)
   const ofKind = await db.categories.where('kind').equals(kind).toArray()
   const match = findCategoryByName(ofKind, name)
-  if (match && isOtherCategory(match)) throw new Error('Tulis nama kategori selain "Lainnya"')
+  if (match && isOtherCategory(match)) throw new Error(t().errors.notOtherName)
   if (match) return { id: match.id, created: false }
   const icon = look?.icon ?? 'sparkles'
   const color = look?.color ?? PICKER_COLORS[ofKind.length % PICKER_COLORS.length]
@@ -57,7 +58,7 @@ async function isUsed(id: string): Promise<boolean> {
 export async function archiveCategory(id: string, archived: boolean): Promise<void> {
   const category = await db.categories.get(id)
   if (!category) return
-  if (archived && isOtherCategory(category)) throw new Error('Kategori "Lainnya" tidak bisa diarsipkan')
+  if (archived && isOtherCategory(category)) throw new Error(t().errors.otherNotArchivable)
   await db.categories.update(id, { archived })
 }
 
@@ -68,7 +69,7 @@ export async function canDeleteCategory(id: string): Promise<boolean> {
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  if (!(await canDeleteCategory(id))) throw new Error('Kategori sudah dipakai; arsipkan saja')
+  if (!(await canDeleteCategory(id))) throw new Error(t().errors.categoryInUse)
   await db.transaction('rw', db.categories, db.budgets, async () => {
     await db.budgets.filter((b) => b.categoryId === id).delete()
     await db.categories.delete(id)

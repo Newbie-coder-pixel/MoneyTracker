@@ -4,7 +4,9 @@ import { SelectField } from '../../components/SelectField'
 import type { WeekendRule } from '../../db/types'
 import { todayKey } from '../../lib/dates'
 import { monthPeriodLabel, monthPeriodOf } from '../../lib/period'
-import { choiceToSetting, DAY_OPTIONS, WEEKEND_OPTIONS, type PaydayChoice } from './payday'
+import { rich } from '../../i18n/rich'
+import { useT } from '../../i18n/useT'
+import { choiceToSetting, dayOptions, weekendOptions, type PaydayChoice } from './payday'
 
 /**
  * Payday picker shared by onboarding and Pengaturan. Every month period (Beranda,
@@ -14,34 +16,35 @@ export function PaydayPicker({ value, onChange }: { value: PaydayChoice | null; 
   const fixed = value && !value.irregular ? value : null
   const base: PaydayChoice = value ?? { irregular: false, day: 25, weekend: 'before' }
   const preview = value && monthPeriodLabel(monthPeriodOf(todayKey(), choiceToSetting(value)))
+  const m = useT().payday
 
   return (
     <div className="space-y-3">
-      <div role="radiogroup" aria-label="Jenis gajian" className="space-y-2">
+      <div role="radiogroup" aria-label={m.kind} className="space-y-2">
         <Option
           checked={!!fixed}
           onSelect={() => onChange({ ...base, irregular: false, day: base.irregular ? 25 : base.day, weekend: base.irregular ? 'before' : base.weekend })}
           icon={<CalendarCheck className="size-5" aria-hidden="true" />}
-          title="Tanggal tetap tiap bulan"
-          hint="Karyawan dengan tanggal gajian tetap."
+          title={m.fixed}
+          hint={m.fixedHint}
         />
         <Option
           checked={!!value?.irregular}
           onSelect={() => onChange({ ...base, irregular: true })}
           icon={<Shuffle className="size-5" aria-hidden="true" />}
-          title="Tidak tentu"
-          hint="Freelance, usaha, atau gaji tidak di tanggal tetap. Dihitung per bulan kalender (tgl 1 – akhir bulan)."
+          title={m.irregular}
+          hint={m.irregularHint}
         />
       </div>
 
       {fixed && (
         <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
-          <SelectField label="Tanggal gajian" value={fixed.day} options={DAY_OPTIONS} columns={7} onChange={(day) => onChange({ ...fixed, day })} />
+          <SelectField label={m.day} value={fixed.day} options={dayOptions()} columns={7} onChange={(day) => onChange({ ...fixed, day })} />
           <SelectField<WeekendRule>
-            label="Kalau jatuh di Sabtu/Minggu, gaji masuk"
-            title="Gaji masuk"
+            label={m.weekendLabel}
+            title={m.weekendTitle}
             value={fixed.weekend}
-            options={WEEKEND_OPTIONS}
+            options={weekendOptions()}
             onChange={(weekend) => onChange({ ...fixed, weekend })}
           />
         </div>
@@ -49,7 +52,7 @@ export function PaydayPicker({ value, onChange }: { value: PaydayChoice | null; 
 
       {preview && (
         <p className="rounded-xl border border-border bg-surface-muted px-4 py-3 text-sm" aria-live="polite">
-          Periode sekarang: <b>{preview}</b>
+          {rich(m.currentPeriod, { period: <b>{preview}</b> })}
         </p>
       )}
     </div>

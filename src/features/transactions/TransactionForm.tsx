@@ -21,6 +21,8 @@ import { formatDayShort, formatRelativeDay, toTimeKey, todayKey } from '../../li
 import { addCapped, formatNumber, formatRupiah, parseAmountInput } from '../../lib/money'
 import { PICKER_COLORS } from '../../lib/palette'
 import { NOTE_MAX } from '../../lib/validation'
+import { t } from '../../i18n'
+import { useT } from '../../i18n/useT'
 import { announceBudgetAlerts } from '../budgets/announce'
 import type { AddKind } from './addSheetParam'
 import { firstStep, needsNewCategory as needsNewCategoryFor, nextStep, stepAfterCategory, stepsFor, type Step } from './formSteps'
@@ -46,14 +48,18 @@ const QUICK_ADD_TRANSFER = [100_000, 250_000, 500_000, 1_000_000]
 /** The amount is inked by direction: red out, forest in, plain ink for a transfer. */
 const AMOUNT_INK: Record<AddKind, string> = { expense: 'text-expense', income: 'text-income', transfer: 'text-text' }
 
-const TABS: { kind: AddKind; label: string }[] = [
-  { kind: 'expense', label: 'Pengeluaran' },
-  { kind: 'income', label: 'Pemasukan' },
-  { kind: 'transfer', label: 'Transfer' },
-]
+const KINDS: AddKind[] = ['expense', 'income', 'transfer']
+
+/** "+10rb" / "+1jt" in Indonesian, "+10K" / "+1M" in English. */
+function quickLabel(delta: number): string {
+  const m = t().money
+  return delta >= 1_000_000 ? `+${delta / 1_000_000}${m.million}` : `+${delta / 1000}${m.thousand}`
+}
 
 export function TransactionForm({ initialKind, existing, existingFee, wallets, defaultWalletId, defaultToWalletId, onDone }: Props) {
   const [now] = useState(() => new Date())
+  const msg = useT()
+  const m = msg.transaction
   const [kind, setKind] = useState<AddKind>(existing ? (existing.type === 'refund' ? 'income' : (existing.type as AddKind)) : initialKind)
   const [isRefund, setIsRefund] = useState(existing?.type === 'refund')
   const [amount, setAmount] = useState(existing?.amount ?? 0)
@@ -130,8 +136,8 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     if (existing && existing.walletId === walletId && (existing.type === 'expense' || existing.type === 'transfer'))
       balance += existing.amount + (existingFee?.amount ?? 0)
     const after = balance - amount - (isTransfer ? adminFee : 0)
-    return after < 0 && amount > 0 ? `Saldo ${wallet.name} akan menjadi ${formatRupiah(after)}` : null
-  }, [balances, type, wallets, walletId, existing, existingFee, amount, isTransfer, adminFee])
+    return after < 0 && amount > 0 ? m.negativeWarning(wallet.name, formatRupiah(after)) : null
+  }, [balances, type, wallets, walletId, existing, existingFee, amount, isTransfer, adminFee, m])
 
   const save = async () => {
     setSaving(true)
@@ -145,7 +151,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
           finalCategoryId = result.id
           if (result.created) createdCategoryId = result.id
         } catch (e) {
-          setError(e instanceof Error ? e.message : 'Kategori baru gagal dibuat')
+          setError(e instanceof Error ? e.message : m.newCategoryFailed)
           return
         }
       }
@@ -154,7 +160,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
         existing?.id,
       )
       onDone()
-      showToast(existing ? 'Perubahan disimpan' : 'Tersimpan')
+      showToast(existing ? m.changesSaved : m.saved)
       announceBudgetAlerts(alerts)
     } catch (e) {
       // Don't leave an unused category behind when the transaction itself was rejected.
@@ -170,14 +176,14 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     if (!existing) return
     const removed = await deleteTransaction(existing.id)
     onDone()
-    showToast('Transaksi dihapus', { duration: 5000, action: { label: 'Urungkan', onClick: () => void restoreTransactions(removed) } })
+    showToast(m.deleted, { duration: 5000, action: { label: m.undo, onClick: () => void restoreTransactions(removed) } })
   }
 
   const duplicate = async () => {
     if (!existing) return
     const result = await duplicateTransaction(existing.id)
     onDone()
-    showToast('Diduplikat ke hari ini')
+    showToast(m.duplicated)
     if (result) announceBudgetAlerts(result.alerts)
   }
 
@@ -195,7 +201,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     const picked = categories?.find((c) => c.id === id)
     setStep(stepAfterCategory({ isOther: !!picked && isOtherCategory(picked), isRefund, existingCategoryId: existing?.categoryId, categoryId: id }, reviewed))
   }
-  const kindLabel = TABS.find((t) => t.kind === kind)?.label ?? ''
+  const kindLabel = msg.types[kind]
 
   return (
     <div className="space-y-4">
@@ -203,14 +209,14 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
           while a step is open, so the sheet never looks crowded. */}
       <div className="flex items-center gap-1">
         {stepIndex > 0 && (
-          <button type="button" onClick={() => setStep(steps[stepIndex - 1])} aria-label="Langkah sebelumnya" className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full">
+          <button type="button" onClick={() => setStep(steps[stepIndex - 1])} aria-label={m.prevStep} className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full">
             <ChevronLeft className="size-5" aria-hidden="true" />
           </button>
         )}
         <button
           type="button"
           aria-expanded={kindOpen}
-          aria-label={`Jenis transaksi: ${kindLabel}`}
+          aria-label={m.kindLabel(kindLabel)}
           onClick={() => setKindOpen(!kindOpen)}
           className="flex min-h-11 min-w-0 items-center gap-1.5 text-lg font-bold tracking-tight"
         >
@@ -218,7 +224,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
           <ChevronDown className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
         </button>
         <span className="flex-1" />
-        <button type="button" onClick={onDone} aria-label="Tutup" className="grid size-11 shrink-0 place-items-center rounded-full border border-border active:bg-surface-muted">
+        <button type="button" onClick={onDone} aria-label={msg.common.close} className="grid size-11 shrink-0 place-items-center rounded-full border border-border active:bg-surface-muted">
           <X className="size-5" aria-hidden="true" />
         </button>
       </div>
@@ -226,16 +232,14 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
       <OptionSheet
         open={kindOpen}
         onClose={() => setKindOpen(false)}
-        title="Jenis transaksi"
+        title={m.kindTitle}
         value={kind}
         onSelect={switchKind}
-        options={TABS.map(({ kind: k, label }) => ({ value: k, label }))}
+        options={KINDS.map((k) => ({ value: k, label: msg.types[k] }))}
       />
       <>
           <div>
-            <p className="label-caps">
-              Langkah {stepIndex + 1} dari {steps.length}
-            </p>
+            <p className="label-caps">{m.step(stepIndex + 1, steps.length)}</p>
             <div className="mt-1.5 flex gap-1.5" aria-hidden="true">
               {steps.map((st, n) => (
                 <span key={st} className={`h-1 flex-1 rounded-full ${n <= stepIndex ? 'bg-primary' : 'bg-border'}`} />
@@ -245,12 +249,12 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
 
           {step === 'category' && (
             <>
-              <h3 className="text-xl font-bold tracking-tight">{isRefund ? 'Refund dari kategori apa?' : 'Pilih kategori'}</h3>
+              <h3 className="text-xl font-bold tracking-tight">{isRefund ? m.refundFrom : m.pickCategory}</h3>
               {kind === 'income' && (
                 <label className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border px-4 py-2 text-sm">
                   <span>
-                    <span className="font-semibold">Uang kembali (refund)</span>
-                    <span className="block text-xs text-text-muted">Mengurangi pengeluaran kategori asal, bukan pemasukan</span>
+                    <span className="font-semibold">{m.refundToggle}</span>
+                    <span className="block text-xs text-text-muted">{m.refundHint}</span>
                   </span>
                   <input type="checkbox" checked={isRefund} onChange={toggleRefund} className="size-5 accent-primary" />
                 </label>
@@ -283,7 +287,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
               {needsNewCategory && (
                 <>
                   <label className="block">
-                    <span className="label-caps">Nama kategori baru</span>
+                    <span className="label-caps">{m.newCategoryName}</span>
                     <span className="mt-1.5 flex items-center gap-3">
                       <IconBadge icon={newLook.icon} color={newLook.color} size="lg" />
                       <input
@@ -291,35 +295,35 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                         value={newCategoryName}
                         onChange={(e) => setNewCategoryName(e.target.value)}
                         maxLength={30}
-                        placeholder="Misal: Kopi"
+                        placeholder={m.newCategoryPlaceholder}
                         className={inputClass.replace('mt-1.5 ', '')}
                       />
                     </span>
                     {existingNamed ? (
                       <span className="mt-1 block text-xs text-text-muted" role="status">
                         {isOtherCategory(existingNamed)
-                          ? 'Tulis nama kategori selain "Lainnya".'
-                          : `Kategori "${existingNamed.name}" sudah ada, jadi kategori itu yang dipakai (ikon dan warnanya tetap).`}
+                          ? m.notOther
+                          : m.existingCategory(existingNamed.name)}
                       </span>
                     ) : (
-                      <span className="mt-1 block text-xs text-text-muted">Wajib diisi. Kategori ini tersimpan dan bisa dipilih lagi nanti.</span>
+                      <span className="mt-1 block text-xs text-text-muted">{m.newCategoryRequired}</span>
                     )}
                   </label>
                   {!existingNamed && (
                     <>
                       <div>
-                        <span className="label-caps">Ikon</span>
+                        <span className="label-caps">{msg.common.icon}</span>
                         {/* The ellipsis is the "Lainnya" placeholder, so a named category can't take it. */}
                         <IconPicker value={newCategoryIcon} color={newColor} onChange={setNewCategoryIcon} hide={['ellipsis']} />
                       </div>
                       <div>
-                        <span className="label-caps">Warna</span>
+                        <span className="label-caps">{msg.common.color}</span>
                         <ColorPicker value={newColor} onChange={setNewCategoryColor} />
                       </div>
                     </>
                   )}
                   <button type="button" onClick={advance} disabled={!newCategoryName.trim() || (!!existingNamed && isOtherCategory(existingNamed))} className={PRIMARY}>
-                    Lanjut <ArrowRight className="size-5" aria-hidden="true" />
+                    {msg.common.next} <ArrowRight className="size-5" aria-hidden="true" />
                   </button>
                 </>
               )}
@@ -330,7 +334,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
             <>
               <div className="py-2 text-center">
                 <h3 className="label-caps">
-                  {isTransfer ? 'Nominal transfer' : selectedCategory ? selectedCategory.name : `Nominal ${kindLabel.toLowerCase()}`}
+                  {selectedCategory && !isTransfer ? selectedCategory.name : m.amountOf[kind]}
                 </h3>
                 <p className={`mt-1 text-4xl leading-tight font-bold tracking-tight ${AMOUNT_INK[isRefund ? 'income' : kind]}`} aria-live="polite">
                   <span className="text-[1.75rem]">Rp</span> {formatNumber(amount)}
@@ -343,11 +347,11 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                       onClick={() => setAmount((a) => addCapped(a, delta))}
                       className="min-h-9 rounded-full border border-border px-3 text-[13px] font-medium active:bg-surface-muted"
                     >
-                      +{delta >= 1_000_000 ? `${delta / 1_000_000}jt` : `${delta / 1000}rb`}
+                      {quickLabel(delta)}
                     </button>
                   ))}
                   {amount > 0 && (
-                    <button type="button" onClick={() => setAmount(0)} aria-label="Reset nominal" className="grid size-9 place-items-center rounded-full border border-border text-text-muted">
+                    <button type="button" onClick={() => setAmount(0)} aria-label={m.resetAmount} className="grid size-9 place-items-center rounded-full border border-border text-text-muted">
                       <Undo2 className="size-4" aria-hidden="true" />
                     </button>
                   )}
@@ -355,7 +359,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
               </div>
               <AmountKeypad value={amount} onChange={setAmount} />
               <button type="button" onClick={openDetails} disabled={amount <= 0} className={PRIMARY}>
-                Lanjut <ArrowRight className="size-5" aria-hidden="true" />
+                {msg.common.next} <ArrowRight className="size-5" aria-hidden="true" />
               </button>
             </>
           )}
@@ -364,17 +368,18 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
             <>
               {existing?.recurringId && (
                 <p className="flex items-center gap-2 rounded-xl border border-border bg-surface-muted px-3 py-2 text-xs text-text-muted">
-                  <Repeat className="size-4" aria-hidden="true" /> Dibuat dari transaksi rutin
+                  <Repeat className="size-4" aria-hidden="true" /> {m.fromRecurring}
                 </p>
               )}
               <div className="border-t border-border">
-                <SummaryRow label="Nominal" onClick={() => setStep('amount')}>
+                <SummaryRow label={m.amount} onClick={() => setStep('amount')}>
                   <span className={`text-xl font-bold tracking-tight ${AMOUNT_INK[isRefund ? 'income' : kind]}`}>{formatRupiah(amount)}</span>
                 </SummaryRow>
                 {isTransfer ? (
                   <>
                     <WalletDropdown
-                      label="Dari"
+                      label={m.from}
+                      title={m.fromWallet}
                       wallet={fromWallet}
                       wallets={selectable}
                       balances={balances?.balances}
@@ -386,7 +391,8 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                       }}
                     />
                     <WalletDropdown
-                      label="Ke"
+                      label={m.to}
+                      title={m.toWallet}
                       wallet={toWallet}
                       wallets={selectable}
                       balances={balances?.balances}
@@ -398,13 +404,13 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                       }}
                     />
                     <div className={ROW}>
-                      <span className={ROW_LABEL}>Biaya admin</span>
+                      <span className={ROW_LABEL}>{m.adminFee}</span>
                       <input
                         inputMode="numeric"
                         value={adminFee ? formatNumber(adminFee) : ''}
                         onChange={(e) => setAdminFee(parseAmountInput(e.target.value))}
-                        aria-label="Biaya admin"
-                        placeholder="Opsional"
+                        aria-label={m.adminFee}
+                        placeholder={msg.common.optional}
                         className="min-w-0 flex-1 bg-transparent py-3 text-[15px] font-semibold outline-none placeholder:font-normal"
                       />
                       <button
@@ -416,13 +422,13 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                         }}
                         className="flex min-h-11 shrink-0 items-center gap-1.5 text-[13px] font-semibold text-accent"
                       >
-                        <ArrowDownUp className="size-4" aria-hidden="true" /> Tukar dompet
+                        <ArrowDownUp className="size-4" aria-hidden="true" /> {m.swapWallets}
                       </button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <SummaryRow label="Kategori" onClick={() => setStep('category')}>
+                    <SummaryRow label={msg.common.category} onClick={() => setStep('category')}>
                       {selectedCategory ? (
                         <span className="flex items-center gap-2 text-[15px] font-semibold">
                           <span style={{ color: needsNewCategory ? newLook.color : selectedCategory.color }} aria-hidden="true">
@@ -431,11 +437,12 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                           <span className="truncate">{needsNewCategory && newCategoryName.trim() ? (existingNamed?.name ?? newCategoryName.trim()) : selectedCategory.name}</span>
                         </span>
                       ) : (
-                        <span className="text-[15px] text-text-muted">Pilih kategori</span>
+                        <span className="text-[15px] text-text-muted">{m.pickCategory}</span>
                       )}
                     </SummaryRow>
                     <WalletDropdown
-                      label="Dompet"
+                      label={msg.common.wallet}
+                      title={m.chooseWallet}
                       wallet={fromWallet}
                       wallets={selectable}
                       balances={balances?.balances}
@@ -450,25 +457,25 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                 )}
 
                 <div className={ROW}>
-                  <span className={ROW_LABEL}>Waktu</span>
+                  <span className={ROW_LABEL}>{m.time}</span>
                   {/* The native inputs cover their text so a tap opens the OS picker directly. */}
                   <span className="relative flex min-h-12 flex-1 items-center text-[15px] font-semibold">
-                    {date === todayKey() ? `Hari ini, ${formatDayShort(date)}` : formatRelativeDay(date)}
-                    <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Tanggal" className="absolute inset-0 opacity-0" />
+                    {date === todayKey() ? msg.dates.todayWith(formatDayShort(date)) : formatRelativeDay(date)}
+                    <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={m.date} className="absolute inset-0 opacity-0" />
                   </span>
                   <span className="relative flex min-h-12 w-16 items-center justify-end text-[15px] font-semibold">
                     {time}
-                    <input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} aria-label="Jam" className="absolute inset-0 opacity-0" />
+                    <input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} aria-label={m.hour} className="absolute inset-0 opacity-0" />
                   </span>
                 </div>
 
                 <label className={ROW}>
-                  <span className={ROW_LABEL}>Catatan</span>
+                  <span className={ROW_LABEL}>{m.note}</span>
                   <input
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     maxLength={NOTE_MAX}
-                    placeholder="Opsional"
+                    placeholder={msg.common.optional}
                     className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none"
                   />
                 </label>
@@ -488,16 +495,16 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
 
               <button type="button" onClick={save} disabled={saving} className={PRIMARY}>
                 <Check className="size-5" aria-hidden="true" />
-                {existing ? 'Simpan perubahan' : isTransfer ? 'Transfer' : 'Simpan'}
+                {existing ? m.saveChanges : isTransfer ? msg.types.transfer : msg.common.save}
               </button>
 
               {existing && (
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={duplicate} className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-border text-sm font-semibold active:bg-surface-muted">
-                    <CopyPlus className="size-4" aria-hidden="true" /> Duplikat
+                    <CopyPlus className="size-4" aria-hidden="true" /> {m.duplicate}
                   </button>
                   <button type="button" onClick={remove} className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-expense/30 text-sm font-semibold text-expense active:bg-expense-soft">
-                    <Trash2 className="size-4" aria-hidden="true" /> Hapus
+                    <Trash2 className="size-4" aria-hidden="true" /> {msg.common.delete}
                   </button>
                 </div>
               )}
@@ -515,11 +522,12 @@ const ROW_LABEL = 'w-20 shrink-0 text-[13px] text-text-muted'
 
 /** A filled-in line on the last step; tapping it goes back to that step to change it. */
 function SummaryRow({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  const msg = useT()
   return (
     <button type="button" onClick={onClick} className={`${ROW} w-full py-1.5 text-left`}>
       <span className={ROW_LABEL}>{label}</span>
       <span className="min-w-0 flex-1">{children}</span>
-      <span className="text-[13px] font-semibold text-accent">Ubah</span>
+      <span className="text-[13px] font-semibold text-accent">{msg.common.change}</span>
     </button>
   )
 }
@@ -527,6 +535,7 @@ function SummaryRow({ label, onClick, children }: { label: string; onClick: () =
 /** A summary line; tapping it opens the wallets as a bottom sheet. */
 function WalletDropdown({
   label,
+  title,
   wallet,
   wallets,
   balances,
@@ -535,6 +544,8 @@ function WalletDropdown({
   onPick,
 }: {
   label: string
+  /** Heading of the wallet list. */
+  title: string
   wallet?: Wallet
   wallets: Wallet[]
   balances?: Map<string, number>
@@ -542,6 +553,7 @@ function WalletDropdown({
   onToggle: () => void
   onPick: (id: string) => void
 }) {
+  const msg = useT()
   return (
     <div className="border-b border-border">
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full items-center gap-3 py-1.5 text-left">
@@ -554,7 +566,7 @@ function WalletDropdown({
               <span className="shrink-0 text-[13px] font-normal text-text-muted">{formatRupiah(balances?.get(wallet.id) ?? 0)}</span>
             </>
           ) : (
-            <span className="font-normal text-text-muted">Pilih dompet</span>
+            <span className="font-normal text-text-muted">{msg.transaction.chooseWallet}</span>
           )}
         </span>
         <ChevronDown className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
@@ -562,7 +574,7 @@ function WalletDropdown({
       <OptionSheet
         open={open}
         onClose={() => open && onToggle()}
-        title={label === 'Ke' ? 'Ke dompet' : label === 'Dari' ? 'Dari dompet' : 'Pilih dompet'}
+        title={title}
         value={wallet?.id}
         onSelect={onPick}
         options={wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: formatRupiah(balances?.get(w.id) ?? 0) }))}

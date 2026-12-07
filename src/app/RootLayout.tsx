@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
 import { ToastViewport } from '../components/ToastViewport'
 import { useSettings } from '../db/settings'
+import type { Settings } from '../db/types'
+import { useLang } from '../i18n/useT'
 import { Onboarding } from '../features/onboarding/Onboarding'
 import { refreshReminders } from '../features/reminders/refresh'
 import { useLocked } from '../features/security/lockState'
@@ -21,6 +23,7 @@ export function RootLayout() {
   const [ready, setReady] = useState(false)
   const settings = useSettings()
   const locked = useLocked()
+  const lang = useLang()
 
   useEffect(() => {
     let cancelled = false
@@ -33,9 +36,15 @@ export function RootLayout() {
   }, [])
 
   if (!ready || !settings) return <div className="min-h-dvh bg-bg" aria-busy="true" />
+
+  // Keyed by language: a switch remounts every screen, so no text, date or number
+  // formatted in the old language can survive in state or a memo.
+  return <Fragment key={lang}>{content(settings, locked)}</Fragment>
+}
+
+function content(settings: Settings, locked: boolean) {
   if (settings.pinHash && locked) return <PinLockScreen settings={settings} />
   if (!settings.onboarded) return <Onboarding />
-
   return (
     <>
       <Outlet />

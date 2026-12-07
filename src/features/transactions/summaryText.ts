@@ -1,4 +1,5 @@
 import { formatDayShort } from '../../lib/dates'
+import { t } from '../../i18n'
 import { monthPeriodByKey, monthPeriodName, shiftMonthKey, type PeriodRule } from '../../lib/period'
 import type { HistoryScope } from './historyScope'
 
@@ -28,11 +29,12 @@ export interface SummaryTextInput {
  * carried over and this period's income covers it, so it is explained, not flagged.
  */
 export function summaryText({ scope, rule, opening, closing, walletFiltered, homeTotal }: SummaryTextInput): SummaryText {
+  const m = t().history
   if (scope.kind !== 'period') {
     const start = scope.kind === 'custom' ? scope.from : undefined
     return {
-      openingLabel: start ? `Saldo sebelum ${formatDayShort(start)}` : 'Saldo awal',
-      closingLabel: 'Saldo akhir',
+      openingLabel: start ? m.balanceBefore(formatDayShort(start)) : m.openingBalance,
+      closingLabel: m.closingBalance,
     }
   }
 
@@ -40,13 +42,13 @@ export function summaryText({ scope, rule, opening, closing, walletFiltered, hom
   const previous = monthPeriodName(monthPeriodByKey(shiftMonthKey(period.key, -1), rule))
   const next = monthPeriodName(monthPeriodByKey(shiftMonthKey(period.key, 1), rule))
   return {
-    openingLabel: `Sisa ${previous}`,
-    openingHint: opening < 0 ? 'Kekurangan periode lalu, ditutup pemasukan periode ini' : 'Saldo di akhir periode sebelumnya',
-    closingLabel: 'Saldo akhir',
+    openingLabel: m.leftoverOf(previous),
+    openingHint: opening < 0 ? m.shortfallHint : m.leftoverHint,
+    closingLabel: m.closingBalance,
     closingHint: isCurrent
       ? !walletFiltered && closing === homeTotal
-        ? 'Sama dengan Saldo total di Beranda'
+        ? m.sameAsHome
         : undefined
-      : `Jadi sisa awal ${next}`,
+      : m.becomesLeftoverOf(next),
   }
 }

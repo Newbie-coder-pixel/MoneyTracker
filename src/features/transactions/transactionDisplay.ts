@@ -1,12 +1,15 @@
 import type { Category, Transaction } from '../../db/types'
+import { t } from '../../i18n'
 import { formatRupiah } from '../../lib/money'
+import { displayNote } from '../../lib/systemNotes'
 
 export function transactionTitle(tx: Transaction, categories: Map<string, Category>): string {
-  if (tx.note) return tx.note
-  if (tx.type === 'transfer') return 'Transfer'
-  if (tx.type === 'adjustment') return 'Penyesuaian saldo'
+  const types = t().types
+  if (tx.note) return displayNote(tx)
+  if (tx.type === 'transfer') return types.transfer
+  if (tx.type === 'adjustment') return types.adjustment
   const name = tx.categoryId ? categories.get(tx.categoryId)?.name : undefined
-  return tx.type === 'refund' ? `Refund ${name ?? ''}`.trim() : (name ?? 'Transaksi')
+  return tx.type === 'refund' ? types.refundOf(name) : (name ?? types.transaction)
 }
 
 /** Signed amount and colour as the user reads it: money out is red "-", money in green "+". */

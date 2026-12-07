@@ -24,6 +24,8 @@ interface PushPayload {
   tag?: string
   /** Daily reminders get the "Catat sekarang" action (FR-8.7). */
   kind?: 'daily' | 'bill' | 'credit' | 'test'
+  /** That action's label in the user's language (sent by the server). */
+  action?: string
 }
 
 self.addEventListener('push', (event) => {
@@ -42,7 +44,7 @@ self.addEventListener('push', (event) => {
       tag: data.tag ?? data.kind ?? 'money-tracker',
       data: { url },
       // `actions` is supported on Android Chrome; other platforms ignore it.
-      ...(data.kind === 'daily' ? { actions: [{ action: 'add', title: 'Catat sekarang' }] } : {}),
+      ...(data.kind === 'daily' ? { actions: [{ action: 'add', title: data.action ?? 'Catat sekarang' }] } : {}),
     } as NotificationOptions),
   )
 })

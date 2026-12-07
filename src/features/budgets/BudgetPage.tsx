@@ -16,11 +16,13 @@ import { todayKey } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
 import { daysRemaining, monthPeriodByKey, monthPeriodLabel, monthPeriodOf, periodConfig, shiftMonthKey, type Period } from '../../lib/period'
 import { announceBudgetAlerts } from './announce'
+import { rich } from '../../i18n/rich'
+import { useT } from '../../i18n/useT'
 
 const LEVEL = {
-  safe: { bar: 'bg-accent', badge: 'bg-income-soft text-income', label: 'Aman' },
-  warning: { bar: 'bg-warning', badge: 'bg-warning-soft text-warning', label: 'Hampir habis' },
-  over: { bar: 'bg-expense', badge: 'bg-expense-soft text-expense', label: 'Terlampaui' },
+  safe: { bar: 'bg-accent', badge: 'bg-income-soft text-income' },
+  warning: { bar: 'bg-warning', badge: 'bg-warning-soft text-warning' },
+  over: { bar: 'bg-expense', badge: 'bg-expense-soft text-expense' },
 } satisfies Record<BudgetLevel, unknown>
 
 type Filter = 'all' | 'warning' | 'over'
@@ -28,7 +30,8 @@ type Filter = 'all' | 'warning' | 'over'
 export function BudgetPage() {
   const settings = useSettings()
   const [offset, setOffset] = useState(0)
-  if (!settings) return <AppHeader title="Budget" back />
+  const t = useT()
+  if (!settings) return <AppHeader title={t.budget.title} back />
   const rule = periodConfig(settings)
   const current = monthPeriodOf(todayKey(), rule)
   const period = monthPeriodByKey(shiftMonthKey(current.key, offset), rule)
@@ -39,6 +42,8 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
   const categories = useCategories()
   const [filter, setFilter] = useState<Filter>('all')
   const [editing, setEditing] = useState<{ categoryId?: string; budget?: Budget } | null>(null)
+  const t = useT()
+  const m = t.budget
 
   // Carry repeating budgets into this period first (a write, so not inside the live query).
   useEffect(() => {
@@ -67,62 +72,58 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
 
   const copyPrevious = async () => {
     const n = await copyPreviousBudgets(period, shiftMonthKey(period.key, -1))
-    showToast(n ? `${n} budget disalin dari bulan lalu` : 'Bulan lalu belum ada budget')
+    showToast(n ? m.copied(n) : m.nothingToCopy)
   }
 
   return (
     <>
-      <AppHeader title="Budget" eyebrow="Anggaran bulanan" back />
+      <AppHeader title={m.title} eyebrow={m.eyebrow} back />
       <main className="space-y-4 p-4">
         <div className="card flex items-center gap-1 p-1">
-          <button type="button" onClick={() => setOffset(offset - 1)} aria-label="Bulan sebelumnya" className="grid size-11 place-items-center rounded-lg active:bg-surface-muted">
+          <button type="button" onClick={() => setOffset(offset - 1)} aria-label={m.prevMonth} className="grid size-11 place-items-center rounded-lg active:bg-surface-muted">
             <ChevronLeft className="size-5" aria-hidden="true" />
           </button>
           <p className="flex flex-1 items-center justify-center gap-2 text-center text-sm font-semibold" aria-live="polite">
             <CalendarDays className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
             {monthPeriodLabel(period)}
           </p>
-          <button type="button" onClick={() => setOffset(offset + 1)} aria-label="Bulan berikutnya" className="grid size-11 place-items-center rounded-lg active:bg-surface-muted">
+          <button type="button" onClick={() => setOffset(offset + 1)} aria-label={m.nextMonth} className="grid size-11 place-items-center rounded-lg active:bg-surface-muted">
             <ChevronRight className="size-5" aria-hidden="true" />
           </button>
         </div>
 
         <section className="card p-5">
           <div className="flex items-center justify-between gap-2">
-            <p className="label-caps">{total ? 'Sisa total anggaran' : 'Sisa budget kategori'}</p>
+            <p className="label-caps">{total ? m.totalLeft : m.categoryLeft}</p>
             {summary && <LevelBadge spent={summary.spent} amount={summary.amount} />}
           </div>
           {summary ? (
             <>
               <p className={`mt-2 text-[2rem] leading-10 font-bold tracking-tight ${summary.spent > summary.amount ? 'text-expense' : ''}`}>
                 {formatRupiah(Math.abs(summary.amount - summary.spent))}{' '}
-                <span className="text-sm font-normal tracking-normal text-text-muted">{summary.spent > summary.amount ? 'terlampaui' : 'tersisa'}</span>
+                <span className="text-sm font-normal tracking-normal text-text-muted">{summary.spent > summary.amount ? m.exceeded : m.remaining}</span>
               </p>
               <p className="mt-1 flex justify-between gap-2 text-[13px] text-text-muted">
-                <span>
-                  <b className="font-semibold text-text">{formatRupiah(summary.spent)}</b> terpakai
-                </span>
-                <span>
-                  dari <b className="font-semibold text-text">{formatRupiah(summary.amount)}</b>
-                </span>
+                <span>{rich(m.usedAmount, { amount: <b className="font-semibold text-text">{formatRupiah(summary.spent)}</b> })}</span>
+                <span>{rich(m.ofAmount, { amount: <b className="font-semibold text-text">{formatRupiah(summary.amount)}</b> })}</span>
               </p>
               <ProgressBar spent={summary.spent} amount={summary.amount} />
               <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 text-[13px] text-text-muted">
                 <span>
-                  Sisa per hari <b className="font-semibold text-text">{formatRupiah(perDayAllowance(summary.amount, summary.spent, daysLeft))}</b>
+                  {m.perDayLeft} <b className="font-semibold text-text">{formatRupiah(perDayAllowance(summary.amount, summary.spent, daysLeft))}</b>
                 </span>
-                <span>{daysLeft > 0 ? `${daysLeft} hari lagi` : 'Periode selesai'}</span>
+                <span>{daysLeft > 0 ? t.dates.daysLeft(daysLeft) : m.periodOver}</span>
               </div>
             </>
           ) : (
-            <p className="mt-2 text-lg font-semibold">Belum ada budget</p>
+            <p className="mt-2 text-lg font-semibold">{m.none}</p>
           )}
           <button
             type="button"
             onClick={() => setEditing({ categoryId: TOTAL_BUDGET_ID, budget: total?.budget })}
             className="mt-4 min-h-11 w-full rounded-full border border-border text-[13px] font-semibold active:bg-surface-muted"
           >
-            {total ? 'Ubah total anggaran' : 'Atur total anggaran (opsional)'}
+            {total ? m.editTotal : m.setTotal}
           </button>
         </section>
 
@@ -130,8 +131,8 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
           <label className="card flex min-h-16 items-center gap-3 px-4 py-2">
             <Repeat className="size-5 text-text-muted" strokeWidth={1.75} aria-hidden="true" />
             <span className="flex-1">
-              <span className="block text-[15px] font-semibold">Ulangi otomatis tiap bulan</span>
-              <span className="block text-xs text-text-muted">Budget ini disalin ke periode berikutnya.</span>
+              <span className="block text-[15px] font-semibold">{m.autoRepeat}</span>
+              <span className="block text-xs text-text-muted">{m.autoRepeatHint}</span>
             </span>
             <input type="checkbox" checked={autoRepeat} onChange={(e) => void setAutoRepeat(period.key, e.target.checked)} className="size-5 accent-primary" />
           </label>
@@ -139,10 +140,10 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
 
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setEditing({})} className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary">
-            <Plus className="size-4" aria-hidden="true" /> Budget kategori
+            <Plus className="size-4" aria-hidden="true" /> {m.addCategory}
           </button>
           <button type="button" onClick={() => void copyPrevious()} className="flex min-h-12 items-center justify-center gap-2 rounded-full glass text-sm font-semibold">
-            <Copy className="size-4" aria-hidden="true" /> Salin bulan lalu
+            <Copy className="size-4" aria-hidden="true" /> {m.copyPrevious}
           </button>
         </div>
 
@@ -151,9 +152,9 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
             <div className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
               {(
                 [
-                  ['all', `Semua (${categoryRows.length})`],
-                  ['warning', `Hampir habis (${counts.warning})`],
-                  ['over', `Melebihi (${counts.over})`],
+                  ['all', m.filterAll(categoryRows.length)],
+                  ['warning', m.filterWarning(counts.warning)],
+                  ['over', m.filterOver(counts.over)],
                 ] as const
               ).map(([f, label]) => (
                 <button
@@ -177,7 +178,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
                       <span className="flex items-center gap-3">
                         <IconBadge icon={c?.icon ?? 'ellipsis'} color={c?.color ?? '#78716c'} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-semibold">{c?.name ?? 'Kategori'}</span>
+                          <span className="block truncate text-[15px] font-semibold">{c?.name ?? t.common.category}</span>
                           <span className="block text-xs text-text-muted tabular-nums">
                             {formatRupiah(spent)} / {formatRupiah(budget.amount)}
                           </span>
@@ -185,7 +186,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
                         <span className="shrink-0 text-right">
                           <LevelBadge spent={spent} amount={budget.amount} />
                           <span className={`mt-1 block text-[13px] font-semibold ${left < 0 ? 'text-expense' : 'text-text-muted'}`}>
-                            {left >= 0 ? `Sisa ${formatRupiah(left)}` : `Lewat ${formatRupiah(-left)}`}
+                            {left >= 0 ? m.leftAmount(formatRupiah(left)) : m.overAmount(formatRupiah(-left))}
                           </span>
                         </span>
                       </span>
@@ -199,7 +200,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
         )}
       </main>
 
-      <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing?.categoryId === TOTAL_BUDGET_ID ? 'Total anggaran' : 'Budget kategori'}>
+      <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing?.categoryId === TOTAL_BUDGET_ID ? m.totalTitle : m.categoryTitle}>
         {editing && (
           <BudgetForm
             period={period}
@@ -216,9 +217,10 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
 }
 
 function LevelBadge({ spent, amount }: { spent: number; amount: number }) {
-  const level = LEVEL[budgetLevel(spent, amount)]
+  const t = useT()
+  const key = budgetLevel(spent, amount)
   // Status always carries a text label, never colour alone.
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${level.badge}`}>{budgetPercent(spent, amount)}% · {level.label}</span>
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${LEVEL[key].badge}`}>{budgetPercent(spent, amount)}% · {t.budget.levels[key]}</span>
 }
 
 function ProgressBar({ spent, amount }: { spent: number; amount: number }) {
@@ -253,6 +255,7 @@ function BudgetForm({
 }) {
   const [categoryId, setCategoryId] = useState(initialCategory ?? available[0]?.id ?? '')
   const [amount, setAmount] = useState(budget?.amount ?? 0)
+  const t = useT()
   const isTotal = categoryId === TOTAL_BUDGET_ID
 
   return (
@@ -265,11 +268,11 @@ function BudgetForm({
           </p>
         )
       ) : available.length ? (
-        <SelectField label="Kategori" value={categoryId} onChange={setCategoryId} options={available.map((c) => ({ value: c.id, label: c.name, color: c.color }))} />
+        <SelectField label={t.common.category} value={categoryId} onChange={setCategoryId} options={available.map((c) => ({ value: c.id, label: c.name, color: c.color }))} />
       ) : (
-        <p className="text-sm text-text-muted">Semua kategori sudah punya budget.</p>
+        <p className="text-sm text-text-muted">{t.budget.allHaveBudget}</p>
       )}
-      <Field label={`Budget ${monthPeriodLabel(period)}`}>
+      <Field label={t.budget.budgetFor(monthPeriodLabel(period))}>
         <AmountInput value={amount} onChange={setAmount} />
       </Field>
       <button
@@ -277,25 +280,25 @@ function BudgetForm({
         disabled={!categoryId || amount <= 0}
         onClick={async () => {
           const alerts = await setBudget(period, categoryId, amount)
-          showToast('Budget disimpan')
+          showToast(t.budget.saved)
           announceBudgetAlerts(alerts)
           onDone()
         }}
         className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-50"
       >
-        Simpan
+        {t.common.save}
       </button>
       {budget && (
         <button
           type="button"
           onClick={async () => {
             await removeBudget(budget.id)
-            showToast('Budget dihapus')
+            showToast(t.budget.deleted)
             onDone()
           }}
           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
         >
-          <Trash2 className="size-5" aria-hidden="true" /> Hapus budget
+          <Trash2 className="size-5" aria-hidden="true" /> {t.budget.deleteButton}
         </button>
       )}
     </div>

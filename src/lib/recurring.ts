@@ -1,4 +1,5 @@
 import type { DateKey, Recurring } from '../db/types'
+import { t } from '../i18n'
 import { addDays, addMonthsClamped, isoWeekday, parseDateKey } from './dates'
 
 export type Schedule = Pick<
@@ -89,21 +90,19 @@ export function monthlyEquivalent(s: Pick<Schedule, 'frequency' | 'interval'>, a
   return Math.round((amount * perMonth) / interval)
 }
 
-/** "Bulanan • Setiap tgl 1" */
+/** "Bulanan • Setiap tgl 1", in the current language. */
 export function describeSchedule(s: Schedule): string {
-  const every = s.interval > 1 ? `Setiap ${s.interval} ` : ''
-  const weekdays = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+  const m = t().recurring
+  const every = Math.max(1, s.interval || 1)
+  const day = s.dayOfMonth ?? parseDateKey(s.startDate).day
   switch (s.frequency) {
     case 'daily':
-      return every ? `${every}hari` : 'Harian'
+      return m.describeDaily(every)
     case 'weekly':
-      return `${every ? `${every}minggu` : 'Mingguan'} • ${weekdays[(s.dayOfWeek ?? 1) - 1]}`
+      return m.describeWeekly(every, m.weekdays[(s.dayOfWeek ?? 1) - 1])
     case 'monthly':
-      return `${every ? `${every}bulan` : 'Bulanan'} • Setiap tgl ${s.dayOfMonth ?? parseDateKey(s.startDate).day}`
+      return m.describeMonthly(every, day)
     case 'yearly':
-      return `${every ? `${every}tahun` : 'Tahunan'} • ${s.dayOfMonth ?? parseDateKey(s.startDate).day} ${
-        months[(s.monthOfYear ?? parseDateKey(s.startDate).month) - 1]
-      }`
+      return m.describeYearly(every, day, m.monthsShort[(s.monthOfYear ?? parseDateKey(s.startDate).month) - 1])
   }
 }

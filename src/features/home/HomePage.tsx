@@ -9,6 +9,7 @@ import { db } from '../../db/schema'
 import { getSettings, setSetting } from '../../db/settings'
 import { compareNewestFirst } from '../../db/transactions'
 import { TOTAL_BUDGET_ID } from '../../db/types'
+import { useT } from '../../i18n/useT'
 import { computeBalances, totalBalance, totalCreditDebt } from '../../lib/balance'
 import { upcomingBills } from '../../lib/bills'
 import { budgetLevel, budgetPercent, perDayAllowance } from '../../lib/budget'
@@ -84,23 +85,24 @@ export function HomePage() {
   const categories = useCategoryMap()
   const walletMap = useWalletMap()
   const sheet = useTransactionSheet()
+  const t = useT()
 
-  if (!data) return <AppHeader title="Beranda" />
+  if (!data) return <AppHeader title={t.nav.home} />
   const hidden = data.settings.hideBalance
-  const money = (n: number) => (hidden ? 'Rp ••••••' : formatRupiah(n))
+  const money = (n: number) => (hidden ? t.common.hiddenAmount : formatRupiah(n))
 
   return (
     <>
       {/* No greeting or name: the app has no account (PRD §9). */}
-      <AppHeader title="Beranda" eyebrow={formatDayLong(todayKey())} actions={<ReminderBell />} />
+      <AppHeader title={t.nav.home} eyebrow={formatDayLong(todayKey())} actions={<ReminderBell />} />
       <main className="space-y-4 p-4">
-        <section aria-label="Saldo">
+        <section aria-label={t.home.balance}>
           <div className="flex items-center gap-1">
-            <p className="label-caps">Saldo total</p>
+            <p className="label-caps">{t.home.totalBalance}</p>
             <button
               type="button"
               onClick={() => void setSetting('hideBalance', !hidden)}
-              aria-label={hidden ? 'Tampilkan saldo' : 'Sembunyikan saldo'}
+              aria-label={hidden ? t.home.showBalance : t.home.hideBalance}
               className="-my-3 grid size-11 place-items-center rounded-full text-text-muted"
             >
               {hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -109,13 +111,13 @@ export function HomePage() {
           <p className="mt-1 text-[2rem] leading-10 font-bold tracking-tight">{money(data.total)}</p>
           {data.creditDebt > 0 && (
             <p className="mt-1 text-sm text-text-muted">
-              Utang kartu kredit <span className="font-semibold text-expense">{money(data.creditDebt)}</span>
+              {t.home.creditDebt} <span className="font-semibold text-expense">{money(data.creditDebt)}</span>
             </p>
           )}
           <div className="mt-3 flex items-baseline justify-between">
-            <h2 className="label-caps">Dompet</h2>
+            <h2 className="label-caps">{t.home.wallets}</h2>
             <Link to="/lainnya/dompet" className="-my-3 flex min-h-11 items-center text-[13px] font-semibold text-accent">
-              {data.wallets.length} akun aktif
+              {t.home.activeAccounts(data.wallets.length)}
             </Link>
           </div>
           <ul className="-mx-4 mt-1 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
@@ -135,9 +137,9 @@ export function HomePage() {
         </section>
 
         <div className="grid grid-cols-3 gap-2">
-          <QuickAction icon={<ArrowDownLeft className="size-4" />} label="Pemasukan" onClick={() => sheet.openAdd('income')} />
-          <QuickAction icon={<ArrowUpRight className="size-4" />} label="Pengeluaran" onClick={() => sheet.openAdd('expense')} />
-          <QuickAction icon={<ArrowLeftRight className="size-4" />} label="Transfer" onClick={() => sheet.openAdd('transfer')} />
+          <QuickAction icon={<ArrowDownLeft className="size-4" />} label={t.types.income} onClick={() => sheet.openAdd('income')} />
+          <QuickAction icon={<ArrowUpRight className="size-4" />} label={t.types.expense} onClick={() => sheet.openAdd('expense')} />
+          <QuickAction icon={<ArrowLeftRight className="size-4" />} label={t.types.transfer} onClick={() => sheet.openAdd('transfer')} />
         </div>
 
         <PaydayBanner />
@@ -146,21 +148,21 @@ export function HomePage() {
 
         <section className="card grid grid-cols-2 divide-x divide-border py-4">
           <div className="px-4">
-            <p className="label-caps">Hari ini</p>
+            <p className="label-caps">{t.home.today}</p>
             <p className="mt-1 truncate text-lg font-semibold text-expense">-{formatRupiah(data.todayFlow.expense)}</p>
-            <p className="text-xs text-text-muted">{data.todayCount} transaksi</p>
+            <p className="text-xs text-text-muted">{t.home.txCount(data.todayCount)}</p>
           </div>
           <div className="px-4">
-            <p className="label-caps">Bulan ini</p>
+            <p className="label-caps">{t.home.thisMonth}</p>
             <p className="mt-1 truncate text-lg font-semibold text-expense">-{formatRupiah(data.monthFlow.expense)}</p>
-            <p className="text-xs text-text-muted">Masuk +{formatCompact(data.monthFlow.income)}</p>
+            <p className="text-xs text-text-muted">{t.home.incomeShort(formatCompact(data.monthFlow.income))}</p>
           </div>
         </section>
 
         {data.budget ? (
           <Link to="/lainnya/budget" className="card block p-4">
             <div className="flex items-baseline justify-between gap-3">
-              <span className="label-caps">Anggaran bulanan</span>
+              <span className="label-caps">{t.home.monthlyBudget}</span>
               <span className="text-right text-[13px]">
                 <span className={`font-semibold ${data.budget.spent >= data.budget.amount ? 'text-expense' : ''}`}>{formatRupiah(data.budget.spent)}</span>
                 <span className="text-text-muted"> / {formatRupiah(data.budget.amount)}</span>
@@ -174,31 +176,31 @@ export function HomePage() {
             </div>
             <div className="mt-2.5 flex items-center justify-between text-xs text-text-muted">
               <span>
-                Sisa per hari <b className="font-semibold text-text">{formatRupiah(perDayAllowance(data.budget.amount, data.budget.spent, data.daysLeft))}</b>
+                {t.home.perDayLeft} <b className="font-semibold text-text">{formatRupiah(perDayAllowance(data.budget.amount, data.budget.spent, data.daysLeft))}</b>
               </span>
               <span>
-                {budgetPercent(data.budget.spent, data.budget.amount)}% terpakai · sisa {data.daysLeft} hari
+                {t.home.budgetUsage(budgetPercent(data.budget.spent, data.budget.amount), data.daysLeft)}
               </span>
             </div>
           </Link>
         ) : (
           <Link to="/lainnya/budget" className="card flex min-h-12 items-center justify-between px-4 text-sm">
-            <span className="text-text-muted">Belum ada budget bulan ini</span>
-            <span className="font-semibold text-accent">Atur budget</span>
+            <span className="text-text-muted">{t.home.noBudget}</span>
+            <span className="font-semibold text-accent">{t.home.setBudget}</span>
           </Link>
         )}
 
         {data.pending > 0 && (
           <Link to="/lainnya/rutin" className="flex min-h-12 items-center gap-3 rounded-xl border border-warning/40 bg-warning-soft px-4">
             <Repeat className="size-4 shrink-0 text-warning" aria-hidden="true" />
-            <span className="flex-1 text-sm font-medium">{data.pending} transaksi rutin perlu dikonfirmasi</span>
+            <span className="flex-1 text-sm font-medium">{t.home.pendingRecurring(data.pending)}</span>
             <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />
           </Link>
         )}
 
         {data.bills.length > 0 && (
           <section>
-            <SectionHead title="Tagihan 7 hari ke depan" to="/lainnya/rutin" link="Semua" />
+            <SectionHead title={t.home.billsAhead} to="/lainnya/rutin" link={t.common.all} />
             <ul className="card divide-y divide-border">
               {data.bills.map((bill) => (
                 <li key={bill.key} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5">
@@ -208,7 +210,7 @@ export function HomePage() {
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block text-[15px] font-semibold">{formatRupiah(bill.amount)}</span>
-                    <span className="block text-xs text-text-muted">{bill.kind === 'credit' ? 'Kartu kredit' : 'Rutin'}</span>
+                    <span className="block text-xs text-text-muted">{bill.kind === 'credit' ? t.home.creditCard : t.home.recurring}</span>
                   </span>
                 </li>
               ))}
@@ -217,7 +219,7 @@ export function HomePage() {
         )}
 
         <section>
-          <SectionHead title="Transaksi terakhir" to={data.hasAny ? '/riwayat' : undefined} link="Semua" />
+          <SectionHead title={t.home.recent} to={data.hasAny ? '/riwayat' : undefined} link={t.common.all} />
           {data.recent.length ? (
             <ul className="card divide-y divide-border overflow-hidden">
               {data.recent.map((tx) => (
@@ -225,7 +227,7 @@ export function HomePage() {
               ))}
             </ul>
           ) : (
-            <EmptyState icon={ReceiptText} message="Belum ada transaksi. Ketuk + untuk mencatat yang pertama." />
+            <EmptyState icon={ReceiptText} message={t.common.noTransactionsYet} />
           )}
         </section>
       </main>

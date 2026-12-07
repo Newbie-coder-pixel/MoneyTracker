@@ -9,6 +9,7 @@ import { deleteTransaction, restoreTransactions } from '../../db/transactions'
 import type { Transaction } from '../../db/types'
 import { formatDayLong } from '../../lib/dates'
 import { formatSignedRupiah } from '../../lib/money'
+import { useT } from '../../i18n/useT'
 import { TransactionForm } from './TransactionForm'
 import { useTransactionSheet } from './useTransactionSheet'
 
@@ -16,6 +17,7 @@ export function TransactionSheet() {
   const sheet = useTransactionSheet()
   const wallets = useWallets()
   const settings = useSettings()
+  const t = useT()
   const edit = useLiveQuery(async () => {
     if (!sheet.editId) return null
     const tx = await db.transactions.get(sheet.editId)
@@ -32,7 +34,7 @@ export function TransactionSheet() {
   // The form has its own header (type dropdown, back, close).
   const showsForm = !!ready && !(sheet.editId && (!edit?.tx || edit.tx.type === 'adjustment'))
 
-  const title = sheet.editId ? 'Ubah Transaksi' : 'Tambah Transaksi'
+  const title = sheet.editId ? t.transaction.editTitle : t.transaction.addTitle
 
   return (
     <Sheet open={sheet.isOpen} onClose={sheet.close} title={title} bareHeader={showsForm}>
@@ -40,7 +42,7 @@ export function TransactionSheet() {
       {sheet.isOpen && ready && (
         <>
           {sheet.editId && !edit?.tx ? (
-            <p className="py-10 text-center text-sm text-text-muted">Transaksi tidak ditemukan.</p>
+            <p className="py-10 text-center text-sm text-text-muted">{t.transaction.notFound}</p>
           ) : edit?.tx?.type === 'adjustment' ? (
             <AdjustmentDetail tx={edit.tx} walletName={wallets.find((w) => w.id === edit.tx?.walletId)?.name} onDone={sheet.close} />
           ) : (
@@ -63,21 +65,22 @@ export function TransactionSheet() {
 
 /** Balance adjustments aren't editable like normal transactions; they can only be removed. */
 function AdjustmentDetail({ tx, walletName, onDone }: { tx: Transaction; walletName?: string; onDone: () => void }) {
+  const t = useT()
   const remove = async () => {
     const removed = await deleteTransaction(tx.id)
     onDone()
-    showToast('Transaksi dihapus', { duration: 5000, action: { label: 'Urungkan', onClick: () => void restoreTransactions(removed) } })
+    showToast(t.transaction.deleted, { duration: 5000, action: { label: t.transaction.undo, onClick: () => void restoreTransactions(removed) } })
   }
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-border bg-surface-muted p-4">
-        <p className="label-caps">Penyesuaian saldo · {walletName}</p>
+        <p className="label-caps">{t.transaction.adjustmentOf(walletName)}</p>
         <p className="mt-1 text-3xl font-bold tracking-tight">{formatSignedRupiah(tx.amount)}</p>
         <p className="mt-1 text-sm text-text-muted">{formatDayLong(tx.date)}</p>
-        <p className="mt-3 text-xs text-text-muted">Penyesuaian tidak dihitung di chart dan budget.</p>
+        <p className="mt-3 text-xs text-text-muted">{t.transaction.adjustmentNotCounted}</p>
       </div>
       <button type="button" onClick={remove} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense">
-        <Trash2 className="size-5" aria-hidden="true" /> Hapus penyesuaian
+        <Trash2 className="size-5" aria-hidden="true" /> {t.transaction.deleteAdjustment}
       </button>
     </div>
   )

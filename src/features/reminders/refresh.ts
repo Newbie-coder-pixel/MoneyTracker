@@ -2,6 +2,7 @@ import { onManualTransactionSaved } from '../../db/events'
 import { clearReminders, upsertReminder } from '../../db/reminders'
 import { db } from '../../db/schema'
 import { getSettings } from '../../db/settings'
+import { t } from '../../i18n'
 import { upcomingBills } from '../../lib/bills'
 import { addDays, dateFromKey, formatDayShort, todayKey } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
@@ -17,10 +18,12 @@ function at(date: string, time: string): number {
 /**
  * Rebuilds the in-app reminder center (FR-8.10), which works even without push:
  * bills H-1/H, credit cards H-3/H (amounts are fine here — this stays on the device),
- * and the daily "not logged yet" reminder after the chosen time.
+ * and the daily "not logged yet" reminder after the chosen time. Texts are rewritten
+ * in the current language on every run, so a language switch reaches open reminders.
  */
 export async function refreshReminders(now = new Date()): Promise<void> {
   const today = todayKey(now)
+  const m = t().reminders
   const [settings, recurring, occurrences, wallets, txs] = await Promise.all([
     getSettings(),
     db.recurring.toArray(),
@@ -38,12 +41,12 @@ export async function refreshReminders(now = new Date()): Promise<void> {
     if (showFrom > today) continue
     const kind = bill.kind === 'credit' ? 'credit' : 'bill'
     keep[kind].add(bill.key)
-    const when = bill.date === today ? 'hari ini' : bill.date === addDays(today, 1) ? 'besok' : formatDayShort(bill.date)
+    const when = bill.date === today ? m.whenToday : bill.date === addDays(today, 1) ? m.whenTomorrow : formatDayShort(bill.date)
     await upsertReminder({
       kind,
       refId: bill.key,
-      title: bill.kind === 'credit' ? `Tagihan ${bill.name} jatuh tempo ${when}` : `${bill.name} jatuh tempo ${when}`,
-      body: bill.kind === 'credit' ? `Tagihan belum lunas: ${formatRupiah(bill.amount)}.` : `Nominal ${formatRupiah(bill.amount)}. Pastikan saldo dompet cukup.`,
+      title: bill.kind === 'credit' ? m.creditTitle(bill.name, when) : m.billTitle(bill.name, when),
+      body: bill.kind === 'credit' ? m.creditBody(formatRupiah(bill.amount)) : m.billBody(formatRupiah(bill.amount)),
       dueAt: at(showFrom, '08:00'),
       link: bill.kind === 'credit' ? `/lainnya/dompet/${bill.refId}` : '/lainnya/rutin',
     })
@@ -53,14 +56,14 @@ export async function refreshReminders(now = new Date()): Promise<void> {
 
   // Daily: counts only transactions entered by hand today, whatever their date (FR-8.1a).
   const startOfDay = at(today, '00:00')
-  const loggedToday = txs.some((t) => t.createdAt >= startOfDay && !t.recurringId)
+  const loggedToday = txs.some((tx) => tx.createdAt >= startOfDay && !tx.recurringId)
   const due = now.getTime() >= at(today, settings.dailyReminderTime)
   if (due && !loggedToday) {
     await upsertReminder({
       kind: 'daily',
       refId: today,
-      title: 'Belum mencatat hari ini',
-      body: 'Sudah catat pengeluaran hari ini? Cuma butuh 10 detik.',
+      title: m.dailyTitle,
+      body: m.dailyBody,
       dueAt: at(today, settings.dailyReminderTime),
       link: '/?add=expense',
     })

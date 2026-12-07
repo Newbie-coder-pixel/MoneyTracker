@@ -1,6 +1,7 @@
 import { ArrowLeftRight, Repeat, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { IconBadge } from '../../components/IconBadge'
 import type { Category, Transaction, Wallet } from '../../db/types'
+import { useT } from '../../i18n/useT'
 import { addDays, formatDayShort, todayKey } from '../../lib/dates'
 import { signedAmount, transactionTitle } from './transactionDisplay'
 
@@ -20,10 +21,11 @@ export function TransactionRow({ tx, categories, wallets, onOpen, showDate = fal
   const category = tx.categoryId ? categories.get(tx.categoryId) : undefined
   const wallet = wallets.get(tx.walletId)
   const amount = signedAmount(tx)
+  const t = useT()
   const walletText =
     tx.type === 'transfer' ? `${wallet?.name ?? '?'} → ${wallets.get(tx.toWalletId ?? '')?.name ?? '?'}` : (wallet?.name ?? '')
   const today = todayKey()
-  const when = !showDate || tx.date === today ? tx.time : tx.date === addDays(today, -1) ? 'Kemarin' : formatDayShort(tx.date)
+  const when = !showDate || tx.date === today ? tx.time : tx.date === addDays(today, -1) ? t.dates.yesterday : formatDayShort(tx.date)
   // Time first: when the line is too long, the category is what gets cut off.
   const subtitle = [when, walletText, tx.note && category ? category.name : null].filter(Boolean).join(' · ')
 
@@ -49,8 +51,8 @@ export function TransactionRow({ tx, categories, wallets, onOpen, showDate = fal
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <span className="truncate text-[15px] font-semibold">{transactionTitle(tx, categories)}</span>
-            {tx.recurringId && <Repeat className="size-3.5 shrink-0 text-text-muted" aria-label="Transaksi rutin" />}
-            {tx.type === 'refund' && <Undo2 className="size-3.5 shrink-0 text-income" aria-label="Refund" />}
+            {tx.recurringId && <Repeat className="size-3.5 shrink-0 text-text-muted" aria-label={t.transaction.recurringBadge} />}
+            {tx.type === 'refund' && <Undo2 className="size-3.5 shrink-0 text-income" aria-label={t.types.refund} />}
           </span>
           <span className="block truncate text-[13px] text-text-muted">{subtitle}</span>
         </span>

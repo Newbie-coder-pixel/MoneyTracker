@@ -1,4 +1,5 @@
 import { toTimeKey, todayKey } from '../lib/dates'
+import { t } from '../i18n'
 import { validateTransaction } from '../lib/validation'
 import { checkBudgets, type BudgetAlert } from './budgets'
 import { emitManualTransactionSaved } from './events'
@@ -71,7 +72,7 @@ export async function saveTransaction(draft: TransactionDraft, existingId?: stri
         walletId: draft.walletId,
         date: draft.date,
         time: draft.time,
-        note: 'Biaya admin transfer',
+        note: t().transaction.adminFeeNote,
         linkedId: id,
         createdAt: now,
         updatedAt: now,
@@ -94,13 +95,13 @@ export async function deleteTransaction(id: string): Promise<Transaction[]> {
     return [tx, ...linked]
   })
   // The recurring occurrence stays, so catch-up won't recreate it (FR-7.8).
-  await checkBudgets(removed.map((t) => t.date))
+  await checkBudgets(removed.map((tx) => tx.date))
   return removed
 }
 
 export async function restoreTransactions(rows: Transaction[]): Promise<void> {
   await db.transactions.bulkPut(rows)
-  await checkBudgets(rows.map((t) => t.date))
+  await checkBudgets(rows.map((tx) => tx.date))
 }
 
 /** Same transaction again, today at the current time (FR-1.7). */
@@ -123,7 +124,7 @@ export async function duplicateTransaction(id: string): Promise<SaveResult | nul
 }
 
 /** Records the difference between app and real balance; excluded from charts (FR-3.4). */
-export async function createAdjustment(walletId: string, delta: number, note = 'Penyesuaian saldo'): Promise<void> {
+export async function createAdjustment(walletId: string, delta: number, note = t().transaction.adjustmentNote): Promise<void> {
   if (delta === 0) return
   const now = new Date()
   await db.transactions.add({

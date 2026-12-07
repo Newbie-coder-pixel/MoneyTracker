@@ -15,25 +15,22 @@ import { describeSchedule } from '../../lib/recurring'
 import { validateTransaction } from '../../lib/validation'
 import { schedulePushUpdate } from '../../pwa/push'
 import { refreshReminders } from '../reminders/refresh'
+import { useT } from '../../i18n/useT'
 
 export function RecurringFormPage() {
   const { id } = useParams()
   const existing = useLiveQuery(async () => (id ? ((await db.recurring.get(id)) ?? null) : null), [id])
-  if (id && existing === undefined) return <AppHeader title="Ubah Jadwal" back />
+  const t = useT()
+  if (id && existing === undefined) return <AppHeader title={t.recurring.editTitle} back />
   return <RecurringForm key={id ?? 'new'} existing={existing ?? undefined} />
 }
 
-const WEEKDAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
-const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
-const FREQUENCIES: { value: Frequency; label: string; unit: string }[] = [
-  { value: 'daily', label: 'Harian', unit: 'hari' },
-  { value: 'weekly', label: 'Mingguan', unit: 'minggu' },
-  { value: 'monthly', label: 'Bulanan', unit: 'bulan' },
-  { value: 'yearly', label: 'Tahunan', unit: 'tahun' },
-]
+const FREQUENCIES: Frequency[] = ['daily', 'weekly', 'monthly', 'yearly']
 
 function RecurringForm({ existing }: { existing?: Recurring }) {
   const navigate = useNavigate()
+  const t = useT()
+  const m = t.recurring
   const categories = useCategories() ?? []
   const wallets = (useWallets() ?? []).filter((w) => !w.archived || w.id === existing?.template.walletId || w.id === existing?.template.toWalletId)
   const today = todayKey()
@@ -83,55 +80,49 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
       toWalletId: type === 'transfer' ? toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id : undefined,
       note: note.trim(),
     }
-    const problem = !name.trim() ? 'Beri nama jadwal, misal "Kos"' : validateTransaction(template)
+    const problem = !name.trim() ? m.nameRequired : validateTransaction(template)
     if (problem) return setError(problem)
     await saveRecurring({ name: name.trim(), template, ...schedule, mode }, existing?.id)
     const { created, pending } = await processRecurring()
     await refreshReminders()
     schedulePushUpdate()
-    showToast(existing ? 'Jadwal diperbarui' : created + pending ? `Jadwal disimpan · ${created + pending} kejadian diproses` : 'Jadwal disimpan')
+    showToast(existing ? m.updated : created + pending ? m.savedProcessed(created + pending) : m.saved)
     navigate('/lainnya/rutin', { replace: true })
   }
 
   return (
     <>
-      <AppHeader title={existing ? 'Ubah Jadwal' : 'Jadwal Baru'} back />
+      <AppHeader title={existing ? m.editTitle : m.newTitle} back />
       <main className="space-y-5 p-4">
-        <Field label="Nama">
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Misal: Kos, Netflix, Cicilan HP" className={inputClass} />
+        <Field label={t.common.name}>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder={m.namePlaceholder} className={inputClass} />
         </Field>
 
-        <div role="group" aria-label="Jenis" className="grid grid-cols-3 gap-1 rounded-full glass p-1">
-          {(
-            [
-              ['expense', 'Pengeluaran'],
-              ['income', 'Pemasukan'],
-              ['transfer', 'Transfer'],
-            ] as const
-          ).map(([t, label]) => (
+        <div role="group" aria-label={m.kind} className="grid grid-cols-3 gap-1 rounded-full glass p-1">
+          {(['expense', 'income', 'transfer'] as const).map((k) => (
             <button
-              key={t}
+              key={k}
               type="button"
-              aria-pressed={type === t}
+              aria-pressed={type === k}
               onClick={() => {
-                setType(t)
+                setType(k)
                 setCategoryId('')
               }}
-              className={`min-h-11 rounded-full text-sm font-semibold ${type === t ? 'glass-ink' : 'text-text-muted'}`}
+              className={`min-h-11 rounded-full text-sm font-semibold ${type === k ? 'glass-ink' : 'text-text-muted'}`}
             >
-              {label}
+              {t.types[k]}
             </button>
           ))}
         </div>
 
-        <Field label="Nominal">
+        <Field label={t.transaction.amount}>
           <AmountInput value={amount} onChange={setAmount} />
         </Field>
 
         {type !== 'transfer' && (
           <SelectField
-            label="Kategori"
-            placeholder="Pilih kategori"
+            label={t.common.category}
+            placeholder={t.transaction.pickCategory}
             value={effectiveCategory}
             onChange={setCategoryId}
             options={kindCategories.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
@@ -139,20 +130,20 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
         )}
 
         <div className={type === 'transfer' ? 'grid grid-cols-2 gap-3' : ''}>
-          <SelectField label={type === 'transfer' ? 'Dari dompet' : 'Dompet'} value={effectiveWallet} onChange={setWalletId} options={walletOptions} />
+          <SelectField label={type === 'transfer' ? t.transaction.fromWallet : t.common.wallet} value={effectiveWallet} onChange={setWalletId} options={walletOptions} />
           {type === 'transfer' && (
-            <SelectField label="Ke dompet" value={toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id} onChange={setToWalletId} options={walletOptions} />
+            <SelectField label={t.transaction.toWallet} value={toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id} onChange={setToWalletId} options={walletOptions} />
           )}
         </div>
 
-        <Field label="Catatan (opsional)">
+        <Field label={m.noteOptional}>
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} className={inputClass} />
         </Field>
 
         <section className="space-y-4 rounded-xl border border-border bg-surface p-4">
           <div className="grid grid-cols-2 gap-3">
-            <SelectField<Frequency> label="Frekuensi" value={frequency} onChange={setFrequency} options={FREQUENCIES} />
-            <Field label="Setiap">
+            <SelectField<Frequency> label={m.frequency} value={frequency} onChange={setFrequency} options={FREQUENCIES.map((f) => ({ value: f, label: m.frequencies[f].label }))} />
+            <Field label={m.every}>
               <div className="mt-1 flex items-center gap-2">
                 <input
                   type="number"
@@ -163,45 +154,45 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
                   onChange={(e) => setIntervalCount(Math.max(1, Math.min(99, Number(e.target.value) || 1)))}
                   className="min-h-12 w-16 rounded-xl border border-border bg-surface px-3 text-center outline-none focus-visible:border-text"
                 />
-                <span className="text-text-muted">{FREQUENCIES.find((f) => f.value === frequency)?.unit}</span>
+                <span className="text-text-muted">{m.frequencies[frequency].unit(interval)}</span>
               </div>
             </Field>
           </div>
 
           {frequency === 'weekly' && (
-            <SelectField label="Hari" value={dayOfWeek} onChange={setDayOfWeek} options={WEEKDAYS.map((d, i) => ({ value: i + 1, label: d }))} />
+            <SelectField label={m.day} value={dayOfWeek} onChange={setDayOfWeek} options={m.weekdays.map((d, i) => ({ value: i + 1, label: d }))} />
           )}
           {(frequency === 'monthly' || frequency === 'yearly') && (
             <div className={frequency === 'yearly' ? 'grid grid-cols-2 gap-3' : ''}>
               {frequency === 'yearly' && (
-                <SelectField label="Bulan" value={monthOfYear} onChange={setMonthOfYear} options={MONTHS.map((m, i) => ({ value: i + 1, label: m }))} />
+                <SelectField label={m.month} value={monthOfYear} onChange={setMonthOfYear} options={m.months.map((month, i) => ({ value: i + 1, label: month }))} />
               )}
               <SelectField
-                label="Tanggal"
-                hint={dayOfMonth >= 29 ? 'Di bulan yang lebih pendek, jatuh ke hari terakhir bulan itu.' : undefined}
+                label={m.date}
+                hint={dayOfMonth >= 29 ? m.shortMonthHint : undefined}
                 value={dayOfMonth}
                 onChange={setDayOfMonth}
                 columns={7}
-                options={Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: `Tgl ${i + 1}`, short: String(i + 1) }))}
+                options={Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: t.dates.dayOfMonth(i + 1), short: String(i + 1) }))}
               />
             </div>
           )}
 
-          <Field label="Mulai" hint={!existing && startDate < today ? 'Kejadian sejak tanggal mulai akan langsung diproses saat disimpan.' : undefined}>
+          <Field label={m.start} hint={!existing && startDate < today ? m.backfillHint : undefined}>
             <input type="date" value={startDate} onChange={(e) => e.target.value && setStartDate(e.target.value)} className={inputClass} />
           </Field>
 
           <SelectField<typeof endMode>
-            label="Berakhir"
+            label={m.ends}
             value={endMode}
             onChange={setEndMode}
             options={[
-              { value: 'never', label: 'Tidak pernah' },
-              { value: 'date', label: 'Pada tanggal' },
-              { value: 'count', label: 'Setelah sejumlah kali' },
+              { value: 'never', label: m.never },
+              { value: 'date', label: m.onDate },
+              { value: 'count', label: m.afterCount },
             ]}
           />
-          {endMode === 'date' && <input type="date" aria-label="Tanggal berakhir" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} />}
+          {endMode === 'date' && <input type="date" aria-label={m.endDate} value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} />}
           {endMode === 'count' && (
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -213,18 +204,18 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
                 onChange={(e) => setMaxCount(Math.max(1, Math.min(999, Number(e.target.value) || 1)))}
                 className="min-h-12 w-20 rounded-xl border border-border bg-surface px-3 text-center outline-none focus-visible:border-text"
               />
-              kali
+              {m.times(maxCount)}
             </label>
           )}
           <p className="text-sm font-medium text-accent">{describeSchedule(schedule)}</p>
         </section>
 
         <fieldset className="space-y-2">
-          <legend className="label-caps mb-2">Cara mencatat</legend>
+          <legend className="label-caps mb-2">{m.howToRecord}</legend>
           {(
             [
-              ['confirm', 'Minta konfirmasi', 'Muncul di "Perlu dikonfirmasi"; kamu pilih Catat, Ubah nominal, atau Lewati.'],
-              ['auto', 'Otomatis', 'Langsung dicatat saat jatuh tempo.'],
+              ['confirm', m.modeConfirm, m.modeConfirmHint],
+              ['auto', m.modeAuto, m.modeAutoHint],
             ] as const
           ).map(([value, label, hint]) => (
             <label key={value} className={`flex items-start gap-3 rounded-xl p-4 ${mode === value ? 'border border-primary bg-surface-muted' : 'border border-border bg-surface'}`}>
@@ -237,28 +228,28 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
           ))}
         </fieldset>
 
-        {existing && <p className="text-xs text-text-muted">Perubahan hanya berlaku untuk kejadian berikutnya; transaksi yang sudah tercatat tidak berubah.</p>}
+        {existing && <p className="text-xs text-text-muted">{m.futureOnly}</p>}
         {error && (
           <p role="alert" className="rounded-xl border border-expense/30 bg-expense-soft px-4 py-3 text-sm text-expense">
             {error}
           </p>
         )}
         <button type="button" onClick={() => void save()} className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary">
-          Simpan jadwal
+          {m.save}
         </button>
         {existing && (
           <ConfirmButton
             label={
               <>
-                <Trash2 className="size-5" aria-hidden="true" /> Hapus jadwal
+                <Trash2 className="size-5" aria-hidden="true" /> {m.delete}
               </>
             }
-            confirmLabel="Ketuk lagi untuk menghapus"
+            confirmLabel={t.common.tapAgainToDelete}
             onConfirm={async () => {
               await deleteRecurring(existing.id)
               await refreshReminders()
               schedulePushUpdate()
-              showToast('Jadwal dihapus; transaksi yang sudah tercatat tetap ada')
+              showToast(m.deleted)
               navigate('/lainnya/rutin', { replace: true })
             }}
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"

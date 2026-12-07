@@ -1,4 +1,5 @@
 import type { DateKey, Frequency, TimeKey } from '../db/types'
+import { t } from '../i18n'
 
 /**
  * iCalendar export (FR-8.10): a daily "catat pengeluaran" alarm plus recurring bills,
@@ -64,10 +65,10 @@ export function buildIcs(input: { dailyTime?: TimeKey; startDate: DateKey; sched
       `DTSTART:${compactDate(input.startDate)}T${hhmm}00`,
       'DURATION:PT5M',
       'RRULE:FREQ=DAILY',
-      `SUMMARY:${escapeText('Catat pengeluaran hari ini')}`,
+      `SUMMARY:${escapeText(t().ics.dailySummary)}`,
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
-      `DESCRIPTION:${escapeText('Sudah catat pengeluaran hari ini?')}`,
+      `DESCRIPTION:${escapeText(t().ics.dailyAlarm)}`,
       'TRIGGER:PT0M',
       'END:VALARM',
       'END:VEVENT',
@@ -84,7 +85,7 @@ export function buildIcs(input: { dailyTime?: TimeKey; startDate: DateKey; sched
       `SUMMARY:${escapeText(s.title)}`,
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
-      `DESCRIPTION:${escapeText(`${s.title} jatuh tempo besok`)}`,
+      `DESCRIPTION:${escapeText(t().ics.dueTomorrow(s.title))}`,
       // All-day event: 1 day before at 09:00 → -PT15H from midnight of the day.
       'TRIGGER:-PT15H',
       'END:VALARM',

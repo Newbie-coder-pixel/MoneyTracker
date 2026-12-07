@@ -1,10 +1,13 @@
 import type { WalletType } from '../../db/types'
 
-export const WALLET_TYPES: { type: WalletType; label: string; icon: string; color: string; group: string }[] = [
-  { type: 'cash', label: 'Cash', icon: 'banknote', color: '#059669', group: 'Tunai & Dompet Digital' },
-  { type: 'ewallet', label: 'E-wallet', icon: 'smartphone', color: '#0891b2', group: 'Tunai & Dompet Digital' },
-  { type: 'bank', label: 'Bank', icon: 'landmark', color: '#2563eb', group: 'Rekening Bank' },
-  { type: 'credit', label: 'Kartu kredit', icon: 'credit-card', color: '#dc2626', group: 'Kartu Kredit' },
+/** Display names are in the messages: `wallets.types[type]` and `wallets.groups[group]`. */
+export type WalletGroup = 'cash' | 'bank' | 'credit'
+
+export const WALLET_TYPES: { type: WalletType; icon: string; color: string; group: WalletGroup }[] = [
+  { type: 'cash', icon: 'banknote', color: '#059669', group: 'cash' },
+  { type: 'ewallet', icon: 'smartphone', color: '#0891b2', group: 'cash' },
+  { type: 'bank', icon: 'landmark', color: '#2563eb', group: 'bank' },
+  { type: 'credit', icon: 'credit-card', color: '#dc2626', group: 'credit' },
 ]
 
 /** Common Indonesian providers offered as a dropdown during onboarding; anything else is typed in. */
@@ -33,4 +36,4 @@ export const BANK_NAMES = [
   'Superbank',
 ]
 
-export const walletTypeInfo =(type: WalletType) => WALLET_TYPES.find((t) => t.type === type)!
+export const walletTypeInfo = (type: WalletType) => WALLET_TYPES.find((t) => t.type === type)!

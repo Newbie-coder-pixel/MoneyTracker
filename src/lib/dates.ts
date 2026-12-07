@@ -1,4 +1,5 @@
 import type { DateKey, TimeKey } from '../db/types'
+import { getLocale, t } from '../i18n'
 
 // All date math works on local calendar dates (`YYYY-MM-DD`) so that time zones and
 // DST can never shift a transaction to another day. Date objects are created at local
@@ -76,29 +77,44 @@ export function eachDay(start: DateKey, end: DateKey): DateKey[] {
   return days
 }
 
-const dayFormatter = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
-const shortFormatter = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' })
-const shortYearFormatter = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-const weekdayShortFormatter = new Intl.DateTimeFormat('id-ID', { weekday: 'short' })
-const monthFormatter = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
-const monthShortFormatter = new Intl.DateTimeFormat('id-ID', { month: 'short' })
+// Formatters follow the chosen language; building one is slow, so each locale+style is cached.
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
+/** A cached Intl.DateTimeFormat for the current language. */
+export function dateFormatter(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const locale = getLocale()
+  const key = `${locale}|${JSON.stringify(options)}`
+  let formatter = formatters.get(key)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options)
+    formatters.set(key, formatter)
+  }
+  return formatter
+}
+
+const format = (options: Intl.DateTimeFormatOptions) => (key: DateKey) => dateFormatter(options).format(dateFromKey(key))
 
 /** "Senin, 29 Sep 2026" */
-export const formatDayLong = (key: DateKey) => dayFormatter.format(dateFromKey(key))
+export const formatDayLong = format({ weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
 /** "29 Sep" */
-export const formatDayShort = (key: DateKey) => shortFormatter.format(dateFromKey(key))
+export const formatDayShort = format({ day: 'numeric', month: 'short' })
 /** "29 Sep 2026" */
-export const formatDayShortYear = (key: DateKey) => shortYearFormatter.format(dateFromKey(key))
+export const formatDayShortYear = format({ day: 'numeric', month: 'short', year: 'numeric' })
 /** "Sen" */
-export const formatWeekdayShort = (key: DateKey) => weekdayShortFormatter.format(dateFromKey(key))
+export const formatWeekdayShort = format({ weekday: 'short' })
 /** "September 2026" */
-export const formatMonthYear = (key: DateKey) => monthFormatter.format(dateFromKey(key))
+export const formatMonthYear = format({ month: 'long', year: 'numeric' })
 /** "Sep" */
-export const formatMonthShort = (key: DateKey) => monthShortFormatter.format(dateFromKey(key))
+export const formatMonthShort = format({ month: 'short' })
+
+/** A moment (epoch ms or ISO string) as "29 Sep 2026, 21.05", e.g. when a backup was made. */
+export function formatDateTime(value: number | string): string {
+  return new Date(value).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' })
+}
 
 /** "Hari ini", "Kemarin", or the long date. */
 export function formatRelativeDay(key: DateKey, today = todayKey()): string {
-  if (key === today) return 'Hari ini'
-  if (key === addDays(today, -1)) return 'Kemarin'
+  if (key === today) return t().dates.today
+  if (key === addDays(today, -1)) return t().dates.yesterday
   return formatDayLong(key)
 }

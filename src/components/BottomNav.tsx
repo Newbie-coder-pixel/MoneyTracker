@@ -1,19 +1,21 @@
 import { ChartNoAxesColumn, Ellipsis, History, House, Plus, type LucideIcon } from 'lucide-react'
 import { NavLink } from 'react-router'
+import { useT } from '../i18n/useT'
 
-type Tab = { to: string; label: string; icon: LucideIcon }
+type Tab = { to: string; label: 'home' | 'history' | 'stats' | 'more'; icon: LucideIcon }
 
 // Fixed order per PRD §5 — the mockup variant with a "Dompet" tab is not used.
 const LEFT_TABS: Tab[] = [
-  { to: '/', label: 'Beranda', icon: House },
-  { to: '/riwayat', label: 'Riwayat', icon: History },
+  { to: '/', label: 'home', icon: House },
+  { to: '/riwayat', label: 'history', icon: History },
 ]
 const RIGHT_TABS: Tab[] = [
-  { to: '/statistik', label: 'Statistik', icon: ChartNoAxesColumn },
-  { to: '/lainnya', label: 'Lainnya', icon: Ellipsis },
+  { to: '/statistik', label: 'stats', icon: ChartNoAxesColumn },
+  { to: '/lainnya', label: 'more', icon: Ellipsis },
 ]
 
 function TabLink({ to, label, icon: Icon }: Tab) {
+  const t = useT()
   return (
     <NavLink
       to={to}
@@ -26,22 +28,23 @@ function TabLink({ to, label, icon: Icon }: Tab) {
       }
     >
       <Icon className="size-[22px]" strokeWidth={1.9} aria-hidden="true" />
-      {label}
+      {t.nav[label]}
     </NavLink>
   )
 }
 
 /** A floating glass capsule over the content, with the "+" in the middle. */
 export function BottomNav({ onAdd }: { onAdd: () => void }) {
+  const t = useT()
   return (
-    <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <nav aria-label={t.nav.main} className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       {/* glass-panel (the more opaque glass): labels must stay readable over any content scrolling beneath. */}
       <div className="glass-panel flex items-center gap-0.5 rounded-full border border-border p-1.5">
         {LEFT_TABS.map((tab) => (
           <TabLink key={tab.to} {...tab} />
         ))}
         <div className="flex flex-1 justify-center">
-          <button type="button" onClick={onAdd} aria-label="Tambah transaksi" className="glass-ink grid size-13 place-items-center rounded-full active:opacity-90">
+          <button type="button" onClick={onAdd} aria-label={t.nav.addTransaction} className="glass-ink grid size-13 place-items-center rounded-full active:opacity-90">
             <Plus className="size-6" strokeWidth={2.25} />
           </button>
         </div>

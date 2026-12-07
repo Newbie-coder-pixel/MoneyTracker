@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Bell } from 'lucide-react'
 import { Link } from 'react-router'
 import { db } from '../../db/schema'
+import { useT } from '../../i18n/useT'
 
 /** Header bell with a badge of active, due reminders (FR-8.10). */
 export function ReminderBell() {
@@ -12,10 +13,11 @@ export function ReminderBell() {
       .filter((r) => r.dueAt <= Date.now())
       .count(),
   )
+  const t = useT()
   return (
     <Link
       to="/pengingat"
-      aria-label={count ? `Pengingat, ${count} baru` : 'Pengingat'}
+      aria-label={t.reminders.bell(count ?? 0)}
       className="relative grid size-11 shrink-0 place-items-center rounded-full glass text-text active:bg-surface-muted"
     >
       <Bell className="size-5" strokeWidth={1.75} aria-hidden="true" />

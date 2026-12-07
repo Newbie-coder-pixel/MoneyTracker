@@ -1,25 +1,28 @@
 import type { Transaction } from '../db/types'
+import { t } from '../i18n'
+import { displayNote } from './systemNotes'
 
 /**
  * CSV export (FR-9.3): semicolon-separated (Excel in Indonesian locale), UTF-8 BOM
  * so emoji survive, plain positive numbers; direction comes from the "jenis" column.
+ * Headers and type labels follow the chosen language.
  */
 
 const BOM = '﻿'
-const HEADER = ['tanggal', 'jam', 'jenis', 'kategori', 'dompet', 'dompet tujuan', 'nominal', 'catatan']
 
 export function typeLabel(tx: Pick<Transaction, 'type' | 'amount'>): string {
+  const types = t().types
   switch (tx.type) {
     case 'expense':
-      return 'Pengeluaran'
+      return types.expense
     case 'income':
-      return 'Pemasukan'
+      return types.income
     case 'transfer':
-      return 'Transfer'
+      return types.transfer
     case 'refund':
-      return 'Refund'
+      return types.refund
     case 'adjustment':
-      return tx.amount >= 0 ? 'Penyesuaian masuk' : 'Penyesuaian keluar'
+      return tx.amount >= 0 ? types.adjustmentIn : types.adjustmentOut
   }
 }
 
@@ -46,10 +49,10 @@ export function transactionsToCsv(
         walletName(tx.walletId) ?? '',
         tx.toWalletId ? (walletName(tx.toWalletId) ?? '') : '',
         String(Math.abs(tx.amount)),
-        tx.note,
+        displayNote(tx),
       ]
         .map(csvCell)
         .join(';'),
     )
-  return BOM + [HEADER.join(';'), ...rows].join('\r\n') + '\r\n'
+  return BOM + [t().csv.header.join(';'), ...rows].join('\r\n') + '\r\n'
 }

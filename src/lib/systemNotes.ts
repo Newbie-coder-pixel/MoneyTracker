@@ -1,0 +1,15 @@
+import type { Transaction } from '../db/types'
+import { allMessages, t } from '../i18n'
+
+/**
+ * Notes the app writes itself ("Biaya admin transfer" on a transfer's fee, "Penyesuaian
+ * saldo" on an adjustment) are stored in the language that was active then. They are
+ * shown in the current language, but only when the note is still exactly one of those
+ * defaults; anything the user typed is shown as written.
+ */
+export function displayNote(tx: Pick<Transaction, 'type' | 'note' | 'linkedId'>): string {
+  if (!tx.note) return tx.note
+  if (tx.linkedId && allMessages().some((m) => m.transaction.adminFeeNote === tx.note)) return t().transaction.adminFeeNote
+  if (tx.type === 'adjustment' && allMessages().some((m) => m.transaction.adjustmentNote === tx.note)) return t().transaction.adjustmentNote
+  return tx.note
+}

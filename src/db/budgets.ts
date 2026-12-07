@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { carryOverBudgets, evaluateThresholds } from '../lib/budget'
 import { todayKey } from '../lib/dates'
 import { monthPeriodOf, periodConfig, type Period } from '../lib/period'
@@ -10,9 +11,21 @@ import { TOTAL_BUDGET_ID, type Budget, type DateKey } from './types'
 
 export interface BudgetAlert {
   budget: Budget
+  /** Category name; empty for the total budget. */
   name: string
+  /** The overall monthly budget rather than one category's. */
+  total: boolean
   threshold: 80 | 100
   spent: number
+}
+
+/** Reminder-center text for a budget alert, in the current language. */
+function budgetReminderText(name: string, total: boolean, threshold: 80 | 100): { title: string; body: string } {
+  const m = t().budget
+  return {
+    title: threshold === 100 ? m.reminderExceeded(name, total) : m.reminderNearly(name, total),
+    body: m.reminderBody(threshold),
+  }
 }
 
 export function transactionsInPeriod(period: Period) {
@@ -108,11 +121,9 @@ export async function checkBudgets(dates: (DateKey | undefined)[]): Promise<Budg
         await db.budgets.update(budget.id, { alerted80: result.alerted80, alerted100: result.alerted100 })
       }
       if (result.fire && period.key === current.key) {
-        const name =
-          budget.categoryId === TOTAL_BUDGET_ID
-            ? 'bulanan'
-            : ((await db.categories.get(budget.categoryId))?.name ?? 'Kategori')
-        alerts.push({ budget, name, threshold: result.fire, spent })
+        const total = budget.categoryId === TOTAL_BUDGET_ID
+        const name = total ? '' : ((await db.categories.get(budget.categoryId))?.name ?? t().common.category)
+        alerts.push({ budget, name, total, threshold: result.fire, spent })
       }
     }
   }
@@ -121,11 +132,26 @@ export async function checkBudgets(dates: (DateKey | undefined)[]): Promise<Budg
     await upsertReminder({
       kind: 'budget',
       refId: `${alert.budget.id}:${alert.threshold}`,
-      title: alert.threshold === 100 ? `Budget ${alert.name} terlampaui` : `Budget ${alert.name} hampir habis`,
-      body: `Pemakaian sudah ${alert.threshold === 100 ? 'melewati' : 'mencapai'} ${alert.threshold}% dari anggaran bulan ini.`,
+      ...budgetReminderText(alert.name, alert.total, alert.threshold),
       dueAt: Date.now(),
       link: '/lainnya/budget',
     })
   }
   return alerts
+}
+
+/**
+ * Rewrites the text of budget alerts still open in the reminder center in the current
+ * language (after a language switch). Their refId is `${budgetId}:${threshold}`.
+ */
+export async function retranslateBudgetReminders(): Promise<void> {
+  const open = await db.reminders.where('status').equals('active').filter((r) => r.kind === 'budget').toArray()
+  for (const reminder of open) {
+    const [budgetId, threshold] = reminder.refId.split(':')
+    const budget = await db.budgets.get(budgetId)
+    if (!budget || (threshold !== '80' && threshold !== '100')) continue
+    const total = budget.categoryId === TOTAL_BUDGET_ID
+    const name = total ? '' : ((await db.categories.get(budget.categoryId))?.name ?? t().common.category)
+    await db.reminders.update(reminder.id, budgetReminderText(name, total, threshold === '100' ? 100 : 80))
+  }
 }

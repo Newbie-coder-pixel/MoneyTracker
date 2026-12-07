@@ -2,6 +2,7 @@ import { FingerprintPattern, Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { AppLogo } from '../../components/AppLogo'
 import type { Settings } from '../../db/types'
+import { useT } from '../../i18n/useT'
 import { PIN_MIN, verifyPin } from '../../lib/pin'
 import { verifyBiometric } from './biometric'
 import { unlock } from './lockState'
@@ -12,6 +13,7 @@ export function PinLockScreen({ settings }: { settings: Settings }) {
   const [error, setError] = useState<string | null>(null)
   const [attempts, setAttempts] = useState(0)
   const credentialId = settings.biometricCredentialId
+  const t = useT()
 
   const unlockWithBiometric = async (id: string) => {
     if (await verifyBiometric(id)) unlock()
@@ -29,7 +31,7 @@ export function PinLockScreen({ settings }: { settings: Settings }) {
       return
     }
     setAttempts((a) => a + 1)
-    setError('PIN salah')
+    setError(t.lock.wrongPin)
     setPin('')
   }
 
@@ -39,7 +41,7 @@ export function PinLockScreen({ settings }: { settings: Settings }) {
         <AppLogo className="size-14" />
         <p className="label-caps">Money Tracker</p>
         <h1 className="flex items-center gap-2 text-2xl font-bold">
-          <Lock className="size-5" strokeWidth={1.75} aria-hidden="true" /> Masukkan PIN
+          <Lock className="size-5" strokeWidth={1.75} aria-hidden="true" /> {t.lock.enterPin}
         </h1>
       </div>
       <PinPad value={pin} onChange={setPin} onSubmit={(v) => void submit(v)} minLength={PIN_MIN} error={error} />
@@ -49,12 +51,12 @@ export function PinLockScreen({ settings }: { settings: Settings }) {
           onClick={() => void unlockWithBiometric(credentialId)}
           className="flex min-h-12 items-center gap-2 rounded-full glass px-5 font-semibold active:bg-surface-muted"
         >
-          <FingerprintPattern className="size-5" strokeWidth={1.75} aria-hidden="true" /> Buka dengan Face ID / sidik jari
+          <FingerprintPattern className="size-5" strokeWidth={1.75} aria-hidden="true" /> {t.lock.biometric}
         </button>
       )}
       {attempts >= 3 && (
         <p className="max-w-xs text-center text-xs text-text-muted">
-          Lupa PIN? PIN hanya mengunci tampilan. Tanpa PIN, satu-satunya cara adalah menghapus data situs ini di pengaturan browser lalu memulihkan dari file backup.
+          {t.lock.forgot}
         </p>
       )}
     </main>

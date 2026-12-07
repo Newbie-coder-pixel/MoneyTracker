@@ -18,7 +18,8 @@ import { formatDayShortYear, todayKey } from '../../lib/dates'
 import { formatRupiah, formatSignedRupiah } from '../../lib/money'
 import { TransactionRow } from '../transactions/TransactionRow'
 import { useTransactionSheet } from '../transactions/useTransactionSheet'
-import { walletTypeInfo } from './walletTypes'
+import { rich } from '../../i18n/rich'
+import { useT } from '../../i18n/useT'
 
 export function WalletDetailPage() {
   const { id = '' } = useParams()
@@ -27,13 +28,15 @@ export function WalletDetailPage() {
   const categories = useCategoryMap()
   const wallets = useWalletMap()
   const [adjusting, setAdjusting] = useState(false)
+  const t = useT()
+  const m = t.wallets
 
   const data = useLiveQuery(async () => {
     const [allWallets, txs] = await Promise.all([db.wallets.toArray(), db.transactions.toArray()])
     const wallet = allWallets.find((w) => w.id === id)
     if (!wallet) return null
     const balance = computeBalances(allWallets, txs).get(id) ?? 0
-    const own = txs.filter((t) => t.walletId === id || t.toWalletId === id).sort(compareNewestFirst)
+    const own = txs.filter((tx) => tx.walletId === id || tx.toWalletId === id).sort(compareNewestFirst)
     return {
       wallet,
       balance,
@@ -45,12 +48,12 @@ export function WalletDetailPage() {
     }
   }, [id])
 
-  if (data === undefined) return <AppHeader title="Dompet" back />
+  if (data === undefined) return <AppHeader title={m.title} back />
   if (data === null) {
     return (
       <>
-        <AppHeader title="Dompet" back />
-        <p className="p-8 text-center text-text-muted">Dompet tidak ditemukan.</p>
+        <AppHeader title={m.title} back />
+        <p className="p-8 text-center text-text-muted">{m.notFound}</p>
       </>
     )
   }
@@ -75,7 +78,7 @@ export function WalletDetailPage() {
         title={wallet.name}
         back
         actions={
-          <Link to={`/lainnya/dompet/${wallet.id}/ubah`} aria-label="Ubah dompet" className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
+          <Link to={`/lainnya/dompet/${wallet.id}/ubah`} aria-label={m.edit} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Pencil className="size-5" aria-hidden="true" />
           </Link>
         }
@@ -86,16 +89,16 @@ export function WalletDetailPage() {
             <IconBadge icon={wallet.icon} color={wallet.color} size="lg" />
             <div>
               <p className="text-sm text-text-muted">
-                {walletTypeInfo(wallet.type).label}
-                {wallet.archived ? ' · diarsipkan' : ''}
+                {m.types[wallet.type]}
+                {wallet.archived ? m.archivedSuffix : ''}
               </p>
-              <p className="label-caps mt-0.5">{isCredit ? 'Utang saat ini' : 'Saldo'}</p>
+              <p className="label-caps mt-0.5">{isCredit ? m.currentDebt : m.balance}</p>
             </div>
           </div>
           <p className={`mt-3 text-[2rem] leading-10 font-bold tracking-tight ${(isCredit && debt > 0) || (!isCredit && balance < 0) ? 'text-expense' : ''}`}>
             {formatRupiah(isCredit ? debt : balance)}
           </p>
-          {!isCredit && balance < 0 && <p className="mt-1 text-sm text-warning">Saldo minus. Cek lagi catatanmu atau sesuaikan saldo.</p>}
+          {!isCredit && balance < 0 && <p className="mt-1 text-sm text-warning">{m.negativeHint}</p>}
         </section>
 
         {isCredit && (
@@ -103,7 +106,7 @@ export function WalletDetailPage() {
             {wallet.creditLimit ? (
               <div>
                 <div className="flex justify-between text-sm">
-                  <span className="font-semibold">Penggunaan limit</span>
+                  <span className="font-semibold">{m.limitUsage}</span>
                   <span className={limitUsage(balance, wallet.creditLimit) >= 0.8 ? 'font-semibold text-expense' : 'text-text-muted'}>
                     {Math.round(limitUsage(balance, wallet.creditLimit) * 100)}%
                   </span>
@@ -115,27 +118,27 @@ export function WalletDetailPage() {
                   />
                 </div>
                 <p className="mt-2 text-sm text-text-muted">
-                  Sisa limit <b className="text-text">{formatRupiah(Math.max(0, wallet.creditLimit - debt))}</b> dari {formatRupiah(wallet.creditLimit)}
+                  {rich(m.limitLeft, { left: <b className="text-text">{formatRupiah(Math.max(0, wallet.creditLimit - debt))}</b>, limit: formatRupiah(wallet.creditLimit) })}
                 </p>
               </div>
             ) : null}
             {statement ? (
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-xl border border-border bg-surface-muted p-3">
-                  <p className="label-caps">Tagihan periode terakhir</p>
+                  <p className="label-caps">{m.lastStatement}</p>
                   <p className="font-bold tabular-nums">{formatRupiah(statement.billAmount)}</p>
                   <p className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${statement.paid ? 'bg-income-soft text-income' : 'bg-expense-soft text-expense'}`}>
-                    {statement.paid ? 'Lunas' : 'Belum lunas'}
+                    {statement.paid ? m.paid : m.unpaid}
                   </p>
                 </div>
                 <div className="rounded-xl border border-border bg-surface-muted p-3">
-                  <p className="label-caps">Jatuh tempo</p>
+                  <p className="label-caps">{m.due}</p>
                   <p className="font-bold">{formatDayShortYear(statement.dueDate)}</p>
-                  <p className="mt-1 text-xs text-text-muted">Cetak {formatDayShortYear(statement.statementDate)}</p>
+                  <p className="mt-1 text-xs text-text-muted">{m.printed(formatDayShortYear(statement.statementDate))}</p>
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-text-muted">Atur tanggal cetak tagihan dan jatuh tempo di Ubah Dompet.</p>
+              <p className="text-sm text-text-muted">{m.setBillingDays}</p>
             )}
           </section>
         )}
@@ -143,21 +146,21 @@ export function WalletDetailPage() {
         {!wallet.archived && (
           <div className="grid grid-cols-3 gap-2 text-[13px] font-semibold">
             {isCredit ? (
-              <ActionButton icon={<CreditCard className="size-5" />} label="Bayar tagihan" onClick={() => sheet.openAdd('transfer', { to: wallet.id })} primary />
+              <ActionButton icon={<CreditCard className="size-5" />} label={m.payBill} onClick={() => sheet.openAdd('transfer', { to: wallet.id })} primary />
             ) : (
-              <ActionButton icon={<ArrowLeftRight className="size-5" />} label="Transfer" onClick={() => sheet.openAdd('transfer', { from: wallet.id })} />
+              <ActionButton icon={<ArrowLeftRight className="size-5" />} label={t.types.transfer} onClick={() => sheet.openAdd('transfer', { from: wallet.id })} />
             )}
-            <ActionButton icon={<CircleMinus className="size-5" />} label="Catat" onClick={() => sheet.openAdd('expense', { from: wallet.id })} />
-            <ActionButton icon={<SlidersHorizontal className="size-5" />} label="Sesuaikan" onClick={() => setAdjusting(true)} />
+            <ActionButton icon={<CircleMinus className="size-5" />} label={m.record} onClick={() => sheet.openAdd('expense', { from: wallet.id })} />
+            <ActionButton icon={<SlidersHorizontal className="size-5" />} label={m.adjust} onClick={() => setAdjusting(true)} />
           </div>
         )}
 
         <section className="card overflow-hidden">
           <div className="flex min-h-12 items-center justify-between border-b border-border px-4">
-            <h2 className="label-caps">Transaksi</h2>
+            <h2 className="label-caps">{m.transactions}</h2>
             {data.count > 10 && (
               <Link to={`/riwayat?wallet=${wallet.id}`} className="text-sm font-semibold text-accent">
-                Semua ({data.count})
+                {m.allCount(data.count)}
               </Link>
             )}
           </div>
@@ -168,7 +171,7 @@ export function WalletDetailPage() {
               ))}
             </ul>
           ) : (
-            <p className="p-4 text-sm text-text-muted">Belum ada transaksi di dompet ini.</p>
+            <p className="p-4 text-sm text-text-muted">{m.noTransactions}</p>
           )}
         </section>
 
@@ -176,20 +179,20 @@ export function WalletDetailPage() {
           {wallet.archived ? (
             <button
               type="button"
-              onClick={() => void run(() => unarchiveWallet(wallet.id), 'Dompet dipulihkan')}
+              onClick={() => void run(() => unarchiveWallet(wallet.id), m.restored)}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full glass font-semibold"
             >
-              <ArchiveRestore className="size-5" aria-hidden="true" /> Pulihkan dari arsip
+              <ArchiveRestore className="size-5" aria-hidden="true" /> {m.unarchive}
             </button>
           ) : (
             <>
               <button
                 type="button"
                 disabled={!!data.blocker}
-                onClick={() => void run(() => archiveWallet(wallet.id), 'Dompet diarsipkan')}
+                onClick={() => void run(() => archiveWallet(wallet.id), m.archived)}
                 className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full glass font-semibold disabled:opacity-50"
               >
-                <Archive className="size-5" aria-hidden="true" /> Arsipkan
+                <Archive className="size-5" aria-hidden="true" /> {t.common.archive}
               </button>
               {data.blocker && <p className="px-2 text-xs text-text-muted">{data.blocker}</p>}
             </>
@@ -198,18 +201,18 @@ export function WalletDetailPage() {
             <ConfirmButton
               label={
                 <>
-                  <Trash2 className="size-5" aria-hidden="true" /> Hapus dompet
+                  <Trash2 className="size-5" aria-hidden="true" /> {m.deleteWallet}
                 </>
               }
-              confirmLabel="Ketuk lagi untuk menghapus"
-              onConfirm={() => void run(() => deleteWallet(wallet.id), 'Dompet dihapus', () => navigate('/lainnya/dompet', { replace: true }))}
+              confirmLabel={t.common.tapAgainToDelete}
+              onConfirm={() => void run(() => deleteWallet(wallet.id), m.deleted, () => navigate('/lainnya/dompet', { replace: true }))}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
             />
           )}
         </section>
       </main>
 
-      <Sheet open={adjusting} onClose={() => setAdjusting(false)} title="Sesuaikan saldo" subtitle="Samakan saldo aplikasi dengan saldo sebenarnya">
+      <Sheet open={adjusting} onClose={() => setAdjusting(false)} title={m.adjustTitle} subtitle={m.adjustSubtitle}>
         {adjusting && <AdjustForm wallet={wallet} balance={balance} onDone={() => setAdjusting(false)} />}
       </Sheet>
     </>
@@ -236,30 +239,31 @@ function AdjustForm({ wallet, balance, onDone }: { wallet: Wallet; balance: numb
   const [actual, setActual] = useState(isCredit ? -balance : balance)
   const target = isCredit ? -Math.abs(actual) : actual
   const delta = adjustmentFor(balance, target)
+  const m = useT().wallets
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-text-muted">
-        {isCredit ? 'Utang' : 'Saldo'} di aplikasi: <b className="text-text">{formatRupiah(isCredit ? -balance : balance)}</b>
+        {rich(isCredit ? m.appDebt : m.appBalance, { amount: <b className="text-text">{formatRupiah(isCredit ? -balance : balance)}</b> })}
       </p>
-      <Field label={isCredit ? 'Utang sebenarnya' : 'Saldo sebenarnya'}>
+      <Field label={isCredit ? m.actualDebt : m.actualBalance}>
         <AmountInput value={actual} onChange={setActual} signed={!isCredit} />
       </Field>
       <p className="rounded-xl border border-border bg-surface-muted px-4 py-3 text-sm">
-        Penyesuaian: <b className="tabular-nums">{formatSignedRupiah(delta)}</b>
-        <span className="block text-xs text-text-muted">Tidak dihitung sebagai pemasukan/pengeluaran di chart.</span>
+        {rich(m.adjustment, { amount: <b className="tabular-nums">{formatSignedRupiah(delta)}</b> })}
+        <span className="block text-xs text-text-muted">{m.adjustmentNotCounted}</span>
       </p>
       <button
         type="button"
         disabled={delta === 0}
         onClick={async () => {
           await createAdjustment(wallet.id, delta)
-          showToast('Saldo disesuaikan')
+          showToast(m.adjusted)
           onDone()
         }}
         className="min-h-13 w-full rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-50"
       >
-        Simpan penyesuaian
+        {m.saveAdjustment}
       </button>
     </div>
   )

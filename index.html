@@ -23,6 +23,14 @@
         var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.classList.toggle('dark', dark)
       })()
+      // The chosen display language, for screen readers and hyphenation before the app loads.
+      // Must stay in sync with LANG_STORAGE_KEY and LANGS in src/i18n/lang.ts.
+      ;(function () {
+        try {
+          var lang = localStorage.getItem('mt-lang')
+          if (lang === 'id' || lang === 'en') document.documentElement.lang = lang
+        } catch (e) {}
+      })()
     </script>
   </head>
   <body>

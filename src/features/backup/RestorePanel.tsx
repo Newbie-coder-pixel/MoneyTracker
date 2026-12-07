@@ -2,21 +2,19 @@ import { FileUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { showToast } from '../../components/toast'
 import { restoreBackup } from '../../db/backup'
-import { checkBudgets } from '../../db/budgets'
+import { checkBudgets, retranslateBudgetReminders } from '../../db/budgets'
 import { processRecurring } from '../../db/recurring'
 import { SCHEMA_VERSION } from '../../db/schema'
+import { syncSeedNames } from '../../db/seed'
 import { checkBackup, type BackupFile, type BackupTable } from '../../lib/backup'
-import { todayKey } from '../../lib/dates'
+import { formatDateTime, todayKey } from '../../lib/dates'
 import { syncPushOnOpen } from '../../pwa/push'
 import { refreshReminders } from '../reminders/refresh'
+import { rich } from '../../i18n/rich'
+import { useT } from '../../i18n/useT'
 
-const LABELS: Partial<Record<BackupTable, string>> = {
-  transactions: 'transaksi',
-  wallets: 'dompet',
-  categories: 'kategori',
-  budgets: 'budget',
-  recurring: 'jadwal rutin',
-}
+/** The tables summarised before a restore, in this order; their words are in `backup.counts`. */
+const SHOWN = ['transactions', 'wallets', 'categories', 'budgets', 'recurring'] as const
 
 /** Pick a backup file → validate → summary → choose mode → restore (FR-9.2). */
 export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: () => void; allowMerge?: boolean }) {
@@ -25,6 +23,8 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
   const [mode, setMode] = useState<'replace' | 'merge'>('replace')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const t = useT()
+  const m = t.backup
 
   const pick = async (f: File | undefined) => {
     setError(null)
@@ -35,7 +35,7 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
       if (check.ok) setFile({ backup: check.file, counts: check.counts })
       else setError(check.error)
     } catch {
-      setError('File tidak bisa dibaca. Pastikan ini file backup .json dari Money Tracker.')
+      setError(m.unreadable)
     }
   }
 
@@ -44,12 +44,15 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
     setBusy(true)
     try {
       await restoreBackup(file.backup, mode)
+      // A backup from a device in another language: default names and texts follow this one.
+      await syncSeedNames().catch((e) => console.error('Renaming defaults failed', e))
       await processRecurring()
       await checkBudgets([todayKey()])
       await refreshReminders()
+      await retranslateBudgetReminders().catch((e) => console.error('Retranslating reminders failed', e))
       // The restored data has new due dates; re-sync this device's push registration (FR-8.11).
       void syncPushOnOpen()
-      showToast('Data berhasil dipulihkan')
+      showToast(m.restored)
       onRestored()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -60,9 +63,9 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
 
   return (
     <div className="space-y-3">
-      <input ref={input} type="file" accept=".json,application/json" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} aria-label="Pilih file backup" />
+      <input ref={input} type="file" accept=".json,application/json" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} aria-label={m.pickFile} />
       <button type="button" onClick={() => input.current?.click()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-border font-semibold">
-        <FileUp className="size-5" aria-hidden="true" /> Pilih file backup
+        <FileUp className="size-5" aria-hidden="true" /> {m.pickFile}
       </button>
       {error && (
         <p role="alert" className="rounded-xl border border-expense/30 bg-expense-soft px-4 py-3 text-sm text-expense">
@@ -72,22 +75,22 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
       {file && (
         <div className="space-y-3 rounded-xl border border-border bg-surface-muted p-4 text-sm">
           <p>
-            Backup tanggal <b>{new Date(file.backup.exportedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</b>
+            {rich(m.backupDate, { date: <b>{formatDateTime(file.backup.exportedAt)}</b> })}
           </p>
           <ul className="grid grid-cols-2 gap-1 text-text-muted">
-            {(Object.keys(LABELS) as BackupTable[]).map((t) => (
-              <li key={t}>
-                <b className="text-text">{file.counts[t]}</b> {LABELS[t]}
+            {SHOWN.map((table) => (
+              <li key={table}>
+                <b className="text-text">{file.counts[table]}</b> {m.counts[table](file.counts[table])}
               </li>
             ))}
           </ul>
           {allowMerge && (
             <fieldset className="space-y-2">
-              <legend className="font-medium">Cara memulihkan</legend>
+              <legend className="font-medium">{m.howToRestore}</legend>
               {(
                 [
-                  ['replace', 'Ganti semua data', 'Data di HP ini dihapus dan diganti isi backup.'],
-                  ['merge', 'Gabungkan', 'Tambahkan isi backup; data yang sudah ada dilewati.'],
+                  ['replace', m.replace, m.replaceHint],
+                  ['merge', m.merge, m.mergeHint],
                 ] as const
               ).map(([value, label, hint]) => (
                 <label key={value} className="flex items-start gap-2">
@@ -101,7 +104,7 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
             </fieldset>
           )}
           <button type="button" disabled={busy} onClick={() => void restore()} className="min-h-12 w-full rounded-full bg-primary font-semibold text-on-primary disabled:opacity-60">
-            {mode === 'replace' ? 'Ganti data dengan backup' : 'Gabungkan data'}
+            {mode === 'replace' ? m.replaceButton : m.mergeButton}
           </button>
         </div>
       )}

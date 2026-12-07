@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useT } from '../i18n/useT'
 import { inputClass } from './Pickers'
 import { Sheet } from './Sheet'
 
@@ -35,6 +36,7 @@ type SheetProps<T extends string | number> = {
  * <body> so it also works when opened from inside another sheet.
  */
 export function OptionSheet<T extends string | number>({ open, onClose, title, options, value, onSelect, columns }: SheetProps<T>) {
+  const t = useT()
   const selectedRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (open) selectedRef.current?.scrollIntoView({ block: 'center' })
@@ -99,7 +101,7 @@ export function OptionSheet<T extends string | number>({ open, onClose, title, o
             </div>
           )}
           <button type="button" onClick={onClose} className="mt-4 min-h-12 w-full rounded-full glass font-semibold">
-            Batal
+            {t.common.cancel}
           </button>
         </>
       )}
@@ -134,16 +136,17 @@ export function SelectField<T extends string | number>({
   value,
   options,
   onChange,
-  placeholder = 'Pilih',
+  placeholder,
   columns,
   variant = 'field',
   className = '',
 }: FieldProps<T>) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const labelId = useId()
   const selected = options.find((o) => o.value === value)
   const name = label ?? ariaLabel ?? ''
-  const shown = selected?.label ?? placeholder
+  const shown = selected?.label ?? placeholder ?? t.common.choose
 
   const trigger =
     variant === 'text' ? (
@@ -181,7 +184,7 @@ export function SelectField<T extends string | number>({
       )}
       {trigger}
       {hint && <span className="mt-1 block text-xs text-text-muted">{hint}</span>}
-      <OptionSheet open={open} onClose={() => setOpen(false)} title={title ?? (name || 'Pilih')} options={options} value={value} onSelect={onChange} columns={columns} />
+      <OptionSheet open={open} onClose={() => setOpen(false)} title={title ?? (name || t.common.choose)} options={options} value={value} onSelect={onChange} columns={columns} />
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useT } from '../i18n/useT'
 
 type SheetProps = {
   open: boolean
@@ -15,6 +16,7 @@ type SheetProps = {
 export function Sheet({ open, onClose, title, subtitle, bareHeader = false, children }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const t = useT()
 
   useEffect(() => {
     const dialog = ref.current
@@ -54,7 +56,7 @@ export function Sheet({ open, onClose, title, subtitle, bareHeader = false, chil
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup"
+              aria-label={t.common.close}
               className="grid size-11 place-items-center rounded-full border border-border active:bg-surface-muted"
             >
               <X className="size-5" />

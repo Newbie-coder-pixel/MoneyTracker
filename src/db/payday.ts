@@ -1,4 +1,5 @@
 import { addDays, todayKey } from '../lib/dates'
+import { t } from '../i18n'
 import { monthPeriodByKey, overrideRange, periodConfig, scheduledStart } from '../lib/period'
 import { checkBudgets } from './budgets'
 import { getSettings, setSetting } from './settings'
@@ -10,7 +11,7 @@ import type { DateKey, WeekendRule } from './types'
  * because the current period's range may have changed.
  */
 export async function savePayday(day: number, weekend: WeekendRule): Promise<void> {
-  if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error('Tanggal gajian harus 1–31.')
+  if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error(t().errors.paydayRange)
   await setSetting('monthStartDay', day)
   await setSetting('paydayWeekend', weekend)
   await setSetting('periodOverrides', undefined)
@@ -31,7 +32,7 @@ export async function setPeriodStart(key: string, start: DateKey | undefined): P
     delete overrides[key]
   } else {
     const { min, max } = overrideRange(key, rule)
-    if (start < min || start > max) throw new Error('Tanggal mulai hanya bisa digeser maksimal 7 hari.')
+    if (start < min || start > max) throw new Error(t().errors.periodShiftMax)
     overrides[key] = start
   }
   await setSetting('periodOverrides', Object.keys(overrides).length ? overrides : undefined)

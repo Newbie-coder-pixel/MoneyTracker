@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { formatRupiah } from '../../lib/money'
+import { useT } from '../../i18n/useT'
 
 type TooltipRow = { label: string; value: number; color: string; dashed?: boolean }
 
@@ -65,11 +66,12 @@ export function Card({ title, aside, children }: { title: string; aside?: ReactN
 
 /** "12% lebih hemat" / "8% lebih boros" / "Baru" (PRD §6.2). */
 export function ChangeBadge({ change, suffix }: { change: number | null; suffix: string }) {
-  if (change === null) return <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold">Baru</span>
+  const t = useT()
+  if (change === null) return <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold">{t.stats.new}</span>
   const saving = change <= 0
   return (
     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${saving ? 'bg-income-soft text-income' : 'bg-expense-soft text-expense'}`}>
-      {saving ? '↓' : '↑'} {Math.abs(Math.round(change))}% {saving ? 'lebih hemat' : 'lebih boros'} {suffix}
+      {saving ? '↓' : '↑'} {t.stats.change(Math.abs(Math.round(change)), saving, suffix)}
     </span>
   )
 }

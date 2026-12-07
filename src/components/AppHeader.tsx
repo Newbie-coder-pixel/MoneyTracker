@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { useT } from '../i18n/useT'
 
 type AppHeaderProps = {
   /** Screen name; the mockups sometimes show "Beranda" everywhere, but it must follow the screen (PRD §9). */
@@ -15,6 +16,7 @@ type AppHeaderProps = {
 export function AppHeader({ title, eyebrow, back = false, actions }: AppHeaderProps) {
   const navigate = useNavigate()
   const location = useLocation()
+  const t = useT()
   // A sub-page opened directly (refresh, bookmark) has no in-app history; go to Lainnya instead of leaving the app.
   const goBack = () => (location.key === 'default' ? navigate('/lainnya', { replace: true }) : navigate(-1))
 
@@ -25,7 +27,7 @@ export function AppHeader({ title, eyebrow, back = false, actions }: AppHeaderPr
           <button
             type="button"
             onClick={goBack}
-            aria-label="Kembali"
+            aria-label={t.common.back}
             className="grid size-11 shrink-0 place-items-center rounded-full glass text-text active:bg-surface-muted"
           >
             <ArrowLeft className="size-5" />

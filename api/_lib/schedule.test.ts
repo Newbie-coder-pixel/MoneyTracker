@@ -56,6 +56,20 @@ describe('due reminders', () => {
   })
 })
 
+describe('language', () => {
+  it('sends English texts when the device chose English', () => {
+    const daily = decide({ ...base, lang: 'en' }, at('2026-09-30T14:05:00Z'))
+    expect(daily.messages[0]).toMatchObject({ body: "Have you recorded today's expenses?", action: 'Record now' })
+    const dues = decide({ ...base, lang: 'en', time: '23:59', dues: [{ date: '2026-10-01', kind: 'bill' }] }, at('2026-09-30T02:00:00Z'))
+    expect(dues.messages.map((m) => [m.title, m.body])).toEqual([['Recurring bill', 'Due tomorrow. Open the app for details.']])
+  })
+
+  it('falls back to Indonesian for registrations without a language', () => {
+    expect(decide(base, at('2026-09-30T14:05:00Z')).messages[0]).toMatchObject({ action: 'Catat sekarang' })
+    expect(decide({ ...base, lang: 'xx' as never }, at('2026-09-30T14:05:00Z')).messages[0].body).toBe('Sudah catat pengeluaran hari ini?')
+  })
+})
+
 describe('input validation', () => {
   it('rejects bad time zones and dues', () => {
     expect(isValidTimezone('Asia/Jakarta')).toBe(true)

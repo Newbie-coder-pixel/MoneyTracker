@@ -1,6 +1,7 @@
 import { onManualTransactionSaved } from '../db/events'
 import { db } from '../db/schema'
 import { getSettings, setSetting } from '../db/settings'
+import { getLang, t } from '../i18n'
 import { upcomingBills } from '../lib/bills'
 import { todayKey } from '../lib/dates'
 import { isIOS, isStandalone } from './install-prompt'
@@ -8,7 +9,7 @@ import { notificationStatus } from './notifications'
 
 /**
  * Web Push client (FR-8). The server only ever receives: the subscription, reminder
- * time, time zone, generic due dates, and "logged on <date>" — never amounts.
+ * time, time zone, display language, generic due dates, and "logged on <date>" — never amounts.
  */
 
 const PENDING_LOGGED_KEY = 'mt-pending-logged'
@@ -64,7 +65,7 @@ async function serverError(response: Response, step: string): Promise<PushServer
   } catch {
     // Not JSON (e.g. a 404 page when api/ wasn't deployed).
   }
-  if (body.missing?.length) return new PushServerError(`Isi di Vercel lalu Redeploy: ${body.missing.join(', ')}`, true)
+  if (body.missing?.length) return new PushServerError(t().push.notConfigured(body.missing.join(', ')), true)
   return new PushServerError(`${step}: ${body.error ?? 'HTTP ' + response.status}`)
 }
 
@@ -74,10 +75,11 @@ async function register(subscription: PushSubscription, replaceClientId?: string
     subscription: subscription.toJSON(),
     time: settings.dailyReminderTime,
     timezone: timezone(),
+    lang: getLang(),
     dues: await dueDates(),
     replaceClientId,
   })
-  if (!response.ok) throw await serverError(response, 'Mendaftar ke server gagal')
+  if (!response.ok) throw await serverError(response, t().push.registerFailed)
   const { pushClientId } = (await response.json()) as { pushClientId: string }
   await setSetting('pushClientId', pushClientId)
   await setSetting('pushEndpoint', subscription.endpoint)
@@ -87,7 +89,7 @@ async function register(subscription: PushSubscription, replaceClientId?: string
 
 async function subscribe(registration: ServiceWorkerRegistration): Promise<PushSubscription | null> {
   const keyResponse = await fetch('/api/push/key')
-  if (!keyResponse.ok) throw await serverError(keyResponse, 'Mengambil kunci server gagal')
+  if (!keyResponse.ok) throw await serverError(keyResponse, t().push.keyFailed)
   const { publicKey } = (await keyResponse.json()) as { publicKey: string }
   return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(publicKey) })
 }
@@ -124,7 +126,7 @@ export async function disablePush(): Promise<void> {
   await setSetting('pushEndpoint', undefined)
 }
 
-/** Sends the current time, zone and due dates; re-registers if the server forgot us. */
+/** Sends the current time, zone, language and due dates; re-registers if the server forgot us. */
 export async function pushUpdate(): Promise<void> {
   const settings = await getSettings()
   if (!settings.pushEnabled || !settings.pushClientId || !navigator.onLine) return
@@ -132,6 +134,7 @@ export async function pushUpdate(): Promise<void> {
     pushClientId: settings.pushClientId,
     time: settings.dailyReminderTime,
     timezone: timezone(),
+    lang: getLang(),
     dues: await dueDates(),
   })
   if (response.status === 404) {

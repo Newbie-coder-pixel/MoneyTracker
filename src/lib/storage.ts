@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /**
  * Whether the browser may evict this device's data (FR-9.5). Everything lives in
  * IndexedDB only, so the Pengaturan screen says plainly how safe it is.
@@ -21,21 +23,9 @@ export interface StorageStatus {
 }
 
 export function storageStatus({ supported, persisted, standalone, ios }: StorageFacts): StorageStatus {
-  if (persisted) return { safe: true, label: 'Terlindungi', hint: 'Browser tidak akan menghapus data ini saat memori penuh. Tetap backup berkala.', canRequest: false }
+  const m = t().storage
+  if (persisted) return { safe: true, label: m.protectedLabel, hint: m.protectedHint, canRequest: false }
   // Safari deletes script-written data of sites not opened for 7 days, unless installed.
-  if (ios && !standalone)
-    return {
-      safe: false,
-      label: 'Bisa terhapus',
-      hint: 'Di iPhone, data di Safari bisa dihapus jika aplikasi tidak dibuka 7 hari. Tambahkan ke Layar Utama dan backup berkala.',
-      canRequest: supported,
-    }
-  return {
-    safe: false,
-    label: 'Belum terlindungi',
-    hint: supported
-      ? 'Browser boleh menghapus data saat memori perangkat penuh. Minta perlindungan dan backup berkala.'
-      : 'Browser ini tidak mendukung penyimpanan permanen. Backup berkala.',
-    canRequest: supported,
-  }
+  if (ios && !standalone) return { safe: false, label: m.iosLabel, hint: m.iosHint, canRequest: supported }
+  return { safe: false, label: m.unprotectedLabel, hint: supported ? m.unprotectedHint : m.unsupportedHint, canRequest: supported }
 }

@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react'
 import { createElement, useState, type ReactNode } from 'react'
+import { useT } from '../i18n/useT'
 import { PICKER_COLORS } from '../lib/palette'
 import { formatNumber, parseAmountInput } from '../lib/money'
 import { ICONS } from './icons'
@@ -18,6 +19,7 @@ export const inputClass = 'mt-1.5 min-h-12 w-full rounded-xl border border-borde
 
 /** Rupiah input that shows grouping while typing ("25.000"); negative allowed when `signed`. */
 export function AmountInput({ value, onChange, signed = false, id }: { value: number; onChange: (n: number) => void; signed?: boolean; id?: string }) {
+  const t = useT()
   const [negative, setNegative] = useState(value < 0)
   return (
     <div className="mt-1.5 flex gap-2">
@@ -28,7 +30,7 @@ export function AmountInput({ value, onChange, signed = false, id }: { value: nu
             setNegative(!negative)
             onChange(-value)
           }}
-          aria-label={negative ? 'Jadikan positif' : 'Jadikan negatif'}
+          aria-label={negative ? t.controls.makePositive : t.controls.makeNegative}
           className="min-h-12 w-12 rounded-xl border border-border bg-surface-muted text-lg font-bold"
         >
           {negative ? '−' : '+'}
@@ -53,8 +55,9 @@ export function AmountInput({ value, onChange, signed = false, id }: { value: nu
 }
 
 export function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  const t = useT()
   return (
-    <div role="radiogroup" aria-label="Warna" className="mt-2 grid grid-cols-7 gap-2">
+    <div role="radiogroup" aria-label={t.common.color} className="mt-2 grid grid-cols-7 gap-2">
       {PICKER_COLORS.map((color) => (
         <button
           key={color}
@@ -74,8 +77,9 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (c: 
 }
 
 export function IconPicker({ value, color, onChange, hide }: { value: string; color: string; onChange: (icon: string) => void; hide?: string[] }) {
+  const t = useT()
   return (
-    <div role="radiogroup" aria-label="Ikon" className="mt-2 grid grid-cols-7 gap-2">
+    <div role="radiogroup" aria-label={t.common.icon} className="mt-2 grid grid-cols-7 gap-2">
       {Object.entries(ICONS)
         .filter(([name]) => !hide?.includes(name))
         .map(([name, Icon]) => (

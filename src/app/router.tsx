@@ -3,6 +3,7 @@ import { createBrowserRouter } from 'react-router'
 import { HomePage } from '../features/home/HomePage'
 import { MorePage } from '../features/more/MorePage'
 import { HistoryPage } from '../features/transactions/HistoryPage'
+import { useT } from '../i18n/useT'
 import { RootLayout } from './RootLayout'
 import { SubPageLayout } from './SubPageLayout'
 import { TabLayout } from './TabLayout'
@@ -91,11 +92,12 @@ export const router = createBrowserRouter([
 ])
 
 function NotFound() {
+  const t = useT()
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 p-8 text-center">
-      <p className="text-lg font-semibold">Halaman tidak ditemukan</p>
+      <p className="text-lg font-semibold">{t.notFound.title}</p>
       <a href="/" className="min-h-11 rounded-full bg-primary px-5 py-3 font-semibold text-on-primary">
-        Ke Beranda
+        {t.notFound.home}
       </a>
     </main>
   )

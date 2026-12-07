@@ -1,4 +1,5 @@
 import type { WeekendRule } from '../../db/types'
+import { t } from '../../i18n'
 
 /** What the payday picker edits. "Tidak tentu" is a plain calendar month (day 1, no weekend shift). */
 export interface PaydayChoice {
@@ -9,17 +10,23 @@ export interface PaydayChoice {
 
 export const LAST_DAY = 31
 
-/** `short` is what the day grid shows. */
-export const DAY_OPTIONS: { value: number; label: string; short: string }[] = [
-  ...Array.from({ length: 30 }, (_, i) => ({ value: i + 1, label: `Tgl ${i + 1}`, short: String(i + 1) })),
-  { value: LAST_DAY, label: 'Akhir bulan (tgl terakhir)', short: 'Akhir' },
-]
+/** Payday choices in the current language; `short` is what the day grid shows. */
+export function dayOptions(): { value: number; label: string; short: string }[] {
+  const m = t()
+  return [
+    ...Array.from({ length: 30 }, (_, i) => ({ value: i + 1, label: m.dates.dayOfMonth(i + 1), short: String(i + 1) })),
+    { value: LAST_DAY, label: m.payday.lastDay, short: m.payday.lastDayShort },
+  ]
+}
 
-export const WEEKEND_OPTIONS: { value: WeekendRule; label: string }[] = [
-  { value: 'before', label: 'Jumat sebelumnya' },
-  { value: 'after', label: 'Senin sesudahnya' },
-  { value: 'none', label: 'Tetap di tanggal itu' },
-]
+export function weekendOptions(): { value: WeekendRule; label: string }[] {
+  const { weekend } = t().payday
+  return [
+    { value: 'before', label: weekend.before },
+    { value: 'after', label: weekend.after },
+    { value: 'none', label: weekend.none },
+  ]
+}
 
 export function choiceFromSettings(settings: { monthStartDay: number; paydayWeekend?: WeekendRule }): PaydayChoice {
   const weekend = settings.paydayWeekend ?? 'none'

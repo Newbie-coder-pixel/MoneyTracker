@@ -1,5 +1,5 @@
 import type { DateKey, WeekendRule } from '../db/types'
-import { addDays, dateFromKey, daysInMonth, diffDays, formatDayShort, isoWeekday, makeDateKey, parseDateKey } from './dates'
+import { addDays, dateFormatter, dateFromKey, daysInMonth, diffDays, formatDayShort, isoWeekday, makeDateKey, parseDateKey } from './dates'
 
 export interface Period {
   /** Month periods: `YYYY-MM` of the month the period starts in (stable storage key for budgets); week periods: the Monday's DateKey. */
@@ -116,8 +116,6 @@ export function inPeriod(date: DateKey, period: Period): boolean {
   return date >= period.start && date <= period.end
 }
 
-const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' })
-
 /**
  * The month that covers most of the period, which is the month the money is lived
  * in: payday 30 Nov → 30 Nov – 29 Dec is "Desember 2026". Deliberate deviation
@@ -125,14 +123,12 @@ const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numer
  * unchanged, only the label.
  */
 export function monthPeriodName(period: Period): string {
-  return monthName.format(namingDate(period))
+  return dateFormatter({ month: 'long', year: 'numeric' }).format(namingDate(period))
 }
-
-const monthShort = new Intl.DateTimeFormat('id-ID', { month: 'short' })
 
 /** "Des", for chart axes; same month as monthPeriodName. */
 export function monthPeriodShortName(period: Period): string {
-  return monthShort.format(namingDate(period))
+  return dateFormatter({ month: 'short' }).format(namingDate(period))
 }
 
 const namingDate = (period: Period) => dateFromKey(addDays(period.start, Math.floor(periodLength(period) / 2)))

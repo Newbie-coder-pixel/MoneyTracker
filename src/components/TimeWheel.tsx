@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useT } from '../i18n/useT'
 
 const ITEM = 44 // px per row; also the touch target height
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -6,6 +7,7 @@ const HOURS = Array.from({ length: 24 }, (_, h) => pad(h))
 
 /** iOS-style scroll wheel for a `HH:MM` time: an hour column and a minute column that snap to the centre row. */
 export function TimeWheel({ value, onChange, minuteStep = 5 }: { value: string; onChange: (time: string) => void; minuteStep?: number }) {
+  const t = useT()
   const [h, m] = value.split(':')
   const minutes = Array.from({ length: 60 / minuteStep }, (_, i) => pad(i * minuteStep))
   // Keep a previously saved off-step minute (e.g. 21:07) selectable instead of silently moving it.
@@ -17,11 +19,11 @@ export function TimeWheel({ value, onChange, minuteStep = 5 }: { value: string; 
   return (
     <div className="relative flex items-center justify-center gap-1">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 h-11 -translate-y-1/2 rounded-xl border border-border bg-surface-muted" />
-      <Wheel items={HOURS} value={h} onChange={(hour) => onChange(`${hour}:${m}`)} label="Jam" />
+      <Wheel items={HOURS} value={h} onChange={(hour) => onChange(`${hour}:${m}`)} label={t.controls.hour} />
       <span aria-hidden="true" className="relative text-2xl font-semibold">
         :
       </span>
-      <Wheel items={minutes} value={m} onChange={(minute) => onChange(`${h}:${minute}`)} label="Menit" />
+      <Wheel items={minutes} value={m} onChange={(minute) => onChange(`${h}:${minute}`)} label={t.controls.minute} />
     </div>
   )
 }

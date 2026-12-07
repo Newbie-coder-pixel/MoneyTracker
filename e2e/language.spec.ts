@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test'
+import { onboard } from './helpers.ts'
+
+test('switching the language in Pengaturan changes the whole app and survives a reload', async ({ page }) => {
+  await onboard(page, 25000)
+  await expect(page.getByText('Rp 25.000').first()).toBeVisible()
+
+  await page.goto('/lainnya/pengaturan')
+  await page.getByRole('radio', { name: 'English' }).click()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await page.goBack()
+  await page.getByRole('link', { name: 'Home' }).click()
+  await expect(page.getByText('Recent transactions')).toBeVisible()
+  await expect(page.getByText('Rp 25,000').first()).toBeVisible()
+
+  // Default names follow the language; the Cash wallet is "Cash" in both.
+  await page.goto('/lainnya/kategori')
+  await expect(page.getByRole('button', { name: 'Food & Drinks', exact: true })).toBeVisible()
+
+  await page.goto('/lainnya/pengaturan')
+  await page.getByRole('radio', { name: 'Bahasa Indonesia' }).click()
+  await expect(page.getByRole('heading', { name: 'Pengaturan' })).toBeVisible()
+  await page.goto('/lainnya/kategori')
+  await expect(page.getByRole('button', { name: 'Makan & Minum', exact: true })).toBeVisible()
+})
+
+test('onboarding can be done in English from the first screen', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('radio', { name: 'English' }).click()
+  await page.getByRole('button', { name: /Start/ }).click()
+  await page.getByRole('radio', { name: /Irregular/ }).click()
+  await page.getByRole('button', { name: /Continue to wallets/ }).click()
+  await page.getByLabel('Add E-wallet').uncheck()
+  await page.getByLabel('Add Bank account').uncheck()
+  await page.getByRole('button', { name: /Continue to reminders/ }).click()
+  await page.getByRole('button', { name: /Skip/ }).click()
+  await expect(page.getByText('Recent transactions')).toBeVisible()
+})

@@ -21,6 +21,7 @@ import {
   weekPeriodOf,
 } from '../../lib/period'
 import { SelectField } from '../../components/SelectField'
+import { useT } from '../../i18n/useT'
 import { MonthlyView } from './MonthlyView'
 import { WeeklyView } from './WeeklyView'
 
@@ -33,6 +34,7 @@ export default function StatsPage() {
   const walletId = params.get('wallet') || undefined
   const categories = useCategoryMap()
   const wallets = useWallets()
+  const t = useT()
 
   const data = useLiveQuery(async () => {
     const [settings, txs, budgets] = await Promise.all([getSettings(), db.transactions.toArray(), db.budgets.toArray()])
@@ -88,16 +90,16 @@ export default function StatsPage() {
   return (
     <>
       <AppHeader
-        title="Statistik"
-        eyebrow="Laporan"
+        title={t.stats.title}
+        eyebrow={t.stats.eyebrow}
         actions={
-          <Link to={`/lainnya/backup?${exportParams}`} aria-label="Export CSV periode ini" className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
+          <Link to={`/lainnya/backup?${exportParams}`} aria-label={t.stats.exportPeriod} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Download className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </Link>
         }
       />
       <main className="space-y-4 p-4" onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })} onTouchEnd={onTouchEnd}>
-        <div role="group" aria-label="Tampilan" className="grid grid-cols-2 gap-1 rounded-full glass p-1">
+        <div role="group" aria-label={t.stats.view} className="grid grid-cols-2 gap-1 rounded-full glass p-1">
           {(['week', 'month'] as const).map((v) => (
             <button
               key={v}
@@ -106,20 +108,20 @@ export default function StatsPage() {
               onClick={() => update({ view: v, p: null })}
               className={`min-h-11 rounded-full text-sm font-semibold ${view === v ? 'glass-ink' : 'text-text-muted'}`}
             >
-              {v === 'week' ? 'Mingguan' : 'Bulanan'}
+              {v === 'week' ? t.stats.weekly : t.stats.monthly}
             </button>
           ))}
         </div>
 
         <div className="card flex items-center gap-1 p-1">
-          <button type="button" onClick={() => shift(-1)} aria-label="Periode sebelumnya" className="grid size-11 place-items-center rounded-lg active:bg-surface-muted">
+          <button type="button" onClick={() => shift(-1)} aria-label={t.common.prevPeriod} className="grid size-11 place-items-center rounded-lg active:bg-surface-muted">
             <ChevronLeft className="size-5" aria-hidden="true" />
           </button>
           <p className="flex flex-1 items-center justify-center gap-2 text-center text-sm font-semibold" aria-live="polite">
             <CalendarDays className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
             {view === 'week' ? weekPeriodLabel(period) : monthPeriodLabel(period)}
           </p>
-          <button type="button" onClick={() => shift(1)} aria-label="Periode berikutnya" className="grid size-11 place-items-center rounded-lg active:bg-surface-muted">
+          <button type="button" onClick={() => shift(1)} aria-label={t.common.nextPeriod} className="grid size-11 place-items-center rounded-lg active:bg-surface-muted">
             <ChevronRight className="size-5" aria-hidden="true" />
           </button>
         </div>
@@ -127,23 +129,23 @@ export default function StatsPage() {
         <div className="flex items-center gap-2">
           {!isCurrent && (
             <button type="button" onClick={() => update({ p: null })} className="min-h-11 rounded-full glass px-4 text-[13px] font-semibold text-accent">
-              {view === 'week' ? 'Minggu ini' : 'Bulan ini'}
+              {view === 'week' ? t.stats.thisWeek : t.stats.thisMonth}
             </button>
           )}
           <div className="ml-auto">
             <SelectField
               variant="text"
-              ariaLabel="Dompet"
-              title="Tampilkan dari dompet"
+              ariaLabel={t.common.wallet}
+              title={t.stats.showFromWallet}
               value={walletId ?? ''}
               onChange={(v) => update({ wallet: v || null })}
-              options={[{ value: '', label: 'Semua dompet' }, ...(wallets ?? []).map((w) => ({ value: w.id, label: w.name, color: w.color }))]}
+              options={[{ value: '', label: t.common.allWallets }, ...(wallets ?? []).map((w) => ({ value: w.id, label: w.name, color: w.color }))]}
             />
           </div>
         </div>
 
         {!data ? null : data.txs.length === 0 ? (
-          <EmptyState icon={ChartSpline} message="Belum ada transaksi. Ketuk + untuk mencatat yang pertama." />
+          <EmptyState icon={ChartSpline} message={t.common.noTransactionsYet} />
         ) : view === 'week' ? (
           <WeeklyView period={period} txs={data.txs} categories={categories} walletId={walletId} dailyTarget={dailyTarget} />
         ) : (

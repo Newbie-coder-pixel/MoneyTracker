@@ -1,8 +1,10 @@
 /**
  * Pure reminder decisions for the cron job (FR-8.4, FR-8.5). The server stores no
  * financial data: only an anonymous subscription, reminder time, time zone, due
- * dates with generic titles, and the last date the user logged something.
+ * dates with generic titles, the display language, and the last date the user logged something.
  */
+
+import { langOf, PUSH_TEXTS, type Lang } from './messages.js'
 
 export interface Due {
   /** YYYY-MM-DD in the user's time zone. */
@@ -14,6 +16,8 @@ export interface ClientState {
   /** HH:mm local. */
   time: string
   timezone: string
+  /** Display language for the texts; missing on registrations from before languages existed (= Indonesian). */
+  lang?: Lang
   /** Local date the user last logged a transaction manually. */
   lastLogged?: string
   /** Local date the daily reminder was last sent. */
@@ -29,6 +33,8 @@ export interface PushMessage {
   body: string
   url: string
   tag: string
+  /** Label of the "record now" action on daily reminders, in the user's language. */
+  action?: string
 }
 
 /** Local date and minutes-since-midnight in a time zone. */
@@ -70,10 +76,11 @@ export function decide(state: ClientState, now: Date): { messages: PushMessage[]
   const { date: today, minutes } = localNow(now, state.timezone)
   const messages: PushMessage[] = []
   const next: ClientState = { ...state, sentDues: [...state.sentDues] }
+  const text = PUSH_TEXTS[langOf(state.lang)]
 
   // (a) Daily: at/after the chosen time, only if nothing was logged manually today (FR-8.1a).
   if (minutes >= toMinutes(state.time) && state.lastDailySent !== today && state.lastLogged !== today) {
-    messages.push({ kind: 'daily', title: 'Money Tracker', body: 'Sudah catat pengeluaran hari ini?', url: '/?add=expense', tag: 'daily' })
+    messages.push({ kind: 'daily', title: 'Money Tracker', body: text.dailyBody, url: '/?add=expense', tag: 'daily', action: text.dailyAction })
     next.lastDailySent = today
   }
 
@@ -84,9 +91,8 @@ export function decide(state: ClientState, now: Date): { messages: PushMessage[]
         if (minusDays(due.date, offset) !== today) continue
         const key = `${due.date}:${offset}:${due.kind}`
         if (next.sentDues.includes(key)) continue
-        const title = due.kind === 'bill' ? 'Tagihan rutin' : 'Kartu kredit'
-        const when = offset === 0 ? 'hari ini' : offset === 1 ? 'besok' : `${offset} hari lagi`
-        messages.push({ kind: due.kind, title, body: `Jatuh tempo ${when}. Buka aplikasi untuk detailnya.`, url: due.kind === 'bill' ? '/lainnya/rutin' : '/lainnya/dompet', tag: key })
+        const title = due.kind === 'bill' ? text.billTitle : text.creditTitle
+        messages.push({ kind: due.kind, title, body: text.dueBody(offset), url: due.kind === 'bill' ? '/lainnya/rutin' : '/lainnya/dompet', tag: key })
         next.sentDues.push(key)
       }
     }

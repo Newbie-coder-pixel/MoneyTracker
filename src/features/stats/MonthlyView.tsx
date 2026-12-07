@@ -11,6 +11,7 @@ import { CategoryBreakdown } from './CategoryBreakdown'
 import { Card, ChangeBadge, ChartTooltip, Legend } from './chartParts'
 import { reducedMotion } from './motion'
 import { useChartColors } from './useChartColors'
+import { useT } from '../../i18n/useT'
 
 type Props = {
   period: Period
@@ -25,6 +26,7 @@ type Props = {
 
 export function MonthlyView({ period, startDay, txs, budgets, categories, walletId, wallets, hideBalance }: Props) {
   const colors = useChartColors()
+  const t = useT()
 
   const data = useMemo(() => {
     const filter = { walletId }
@@ -51,8 +53,8 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
 
     const trend = Array.from({ length: 6 }, (_, i) => {
       const p = monthPeriodByKey(shiftMonthKey(period.key, i - 5), startDay)
-      const t = flowTotals(txs, p, filter)
-      return { key: p.key, label: monthPeriodShortName(p), income: t.income, expense: t.expense }
+      const flows = flowTotals(txs, p, filter)
+      return { key: p.key, label: monthPeriodShortName(p), income: flows.income, expense: flows.expense }
     })
 
     const elapsed = elapsedDays(period, today)
@@ -84,31 +86,31 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
   return (
     <div className="space-y-4">
       <section className="card grid grid-cols-2 overflow-hidden [&>div:nth-child(-n+2)]:border-b [&>div:nth-child(odd)]:border-r">
-        <Stat label="Pemasukan" value={`+${formatRupiah(data.totals.income)}`} className="text-income" />
-        <Stat label="Pengeluaran" value={`-${formatRupiah(data.totals.expense)}`} className="text-expense" />
+        <Stat label={t.types.income} value={`+${formatRupiah(data.totals.income)}`} className="text-income" />
+        <Stat label={t.types.expense} value={`-${formatRupiah(data.totals.expense)}`} className="text-expense" />
         <Stat
-          label="Sisa saldo"
-          value={balance === null ? '…' : hideBalance ? 'Rp ••••••' : formatRupiah(balance)}
-          hint={isCurrent ? 'Saldo dompet sekarang' : 'Di akhir periode'}
+          label={t.stats.remainingBalance}
+          value={balance === null ? '…' : hideBalance ? t.common.hiddenAmount : formatRupiah(balance)}
+          hint={isCurrent ? t.stats.walletNow : t.stats.endOfPeriod}
           className={balance !== null && balance < 0 && !hideBalance ? 'text-expense' : ''}
         />
         <Stat
-          label="Rata-rata harian"
+          label={t.stats.dailyAverage}
           value={formatRupiah(data.average)}
-          hint={data.elapsed ? `Pengeluaran ÷ ${data.elapsed} hari${data.elapsed < data.days ? ' berjalan' : ''}` : undefined}
+          hint={data.elapsed ? t.stats.averageHint(data.elapsed, data.elapsed < data.days) : undefined}
         />
         <div className="col-span-2 flex justify-center border-t border-border py-3">
-          <ChangeBadge change={data.change} suffix="dari bulan lalu" />
+          <ChangeBadge change={data.change} suffix={t.stats.fromLastMonth} />
         </div>
       </section>
 
-      <Card title="Akumulasi pengeluaran">
+      <Card title={t.stats.cumulative}>
         <div className="mb-2">
           <Legend
             items={[
               { label: name, color: colors.expense },
               { label: data.previousName, color: colors.muted },
-              ...(data.totalBudget !== null ? [{ label: `Budget ${formatCompact(data.totalBudget)}`, color: colors.muted, dashed: true }] : []),
+              ...(data.totalBudget !== null ? [{ label: t.stats.budgetLegend(formatCompact(data.totalBudget)), color: colors.muted, dashed: true }] : []),
             ]}
           />
         </div>
@@ -122,7 +124,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
                 axisLine={false}
                 ticks={[1, 8, 15, 22, data.line.length]}
                 tick={{ fill: colors.muted, fontSize: 11 }}
-                tickFormatter={(d: number) => `Tgl ${Number(data.line[d - 1]?.date.slice(8))}`}
+                tickFormatter={(d: number) => t.dates.dayOfMonth(Number(data.line[d - 1]?.date.slice(8)))}
               />
               <YAxis width={40} tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 11 }} tickFormatter={formatCompact} />
               <Tooltip
@@ -154,12 +156,12 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
         caption={name.split(' ')[0]}
       />
 
-      <Card title="Tren 6 bulan">
+      <Card title={t.stats.trend}>
         <div className="mb-2">
           <Legend
             items={[
-              { label: 'Pemasukan', color: colors.income },
-              { label: 'Pengeluaran', color: colors.expense },
+              { label: t.types.income, color: colors.income },
+              { label: t.types.expense, color: colors.expense },
             ]}
           />
         </div>
@@ -175,8 +177,8 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
                   <ChartTooltip
                     title={(_, d) => monthPeriodName(monthPeriodByKey(String(d?.key), startDay))}
                     rows={(d) => [
-                      { label: 'Pemasukan', value: Number(d.income), color: colors.income },
-                      { label: 'Pengeluaran', value: Number(d.expense), color: colors.expense },
+                      { label: t.types.income, value: Number(d.income), color: colors.income },
+                      { label: t.types.expense, value: Number(d.expense), color: colors.expense },
                     ]}
                   />
                 }
@@ -188,12 +190,12 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
         </div>
         {/* The chart's text view. No "selisih" column: the user asked to drop selisih (it read as a balance). */}
         <table className="mt-3 w-full text-sm">
-          <caption className="sr-only">Pemasukan dan pengeluaran 6 bulan terakhir</caption>
+          <caption className="sr-only">{t.stats.trendCaption}</caption>
           <thead className="label-caps">
             <tr>
-              <th className="py-1 text-left font-semibold">Bulan</th>
-              <th className="py-1 text-right font-semibold">Masuk</th>
-              <th className="py-1 text-right font-semibold">Keluar</th>
+              <th className="py-1 text-left font-semibold">{t.stats.month}</th>
+              <th className="py-1 text-right font-semibold">{t.stats.in}</th>
+              <th className="py-1 text-right font-semibold">{t.stats.out}</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">

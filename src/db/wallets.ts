@@ -1,4 +1,5 @@
 import { computeBalances } from '../lib/balance'
+import { t } from '../i18n'
 import { newId } from './ids'
 import { db } from './schema'
 import type { Wallet } from './types'
@@ -6,7 +7,7 @@ import type { Wallet } from './types'
 export type WalletDraft = Omit<Wallet, 'id' | 'createdAt' | 'archived' | 'order'>
 
 export async function saveWallet(draft: WalletDraft, existingId?: string): Promise<string> {
-  if (!draft.name.trim()) throw new Error('Nama dompet wajib diisi')
+  if (!draft.name.trim()) throw new Error(t().errors.walletNameRequired)
   const clean: WalletDraft = {
     ...draft,
     name: draft.name.trim(),
@@ -39,11 +40,11 @@ async function activeCount(): Promise<number> {
 /** Why a wallet can't be archived right now, or null (FR-3.8). */
 export async function archiveBlocker(id: string): Promise<string | null> {
   const wallet = await db.wallets.get(id)
-  if (!wallet) return 'Dompet tidak ditemukan'
-  if ((await activeCount()) <= 1) return 'Minimal harus ada satu dompet aktif'
+  if (!wallet) return t().errors.walletNotFound
+  if ((await activeCount()) <= 1) return t().errors.oneActiveWallet
   const balance = await balanceOf(id)
-  if (wallet.type === 'credit' && balance < 0) return 'Lunasi utang kartu ini dulu sebelum diarsipkan'
-  if (balance !== 0) return 'Pindahkan saldo (transfer) atau sesuaikan jadi Rp 0 dulu sebelum diarsipkan'
+  if (wallet.type === 'credit' && balance < 0) return t().errors.payCardFirst
+  if (balance !== 0) return t().errors.zeroBalanceFirst
   return null
 }
 
@@ -63,8 +64,8 @@ export async function canDeleteWallet(id: string): Promise<boolean> {
 }
 
 export async function deleteWallet(id: string): Promise<void> {
-  if (!(await canDeleteWallet(id))) throw new Error('Dompet sudah punya transaksi atau jadwal rutin; arsipkan saja')
+  if (!(await canDeleteWallet(id))) throw new Error(t().errors.walletInUse)
   const wallet = await db.wallets.get(id)
-  if (wallet && !wallet.archived && (await activeCount()) <= 1) throw new Error('Minimal harus ada satu dompet aktif')
+  if (wallet && !wallet.archived && (await activeCount()) <= 1) throw new Error(t().errors.oneActiveWallet)
   await db.wallets.delete(id)
 }

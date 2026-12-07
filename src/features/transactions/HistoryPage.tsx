@@ -12,6 +12,7 @@ import { setPeriodStart } from '../../db/payday'
 import { useSettings } from '../../db/settings'
 import { compareNewestFirst } from '../../db/transactions'
 import type { TransactionType } from '../../db/types'
+import { useT } from '../../i18n/useT'
 import { eachDay, formatDayLong, formatDayShort, todayKey } from '../../lib/dates'
 import { advancedFilterCount, filterFromParams, filterToParams, filterTransactions, groupByDay, type TxFilter } from '../../lib/filter'
 import { formatNumber, formatRupiah, formatSignedRupiah, parseAmountInput } from '../../lib/money'
@@ -27,13 +28,7 @@ import { useTransactionSheet } from './useTransactionSheet'
 
 const PAGE_SIZE = 50
 
-const TYPE_CHIPS: { value?: TransactionType; label: string }[] = [
-  { label: 'Semua' },
-  { value: 'expense', label: 'Pengeluaran' },
-  { value: 'income', label: 'Pemasukan' },
-  { value: 'transfer', label: 'Transfer' },
-  { value: 'refund', label: 'Refund' },
-]
+const TYPE_CHIPS: (TransactionType | undefined)[] = [undefined, 'expense', 'income', 'transfer', 'refund']
 
 export function HistoryPage() {
   const [params, setParams] = useSearchParams()
@@ -41,6 +36,7 @@ export function HistoryPage() {
   const categories = useCategoryMap()
   const wallets = useWalletMap()
   const sheet = useTransactionSheet()
+  const t = useT()
   const [filterOpen, setFilterOpen] = useState(false)
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [search, setSearch] = useState(filter.q ?? '')
@@ -132,10 +128,10 @@ export function HistoryPage() {
   return (
     <>
       <AppHeader
-        title="Riwayat"
-        eyebrow={results ? `${results.length} catatan` : undefined}
+        title={t.nav.history}
+        eyebrow={results ? t.history.records(results.length) : undefined}
         actions={
-          <Link to={`/lainnya/backup?${exportParams}`} aria-label="Export CSV" className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
+          <Link to={`/lainnya/backup?${exportParams}`} aria-label={t.history.exportCsv} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Download className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </Link>
         }
@@ -144,39 +140,39 @@ export function HistoryPage() {
         <div className="flex gap-2">
           <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl glass px-4 focus-within:border-text">
             <Search className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
-            <span className="sr-only">Cari transaksi</span>
+            <span className="sr-only">{t.history.search}</span>
             <input
               type="search"
               value={search}
               onChange={(e) => onSearch(e.target.value)}
-              placeholder="Cari catatan atau kategori…"
+              placeholder={t.history.searchPlaceholder}
               className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none"
             />
           </label>
           <button
             type="button"
             onClick={() => setFilterOpen(true)}
-            aria-label={advanced ? `Filter, ${advanced} aktif` : 'Filter'}
+            aria-label={advanced ? t.history.filterActive(advanced) : t.history.filter}
             className={`flex min-h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-sm font-semibold ${advanced ? 'glass-ink' : 'glass'}`}
           >
             <SlidersHorizontal className="size-4" aria-hidden="true" />
-            Filter
+            {t.history.filter}
             {advanced > 0 && <span aria-hidden="true">· {advanced}</span>}
           </button>
         </div>
 
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
-          {TYPE_CHIPS.map((chip) => {
-            const active = filter.type === chip.value
+          {TYPE_CHIPS.map((type) => {
+            const active = filter.type === type
             return (
               <button
-                key={chip.label}
+                key={type ?? 'all'}
                 type="button"
                 aria-pressed={active}
-                onClick={() => applyFilter({ ...filter, type: chip.value })}
+                onClick={() => applyFilter({ ...filter, type })}
                 className={`min-h-11 shrink-0 rounded-full px-4 text-[13px] ${active ? 'glass-ink font-semibold' : 'glass font-medium text-text-muted'}`}
               >
-                {chip.label}
+                {type ? t.types[type] : t.common.all}
               </button>
             )
           })}
@@ -200,9 +196,9 @@ export function HistoryPage() {
               />
             ) : null}
             {filter.categoryId && (
-              <ActiveChip label={categories.get(filter.categoryId)?.name ?? 'Kategori'} onClear={() => applyFilter({ ...filter, categoryId: undefined })} />
+              <ActiveChip label={categories.get(filter.categoryId)?.name ?? t.common.category} onClear={() => applyFilter({ ...filter, categoryId: undefined })} />
             )}
-            {filter.walletId && <ActiveChip label={wallets.get(filter.walletId)?.name ?? 'Dompet'} onClear={() => applyFilter({ ...filter, walletId: undefined })} />}
+            {filter.walletId && <ActiveChip label={wallets.get(filter.walletId)?.name ?? t.common.wallet} onClear={() => applyFilter({ ...filter, walletId: undefined })} />}
             {(filter.min !== undefined || filter.max !== undefined) && (
               <ActiveChip
                 label={`Rp ${filter.min !== undefined ? formatNumber(filter.min) : '0'} – ${filter.max !== undefined ? formatNumber(filter.max) : '∞'}`}
@@ -218,15 +214,15 @@ export function HistoryPage() {
             icon={ReceiptText}
             message={
               !all?.length
-                ? 'Belum ada transaksi. Ketuk + untuk mencatat yang pertama.'
+                ? t.common.noTransactionsYet
                 : scope.kind === 'period'
-                  ? `Tidak ada transaksi di ${monthPeriodLabel(scope.period)}${filter.q || advanced || filter.type ? ' yang cocok dengan filter' : ''}.`
-                  : 'Tidak ada transaksi yang cocok dengan filter.'
+                  ? t.history.emptyPeriod(monthPeriodLabel(scope.period), !!(filter.q || advanced || filter.type))
+                  : t.history.emptyFilter
             }
           />
           {all?.length && scope.kind === 'period' ? (
             <button type="button" onClick={() => setPeriod(ALL_TIME)} className="mx-auto flex min-h-11 items-center rounded-full glass px-4 text-sm font-semibold">
-              Cari di semua waktu
+              {t.history.searchAllTime}
             </button>
           ) : null}
           </>
@@ -235,7 +231,7 @@ export function HistoryPage() {
             <section key={group.date}>
               <h2 className="flex items-baseline justify-between gap-3 pt-2 pb-2">
                 <span className="label-caps">
-                  {group.date === today ? 'Hari ini · ' : ''}
+                  {group.date === today ? t.history.todayPrefix : ''}
                   {formatDayLong(group.date)}
                 </span>
                 <span className="flex gap-2 text-[13px] font-semibold">
@@ -264,14 +260,15 @@ export function HistoryPage() {
 
 /** ‹ Desember 2026 › with the period's dates; next is disabled at the current period. */
 function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistoryScope, { kind: 'custom' }>; onChange: (value: string | null) => void; onEditStart: () => void }) {
+  const t = useT()
   const arrow = 'grid size-11 shrink-0 place-items-center rounded-full glass disabled:opacity-40'
   const link = 'min-h-11 text-[13px] font-semibold text-accent'
   if (scope.kind === 'all') {
     return (
       <div className="flex items-center justify-between gap-2">
-        <p className="font-semibold">Semua waktu</p>
+        <p className="font-semibold">{t.history.allTime}</p>
         <button type="button" onClick={() => onChange(null)} className={link}>
-          Kembali ke periode ini
+          {t.history.backToCurrent}
         </button>
       </div>
     )
@@ -280,7 +277,7 @@ function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistorySco
   return (
     <div>
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => onChange(shiftMonthKey(period.key, -1))} aria-label="Periode sebelumnya" className={arrow}>
+        <button type="button" onClick={() => onChange(shiftMonthKey(period.key, -1))} aria-label={t.common.prevPeriod} className={arrow}>
           <ChevronLeft className="size-5" aria-hidden="true" />
         </button>
         <div className="min-w-0 flex-1 text-center">
@@ -289,16 +286,16 @@ function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistorySco
             {formatDayShort(period.start)} – {formatDayShort(period.end)}
           </p>
         </div>
-        <button type="button" onClick={() => onChange(shiftMonthKey(period.key, 1))} disabled={scope.isCurrent} aria-label="Periode berikutnya" className={arrow}>
+        <button type="button" onClick={() => onChange(shiftMonthKey(period.key, 1))} disabled={scope.isCurrent} aria-label={t.common.nextPeriod} className={arrow}>
           <ChevronRight className="size-5" aria-hidden="true" />
         </button>
       </div>
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={() => onChange(ALL_TIME)} className={link}>
-          Semua waktu
+          {t.history.allTime}
         </button>
         <button type="button" onClick={onEditStart} className={link}>
-          Gaji masuk tanggal lain?
+          {t.history.paidOtherDay}
         </button>
       </div>
     </div>
@@ -320,25 +317,26 @@ function SummaryCard({
   text: SummaryText | null
   hideBalance: boolean
 }) {
-  const money = (n: number) => (hideBalance ? 'Rp ••••••' : formatRupiah(n))
+  const t = useT()
+  const money = (n: number) => (hideBalance ? t.common.hiddenAmount : formatRupiah(n))
   const tone = (n: number) => (n < 0 && !hideBalance ? 'text-expense' : '')
   return (
-    <section aria-label="Ringkasan" className="card divide-y divide-border">
+    <section aria-label={t.history.summary} className="card divide-y divide-border">
       {summary && text && (
         <BalanceRow label={text.openingLabel} hint={text.openingHint} value={money(summary.opening)} valueClass={tone(summary.opening)} />
       )}
       <div className="grid grid-cols-2 divide-x divide-border py-3">
         <div className="px-4">
-          <p className="label-caps">Pemasukan</p>
+          <p className="label-caps">{t.types.income}</p>
           <p className="truncate font-semibold text-income">+{formatRupiah(totals.income)}</p>
         </div>
         <div className="px-4">
-          <p className="label-caps">Pengeluaran</p>
+          <p className="label-caps">{t.types.expense}</p>
           <p className="truncate font-semibold text-expense">-{formatRupiah(totals.expense)}</p>
         </div>
       </div>
       {summary && summary.other !== 0 && (
-        <BalanceRow label="Penyesuaian & lainnya" hint="Sesuaikan Saldo, dompet baru, atau transfer ke dompet di luar total" value={hideBalance ? 'Rp ••••••' : formatSignedRupiah(summary.other)} />
+        <BalanceRow label={t.history.adjustmentsOther} hint={t.history.adjustmentsHint} value={hideBalance ? t.common.hiddenAmount : formatSignedRupiah(summary.other)} />
       )}
       {summary && text && <BalanceRow label={text.closingLabel} hint={text.closingHint} value={money(summary.closing)} valueClass={tone(summary.closing)} strong />}
     </section>
@@ -359,8 +357,9 @@ function BalanceRow({ label, value, hint, strong, valueClass = '' }: { label: st
 
 /** Moves one period's start (salary paid early before a holiday, or late), within ±7 days. */
 function PeriodStartSheet({ open, period, rule, onClose }: { open: boolean; period: Period; rule: PeriodRule; onClose: () => void }) {
+  const t = useT()
   return (
-    <Sheet open={open} onClose={onClose} title="Gaji masuk tanggal lain?" subtitle={monthPeriodName(period)}>
+    <Sheet open={open} onClose={onClose} title={t.history.paidOtherDay} subtitle={monthPeriodName(period)}>
       {open && <PeriodStartForm period={period} rule={rule} onClose={onClose} />}
     </Sheet>
   )
@@ -371,29 +370,28 @@ function PeriodStartForm({ period, rule, onClose }: { period: Period; rule: Peri
   const { min, max } = overrideRange(period.key, rule)
   const [start, setStart] = useState(period.start)
   const [saving, setSaving] = useState(false)
+  const t = useT()
 
   const save = async (value: string | undefined) => {
     setSaving(true)
     try {
       await setPeriodStart(period.key, value)
-      showToast(`${monthPeriodName(period)} mulai ${formatDayShort(value ?? scheduled)}`)
+      showToast(t.history.periodStarts(monthPeriodName(period), formatDayShort(value ?? scheduled)))
       onClose()
     } catch (e) {
-      showToast(e instanceof Error ? e.message : 'Gagal menyimpan')
+      showToast(e instanceof Error ? e.message : t.common.saveFailed)
       setSaving(false)
     }
   }
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-text-muted">
-        Misal gaji masuk lebih awal karena tanggal merah, atau telat. Pilih tanggal gaji benar-benar masuk. Hanya periode ini yang berubah; periode sebelumnya otomatis berakhir sehari sebelumnya.
-      </p>
+      <p className="text-sm text-text-muted">{t.history.periodStartHelp}</p>
       <SelectField
-        label="Periode mulai"
+        label={t.history.periodStart}
         value={start}
         onChange={setStart}
-        options={eachDay(min, max).map((d) => ({ value: d, label: formatDayLong(d), detail: d === scheduled ? 'jadwal' : undefined }))}
+        options={eachDay(min, max).map((d) => ({ value: d, label: formatDayLong(d), detail: d === scheduled ? t.history.scheduled : undefined }))}
       />
       <div className="grid grid-cols-2 gap-2">
         <button
@@ -402,10 +400,10 @@ function PeriodStartForm({ period, rule, onClose }: { period: Period; rule: Peri
           onClick={() => void save(undefined)}
           className="min-h-12 rounded-full border border-border font-semibold active:bg-surface-muted disabled:opacity-50"
         >
-          Ikuti jadwal
+          {t.history.followSchedule}
         </button>
         <button type="button" disabled={saving || start === period.start} onClick={() => void save(start)} className="min-h-12 rounded-full bg-primary font-semibold text-on-primary disabled:opacity-60">
-          Simpan
+          {t.common.save}
         </button>
       </div>
     </div>
@@ -413,10 +411,11 @@ function PeriodStartForm({ period, rule, onClose }: { period: Period; rule: Peri
 }
 
 function ActiveChip({ label, onClear }: { label: string; onClear: () => void }) {
+  const t = useT()
   return (
     <span className="flex min-h-9 items-center gap-1 rounded-full border border-border bg-surface-muted pr-1 pl-3 text-[13px]">
       {label}
-      <button type="button" onClick={onClear} aria-label={`Hapus filter ${label}`} className="grid size-8 place-items-center rounded-full">
+      <button type="button" onClick={onClear} aria-label={t.history.removeFilter(label)} className="grid size-8 place-items-center rounded-full">
         <X className="size-4" aria-hidden="true" />
       </button>
     </span>
@@ -424,8 +423,9 @@ function ActiveChip({ label, onClear }: { label: string; onClear: () => void }) 
 }
 
 function FilterSheet({ open, filter, onClose, onApply }: { open: boolean; filter: TxFilter; onClose: () => void; onApply: (f: TxFilter) => void }) {
+  const t = useT()
   return (
-    <Sheet open={open} onClose={onClose} title="Filter">
+    <Sheet open={open} onClose={onClose} title={t.history.filter}>
       {open && <FilterForm filter={filter} onClose={onClose} onApply={onApply} />}
     </Sheet>
   )
@@ -435,6 +435,7 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
   const categories = useCategories() ?? []
   const wallets = useWallets() ?? []
   const [draft, setDraft] = useState(filter)
+  const t = useT()
   // The labels are small caps; the controls inside them go back to body text.
   const field = `${inputClass} text-base font-normal tracking-normal text-text normal-case`
 
@@ -442,36 +443,36 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2">
         <label className="label-caps">
-          Dari tanggal
+          {t.history.fromDate}
           <input type="date" value={draft.from ?? ''} onChange={(e) => setDraft({ ...draft, from: e.target.value || undefined })} className={field} />
         </label>
         <label className="label-caps">
-          Sampai tanggal
+          {t.history.toDate}
           <input type="date" value={draft.to ?? ''} onChange={(e) => setDraft({ ...draft, to: e.target.value || undefined })} className={field} />
         </label>
       </div>
       <SelectField
-        label="Kategori"
+        label={t.common.category}
         value={draft.categoryId ?? ''}
         onChange={(v) => setDraft({ ...draft, categoryId: v || undefined })}
         options={[
-          { value: '', label: 'Semua kategori' },
+          { value: '', label: t.common.allCategories },
           ...(['expense', 'income'] as const).flatMap((kind) =>
             categories
               .filter((c) => c.kind === kind)
-              .map((c) => ({ value: c.id, label: c.name, color: c.color, detail: c.archived ? 'arsip' : undefined, group: kind === 'expense' ? 'Pengeluaran' : 'Pemasukan' })),
+              .map((c) => ({ value: c.id, label: c.name, color: c.color, detail: c.archived ? t.common.archivedTag : undefined, group: t.types[kind] })),
           ),
         ]}
       />
       <SelectField
-        label="Dompet"
+        label={t.common.wallet}
         value={draft.walletId ?? ''}
         onChange={(v) => setDraft({ ...draft, walletId: v || undefined })}
-        options={[{ value: '', label: 'Semua dompet' }, ...wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: w.archived ? 'arsip' : undefined }))]}
+        options={[{ value: '', label: t.common.allWallets }, ...wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: w.archived ? t.common.archivedTag : undefined }))]}
       />
       <div className="grid grid-cols-2 gap-2">
         <label className="label-caps">
-          Nominal min.
+          {t.history.minAmount}
           <input
             inputMode="numeric"
             value={draft.min !== undefined ? formatNumber(draft.min) : ''}
@@ -481,12 +482,12 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
           />
         </label>
         <label className="label-caps">
-          Nominal maks.
+          {t.history.maxAmount}
           <input
             inputMode="numeric"
             value={draft.max !== undefined ? formatNumber(draft.max) : ''}
             onChange={(e) => setDraft({ ...draft, max: e.target.value ? parseAmountInput(e.target.value) : undefined })}
-            placeholder="Tanpa batas"
+            placeholder={t.history.noLimit}
             className={field}
           />
         </label>
@@ -500,7 +501,7 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
           }}
           className="min-h-12 rounded-full border border-border font-semibold active:bg-surface-muted"
         >
-          Reset
+          {t.history.reset}
         </button>
         <button
           type="button"
@@ -510,7 +511,7 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
           }}
           className="min-h-12 rounded-full bg-primary font-semibold text-on-primary"
         >
-          Terapkan
+          {t.history.apply}
         </button>
       </div>
     </div>
