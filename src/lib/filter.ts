@@ -1,9 +1,11 @@
 import type { DateKey, Transaction, TransactionType } from '../db/types'
+import { sumFlows } from './stats'
 
 export interface TxFilter {
   q?: string
   type?: TransactionType
-  categoryId?: string
+  /** One or more categories (`cat=a,b` in the URL; several = Statistik's folded "Lainnya" slice). */
+  categoryIds?: string[]
   walletId?: string
   from?: DateKey
   to?: DateKey
@@ -21,10 +23,11 @@ export function filterFromParams(params: URLSearchParams): TxFilter {
     return params.get(key) && Number.isFinite(v) ? v : undefined
   }
   const type = params.get('type') as TransactionType | null
+  const cats = (params.get('cat') ?? '').split(',').filter(Boolean)
   return {
     q: params.get('q') || undefined,
     type: type && TYPES.includes(type) ? type : undefined,
-    categoryId: params.get('cat') || undefined,
+    categoryIds: cats.length ? cats : undefined,
     walletId: params.get('wallet') || undefined,
     from: params.get('from') || undefined,
     to: params.get('to') || undefined,
@@ -39,7 +42,7 @@ export function filterToParams(filter: TxFilter, base = new URLSearchParams()): 
   const set = (key: string, value: string | number | undefined) => value !== undefined && value !== '' && params.set(key, String(value))
   set('q', filter.q)
   set('type', filter.type)
-  set('cat', filter.categoryId)
+  set('cat', filter.categoryIds?.join(','))
   set('wallet', filter.walletId)
   set('from', filter.from)
   set('to', filter.to)
@@ -50,7 +53,7 @@ export function filterToParams(filter: TxFilter, base = new URLSearchParams()): 
 
 /** Count of active filters other than search and type chips (for the filter button badge). */
 export function advancedFilterCount(f: TxFilter): number {
-  return [f.categoryId, f.walletId, f.from, f.to, f.min, f.max].filter((v) => v !== undefined).length
+  return [f.categoryIds?.length || undefined, f.walletId, f.from, f.to, f.min, f.max].filter((v) => v !== undefined).length
 }
 
 /**
@@ -61,7 +64,7 @@ export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName
   const q = f.q?.trim().toLowerCase()
   return txs.filter((tx) => {
     if (f.type && tx.type !== f.type) return false
-    if (f.categoryId && tx.categoryId !== f.categoryId) return false
+    if (f.categoryIds?.length && !(tx.categoryId && f.categoryIds.includes(tx.categoryId))) return false
     if (f.walletId && tx.walletId !== f.walletId && tx.toWalletId !== f.walletId) return false
     if (f.from && tx.date < f.from) return false
     if (f.to && tx.date > f.to) return false
@@ -79,24 +82,36 @@ export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName
 export interface DayGroup {
   date: DateKey
   txs: Transaction[]
-  /** Net expense (expenses − refunds) and income of the day, for the subtotal. */
+  /** Net expense (shared rule, `sumFlows`) and income of the day, for the subtotal. */
   expense: number
   income: number
 }
 
 /** Groups already-sorted transactions by day, keeping order (FR-4.2). */
 export function groupByDay(sorted: Transaction[]): DayGroup[] {
-  const groups: DayGroup[] = []
+  const groups: { date: DateKey; txs: Transaction[] }[] = []
   for (const tx of sorted) {
     let group = groups[groups.length - 1]
     if (!group || group.date !== tx.date) {
-      group = { date: tx.date, txs: [], expense: 0, income: 0 }
+      group = { date: tx.date, txs: [] }
       groups.push(group)
     }
     group.txs.push(tx)
-    if (tx.type === 'expense') group.expense += tx.amount
-    else if (tx.type === 'refund') group.expense -= tx.amount
-    else if (tx.type === 'income') group.income += tx.amount
   }
-  return groups
+  return groups.map((g) => ({ ...g, ...sumFlows(g.txs) }))
+}
+
+/**
+ * Shows only the first `count` transactions (infinite scroll) while keeping each day's
+ * subtotal for the whole day, so a day cut off at the page edge never shows a partial sum.
+ */
+export function limitGroups(groups: DayGroup[], count: number): DayGroup[] {
+  const out: DayGroup[] = []
+  let left = count
+  for (const g of groups) {
+    if (left <= 0) break
+    out.push(left >= g.txs.length ? g : { ...g, txs: g.txs.slice(0, left) })
+    left -= g.txs.length
+  }
+  return out
 }

@@ -3,6 +3,7 @@ import { diffDays } from './dates'
 import type { Period } from './period'
 
 type StatTx = Pick<Transaction, 'type' | 'amount' | 'categoryId' | 'walletId' | 'date'>
+type FlowTx = Pick<Transaction, 'type' | 'amount' | 'categoryId'>
 
 export interface StatFilter {
   /** Only transactions on this wallet (FR-5.4); undefined = all wallets. */
@@ -12,18 +13,45 @@ export interface StatFilter {
 const inRange = (tx: StatTx, period: Period) => tx.date >= period.start && tx.date <= period.end
 const matches = (tx: StatTx, filter: StatFilter) => !filter.walletId || tx.walletId === filter.walletId
 
-/**
- * Net expense per category: expenses minus refunds to that category, never below 0
- * (FR-1.9, PRD §6.2). Transfers and adjustments are ignored. Sorted largest first.
+/*
+ * THE definition of "pengeluaran" (FR-1.9, PRD §6.2), shared by Beranda, Riwayat,
+ * Statistik and Budget so the same transactions always give the same number:
+ * per category, expenses minus refunds, never below 0; then summed. Transfers and
+ * adjustments don't count. Clamping per category (not on the grand total) means a
+ * refund larger than its category's spending can't eat into other categories.
+ * Rows without a category (not creatable, but possible in old data) share one bucket.
  */
-export function expenseByCategory(txs: StatTx[], period: Period, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
-  const totals = new Map<string, number>()
+const bucket = (tx: FlowTx) => tx.categoryId ?? ''
+
+function addNet(net: Map<string, number>, tx: FlowTx) {
+  if (tx.type === 'expense') net.set(bucket(tx), (net.get(bucket(tx)) ?? 0) + tx.amount)
+  else if (tx.type === 'refund') net.set(bucket(tx), (net.get(bucket(tx)) ?? 0) - tx.amount)
+}
+
+function clampedTotal(net: Map<string, number>): number {
+  let sum = 0
+  for (const amount of net.values()) sum += Math.max(0, amount)
+  return sum
+}
+
+/** Income and net expense of an already-selected set of transactions (see above). */
+export function sumFlows(txs: Iterable<FlowTx>): { income: number; expense: number } {
+  const net = new Map<string, number>()
+  let income = 0
   for (const tx of txs) {
-    if (!inRange(tx, period) || !matches(tx, filter) || !tx.categoryId) continue
-    if (tx.type === 'expense') totals.set(tx.categoryId, (totals.get(tx.categoryId) ?? 0) + tx.amount)
-    else if (tx.type === 'refund') totals.set(tx.categoryId, (totals.get(tx.categoryId) ?? 0) - tx.amount)
+    if (tx.type === 'income') income += tx.amount
+    else addNet(net, tx)
   }
-  return [...totals]
+  return { income, expense: clampedTotal(net) }
+}
+
+const select = (txs: StatTx[], period: Period, filter: StatFilter) => txs.filter((tx) => inRange(tx, period) && matches(tx, filter))
+
+/** Net expense per category (the rows add up to `flowTotals().expense`). Sorted largest first. */
+export function expenseByCategory(txs: StatTx[], period: Period, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
+  const net = new Map<string, number>()
+  for (const tx of select(txs, period, filter)) addNet(net, tx)
+  return [...net]
     .map(([categoryId, amount]) => ({ categoryId, amount: Math.max(0, amount) }))
     .filter((row) => row.amount > 0)
     .sort((a, b) => b.amount - a.amount)
@@ -31,17 +59,14 @@ export function expenseByCategory(txs: StatTx[], period: Period, filter: StatFil
 
 export function incomeByCategory(txs: StatTx[], period: Period, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
   const totals = new Map<string, number>()
-  for (const tx of txs) {
-    if (tx.type !== 'income' || !inRange(tx, period) || !matches(tx, filter) || !tx.categoryId) continue
-    totals.set(tx.categoryId, (totals.get(tx.categoryId) ?? 0) + tx.amount)
+  for (const tx of select(txs, period, filter)) {
+    if (tx.type === 'income') totals.set(bucket(tx), (totals.get(bucket(tx)) ?? 0) + tx.amount)
   }
   return [...totals].map(([categoryId, amount]) => ({ categoryId, amount })).sort((a, b) => b.amount - a.amount)
 }
 
 export function flowTotals(txs: StatTx[], period: Period, filter: StatFilter = {}): { income: number; expense: number } {
-  const expense = expenseByCategory(txs, period, filter).reduce((s, r) => s + r.amount, 0)
-  const income = incomeByCategory(txs, period, filter).reduce((s, r) => s + r.amount, 0)
-  return { income, expense }
+  return sumFlows(select(txs, period, filter))
 }
 
 /** Net expense of one category in a period — what its budget measures. */
@@ -49,17 +74,30 @@ export function categorySpent(txs: StatTx[], period: Period, categoryId: string)
   return expenseByCategory(txs, period).find((r) => r.categoryId === categoryId)?.amount ?? 0
 }
 
-/** Per-day net expense and income for each day of the period (bars, cumulative line). */
+function byDay(txs: StatTx[], days: DateKey[], filter: StatFilter): Map<DateKey, StatTx[]> {
+  const map = new Map<DateKey, StatTx[]>(days.map((d) => [d, []]))
+  for (const tx of txs) if (matches(tx, filter)) map.get(tx.date)?.push(tx)
+  return map
+}
+
+/** Per-day net expense and income — each day equals Riwayat's subtotal for that day. */
 export function dailyFlows(txs: StatTx[], days: DateKey[], filter: StatFilter = {}): { date: DateKey; expense: number; income: number }[] {
-  const expense = new Map<DateKey, number>()
-  const income = new Map<DateKey, number>()
-  for (const tx of txs) {
-    if (!matches(tx, filter)) continue
-    if (tx.type === 'expense') expense.set(tx.date, (expense.get(tx.date) ?? 0) + tx.amount)
-    else if (tx.type === 'refund') expense.set(tx.date, (expense.get(tx.date) ?? 0) - tx.amount)
-    else if (tx.type === 'income') income.set(tx.date, (income.get(tx.date) ?? 0) + tx.amount)
-  }
-  return days.map((date) => ({ date, expense: Math.max(0, expense.get(date) ?? 0), income: income.get(date) ?? 0 }))
+  const map = byDay(txs, days, filter)
+  return days.map((date) => ({ date, ...sumFlows(map.get(date) ?? []) }))
+}
+
+/**
+ * Running net expense from the first day through each day. Computed on the running
+ * per-category totals, so the last point always equals the period total (summing
+ * per-day values would not when a refund lands on a different day than its purchase).
+ */
+export function cumulativeExpense(txs: StatTx[], days: DateKey[], filter: StatFilter = {}): number[] {
+  const map = byDay(txs, days, filter)
+  const net = new Map<string, number>()
+  return days.map((date) => {
+    for (const tx of map.get(date) ?? []) addNet(net, tx)
+    return clampedTotal(net)
+  })
 }
 
 /** Days of the period that have started (all of them once it's over) — the divisor for "rata-rata per hari". */
@@ -83,10 +121,4 @@ export function foldCategories(rows: { categoryId: string; amount: number }[], t
   if (rows.length <= top + 1) return rows
   const rest = rows.slice(top).reduce((s, r) => s + r.amount, 0)
   return [...rows.slice(0, top), { categoryId: OTHER_SLICE, amount: rest }]
-}
-
-/** Running total of daily values. */
-export function cumulative(values: number[]): number[] {
-  let sum = 0
-  return values.map((v) => (sum += v))
 }

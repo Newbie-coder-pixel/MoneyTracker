@@ -16,10 +16,11 @@ import { compareNewestFirst } from '../../db/transactions'
 import type { TransactionType } from '../../db/types'
 import { useT } from '../../i18n/useT'
 import { eachDay, formatDayLong, formatDayShort, todayKey } from '../../lib/dates'
-import { advancedFilterCount, filterFromParams, filterToParams, filterTransactions, groupByDay, type TxFilter } from '../../lib/filter'
+import { advancedFilterCount, filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, type TxFilter } from '../../lib/filter'
 import { formatNumber, formatRupiah, formatSignedRupiah, parseAmountInput } from '../../lib/money'
 import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, scheduledStart, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { summarizeRange, type RangeSummary } from '../../lib/periodSummary'
+import { sumFlows } from '../../lib/stats'
 import { computeBalances, totalBalance } from '../../lib/balance'
 import { summaryText, type SummaryText } from './summaryText'
 import { SelectField } from '../../components/SelectField'
@@ -30,6 +31,7 @@ import { useTransactionSheet } from './useTransactionSheet'
 
 const PAGE_SIZE = 50
 
+const MULTI_CATEGORIES = '__multi__'
 const TYPE_CHIPS: (TransactionType | undefined)[] = [undefined, 'expense', 'income', 'transfer', 'refund']
 
 export function HistoryPage() {
@@ -110,17 +112,11 @@ export function HistoryPage() {
     return () => observer.disconnect()
   }, [results])
 
-  const groups = useMemo(() => groupByDay(results?.slice(0, visible) ?? []), [results, visible])
-  const totals = useMemo(() => {
-    let expense = 0
-    let income = 0
-    for (const tx of results ?? []) {
-      if (tx.type === 'expense') expense += tx.amount
-      else if (tx.type === 'refund') expense -= tx.amount
-      else if (tx.type === 'income') income += tx.amount
-    }
-    return { expense: Math.max(0, expense), income }
-  }, [results])
+  // Day subtotals and the card both use the shared spending rule (`sumFlows`), so they
+  // match Statistik for the same transactions.
+  const allGroups = useMemo(() => groupByDay(results ?? []), [results])
+  const groups = useMemo(() => limitGroups(allGroups, visible), [allGroups, visible])
+  const totals = useMemo(() => sumFlows(results ?? []), [results])
 
   const advanced = advancedFilterCount(filter)
   const exportParams = new URLSearchParams()
@@ -197,9 +193,12 @@ export function HistoryPage() {
                 onClear={() => applyFilter({ ...filter, from: undefined, to: undefined })}
               />
             ) : null}
-            {filter.categoryId && (
-              <ActiveChip label={categories.get(filter.categoryId)?.name ?? t.common.category} onClear={() => applyFilter({ ...filter, categoryId: undefined })} />
-            )}
+            {filter.categoryIds?.length ? (
+              <ActiveChip
+                label={filter.categoryIds.length === 1 ? (categories.get(filter.categoryIds[0])?.name ?? t.common.category) : t.stats.categoryCount(filter.categoryIds.length)}
+                onClear={() => applyFilter({ ...filter, categoryIds: undefined })}
+              />
+            ) : null}
             {filter.walletId && <ActiveChip label={wallets.get(filter.walletId)?.name ?? t.common.wallet} onClear={() => applyFilter({ ...filter, walletId: undefined })} />}
             {(filter.min !== undefined || filter.max !== undefined) && (
               <ActiveChip
@@ -462,10 +461,12 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
       </div>
       <SelectField
         label={t.common.category}
-        value={draft.categoryId ?? ''}
-        onChange={(v) => setDraft({ ...draft, categoryId: v || undefined })}
+        value={draft.categoryIds?.length === 1 ? draft.categoryIds[0] : draft.categoryIds?.length ? MULTI_CATEGORIES : ''}
+        onChange={(v) => setDraft({ ...draft, categoryIds: v === MULTI_CATEGORIES ? filter.categoryIds : v ? [v] : undefined })}
         options={[
           { value: '', label: t.common.allCategories },
+          // Several categories only come from Statistik's "Lainnya" slice; keep them selectable as one choice.
+          ...(filter.categoryIds && filter.categoryIds.length > 1 ? [{ value: MULTI_CATEGORIES, label: t.stats.categoryCount(filter.categoryIds.length) }] : []),
           ...(['expense', 'income'] as const).flatMap((kind) =>
             categories
               .filter((c) => c.kind === kind)

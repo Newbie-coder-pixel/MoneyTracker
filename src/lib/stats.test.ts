@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '../db/types'
 import { weekPeriodOf } from './period'
-import { cumulative, dailyFlows, expenseByCategory, flowTotals } from './stats'
+import { cumulativeExpense, dailyFlows, expenseByCategory, flowTotals } from './stats'
 import { eachDay } from './dates'
 
 const tx = (over: Partial<Transaction>): Transaction => ({
@@ -70,9 +70,17 @@ describe('dailyFlows (acceptance: weekly bars sum to the week history)', () => {
   })
 })
 
-describe('cumulative', () => {
-  it('runs a total', () => {
-    expect(cumulative([1, 2, 3])).toEqual([1, 3, 6])
+describe('cumulativeExpense', () => {
+  it('runs a total that ends on the period total, even when a refund comes days after its purchase', () => {
+    const txs = [
+      tx({ amount: 100_000, categoryId: 'shop', date: '2026-09-28' }),
+      tx({ amount: 40_000, categoryId: 'food', date: '2026-09-29' }),
+      tx({ type: 'refund', amount: 60_000, categoryId: 'shop', date: '2026-09-30' }),
+      tx({ type: 'refund', amount: 90_000, categoryId: 'food', date: '2026-10-01' }), // bigger than food's spending
+    ]
+    const cum = cumulativeExpense(txs, eachDay(week.start, week.end))
+    expect(cum.slice(0, 4)).toEqual([100_000, 140_000, 80_000, 40_000])
+    expect(cum.at(-1)).toBe(flowTotals(txs, week).expense)
   })
 })
 

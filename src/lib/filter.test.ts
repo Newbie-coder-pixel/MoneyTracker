@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '../db/types'
-import { filterFromParams, filterToParams, filterTransactions, groupByDay } from './filter'
+import { filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups } from './filter'
 
 const tx = (over: Partial<Transaction>): Transaction => ({
   id: Math.random().toString(),
@@ -44,9 +44,9 @@ describe('filterTransactions', () => {
 
 describe('URL params round-trip', () => {
   it('preserves filters and unrelated params', () => {
-    const params = filterToParams({ q: 'kopi', categoryId: 'food', min: 1000 }, new URLSearchParams('add=expense'))
+    const params = filterToParams({ q: 'kopi', categoryIds: ['food'], min: 1000 }, new URLSearchParams('add=expense'))
     expect(params.get('add')).toBe('expense')
-    expect(filterFromParams(params)).toEqual({ q: 'kopi', categoryId: 'food', min: 1000, type: undefined, walletId: undefined, from: undefined, to: undefined, max: undefined })
+    expect(filterFromParams(params)).toEqual({ q: 'kopi', categoryIds: ['food'], min: 1000, type: undefined, walletId: undefined, from: undefined, to: undefined, max: undefined })
   })
 
   it('ignores unknown types', () => {
@@ -66,5 +66,31 @@ describe('groupByDay', () => {
       ['2026-09-29', 25_000, 100],
       ['2026-09-28', 4_000, 0],
     ])
+  })
+})
+
+describe('several categories', () => {
+  it('round-trips through the URL and matches any of them', () => {
+    const params = filterToParams({ categoryIds: ['food', 'transport'] })
+    expect(params.get('cat')).toBe('food,transport')
+    const filter = filterFromParams(params)
+    expect(filter.categoryIds).toEqual(['food', 'transport'])
+    const txs = [tx({ categoryId: 'food' }), tx({ categoryId: 'transport' }), tx({ categoryId: 'fun' }), tx({ type: 'transfer' })]
+    expect(filterTransactions(txs, filter, () => undefined)).toHaveLength(2)
+  })
+})
+
+describe('limitGroups', () => {
+  it('cuts the list but keeps each day\'s full subtotal', () => {
+    const groups = groupByDay([
+      tx({ date: '2026-09-29', amount: 1_000, categoryId: 'a' }),
+      tx({ date: '2026-09-29', amount: 2_000, categoryId: 'a' }),
+      tx({ date: '2026-09-28', amount: 5_000, categoryId: 'a' }),
+    ])
+    const shown = limitGroups(groups, 1)
+    expect(shown).toHaveLength(1)
+    expect(shown[0].txs).toHaveLength(1)
+    expect(shown[0].expense).toBe(3_000)
+    expect(limitGroups(groups, 10)).toEqual(groups)
   })
 })

@@ -34,7 +34,7 @@ export function scopeRange(scope: HistoryScope): { from?: DateKey; to?: DateKey 
  * A wallet filter is fine: the balances are then that wallet's.
  */
 export function balanceRange(scope: HistoryScope, filter: TxFilter): { start: DateKey; end: DateKey } | null {
-  if (filter.q || filter.type || filter.categoryId || filter.min !== undefined || filter.max !== undefined) return null
+  if (filter.q || filter.type || filter.categoryIds?.length || filter.min !== undefined || filter.max !== undefined) return null
   const { from, to } = scopeRange(scope)
   return from && to && from <= to ? { start: from, end: to } : null
 }

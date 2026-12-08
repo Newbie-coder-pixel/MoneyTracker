@@ -9,6 +9,7 @@ import { foldCategories, OTHER_SLICE } from '../../lib/stats'
 import { Card, ChartTooltip } from './chartParts'
 import { reducedMotion } from './motion'
 import { useChartColors } from './useChartColors'
+import { categoryDrillPath } from './drill'
 import { useT } from '../../i18n/useT'
 
 const OTHER_COLOR = '#78716c'
@@ -40,12 +41,11 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
     }
   })
 
+  // The folded slice opens the categories it holds, not every expense.
   const drill = (categoryId: string) => {
-    const params = new URLSearchParams({ from: period.start, to: period.end })
-    if (categoryId !== OTHER_SLICE) params.set('cat', categoryId)
-    params.set('type', 'expense')
-    if (walletId) params.set('wallet', walletId)
-    navigate(`/riwayat?${params}`)
+    const shown = new Set(slices.map((s) => s.categoryId))
+    const ids = categoryId === OTHER_SLICE ? rows.filter((r) => !shown.has(r.categoryId)).map((r) => r.categoryId) : [categoryId]
+    navigate(categoryDrillPath(period, ids, walletId))
   }
 
   if (!rows.length) {

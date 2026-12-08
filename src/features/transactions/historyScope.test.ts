@@ -29,7 +29,7 @@ describe('Riwayat scope', () => {
     expect(balanceRange(period, { walletId: 'cash' })).not.toBeNull()
     expect(balanceRange(period, { q: 'kopi' })).toBeNull()
     expect(balanceRange(period, { type: 'expense' })).toBeNull()
-    expect(balanceRange(period, { categoryId: 'cat-food' })).toBeNull()
+    expect(balanceRange(period, { categoryIds: ['cat-food'] })).toBeNull()
     expect(balanceRange(period, { min: 0 })).toBeNull()
     expect(balanceRange({ kind: 'all' }, {})).toBeNull()
     expect(balanceRange({ kind: 'custom', from: '2026-12-01' }, {})).toBeNull()

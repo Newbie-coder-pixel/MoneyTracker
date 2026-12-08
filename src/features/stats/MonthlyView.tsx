@@ -5,7 +5,7 @@ import { TOTAL_BUDGET_ID } from '../../db/types'
 import { eachDay, formatDayLong, todayKey } from '../../lib/dates'
 import { formatCompact, formatRupiah } from '../../lib/money'
 import { monthPeriodByKey, monthPeriodName, monthPeriodOf, monthPeriodShortName, percentChange, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
-import { cumulative, dailyFlows, elapsedDays, expenseByCategory, flowTotals } from '../../lib/stats'
+import { cumulativeExpense, elapsedDays, expenseByCategory, flowTotals } from '../../lib/stats'
 import { summarizeRange } from '../../lib/periodSummary'
 import { CategoryBreakdown } from './CategoryBreakdown'
 import { Card, ChangeBadge, ChartTooltip, Legend } from './chartParts'
@@ -37,8 +37,8 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
 
     // Cumulative spend by day-of-period, with last month aligned by index (FR-5.2).
     const thisDays = eachDay(period.start, period.end)
-    const thisCum = cumulative(dailyFlows(txs, thisDays, filter).map((d) => d.expense))
-    const prevCum = cumulative(dailyFlows(txs, eachDay(previous.start, previous.end), filter).map((d) => d.expense))
+    const thisCum = cumulativeExpense(txs, thisDays, filter)
+    const prevCum = cumulativeExpense(txs, eachDay(previous.start, previous.end), filter)
     const line = thisDays.map((date, i) => ({
       day: i + 1,
       date,
