@@ -7,7 +7,6 @@ Aplikasi pencatat keuangan harian berbentuk PWA: tanpa login, offline, semua dat
 ```bash
 npm install
 npm run dev          # buka http://localhost:5173
-npm run dev -- --host   # agar bisa dibuka dari HP di Wi-Fi yang sama
 ```
 
 Perintah lain: `npm test` (unit test), `npm run lint`, `npm run typecheck`, `npm run build`, `npm run preview`.
