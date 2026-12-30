@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, ArchiveRestore, ArrowLeftRight, CircleMinus, CreditCard, Pencil, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
 import { PageLoading } from '../../components/PageLoading'
@@ -9,11 +9,13 @@ import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, ConfirmButton, Field } from '../../components/Pickers'
 import { Sheet } from '../../components/Sheet'
 import { showToast } from '../../components/toast'
+import { WarningNote } from '../../components/WarningNote'
 import { useCategoryMap, useWalletMap } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { compareNewestFirst, createAdjustment } from '../../db/transactions'
 import type { Wallet } from '../../db/types'
 import { archiveBlocker, archiveWallet, canDeleteWallet, deleteWallet, unarchiveWallet } from '../../db/wallets'
+import { FROM_PARENT, useBackTo } from '../../hooks/useBack'
 import { useToday } from '../../hooks/useToday'
 import { adjustmentFor, computeBalances } from '../../lib/balance'
 import { cardStatement, limitUsage } from '../../lib/creditCard'
@@ -26,7 +28,7 @@ import { useT } from '../../i18n/useT'
 
 export function WalletDetailPage() {
   const { id = '' } = useParams()
-  const navigate = useNavigate()
+  const backToList = useBackTo('/lainnya/dompet')
   const sheet = useTransactionSheet()
   const categories = useCategoryMap()
   const wallets = useWalletMap()
@@ -89,7 +91,7 @@ export function WalletDetailPage() {
         title={wallet.name}
         back
         actions={
-          <Link to={`/lainnya/dompet/${wallet.id}/ubah`} aria-label={m.edit} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
+          <Link to={`/lainnya/dompet/${wallet.id}/ubah`} state={FROM_PARENT} aria-label={m.edit} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Pencil className="size-5" aria-hidden="true" />
           </Link>
         }
@@ -111,6 +113,8 @@ export function WalletDetailPage() {
           </p>
           {!isCredit && balance < 0 && <p className="mt-1 text-sm text-warning">{m.negativeHint}</p>}
         </section>
+
+        {wallet.initialDate > today && <WarningNote>{m.futureOpeningNote(formatDayShortYear(wallet.initialDate))}</WarningNote>}
 
         {isCredit && (
           <section className="space-y-3 rounded-xl border border-border bg-surface p-4">
@@ -234,7 +238,7 @@ export function WalletDetailPage() {
                 </>
               }
               confirmLabel={t.common.tapAgainToDelete}
-              onConfirm={() => run(() => deleteWallet(wallet.id), m.deleted, () => navigate('/lainnya/dompet', { replace: true }))}
+              onConfirm={() => run(() => deleteWallet(wallet.id), m.deleted, backToList)}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
             />
           )}

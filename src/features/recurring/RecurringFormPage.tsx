@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
 import { PageLoading } from '../../components/PageLoading'
@@ -13,6 +13,7 @@ import { useCategories, useWallets } from '../../db/hooks'
 import { deleteRecurring, processRecurring, saveRecurring } from '../../db/recurring'
 import { db } from '../../db/schema'
 import type { Frequency, Recurring, RecurringTemplate } from '../../db/types'
+import { useBackTo } from '../../hooks/useBack'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { isoWeekday, parseDateKey, toDateKey } from '../../lib/dates'
 import { describeSchedule } from '../../lib/recurring'
@@ -39,7 +40,7 @@ export function RecurringFormPage() {
 const FREQUENCIES: Frequency[] = ['daily', 'weekly', 'monthly', 'yearly']
 
 function RecurringForm({ existing }: { existing?: Recurring }) {
-  const navigate = useNavigate()
+  const backToList = useBackTo('/lainnya/rutin')
   const t = useT()
   const m = t.recurring
   const categories = useCategories() ?? []
@@ -107,7 +108,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
     await refreshReminders()
     schedulePushUpdate()
     showToast(existing ? m.updated : created + pending ? m.savedProcessed(created + pending) : m.saved)
-    navigate('/lainnya/rutin', { replace: true })
+    await backToList()
   }
 
   return (
@@ -279,7 +280,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
               await refreshReminders()
               schedulePushUpdate()
               showToast(m.deleted)
-              navigate('/lainnya/rutin', { replace: true })
+              await backToList()
             }}
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
           />

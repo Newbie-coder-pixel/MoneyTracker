@@ -1,6 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useBack } from '../hooks/useBack'
 import { useT } from '../i18n/useT'
 
 type AppHeaderProps = {
@@ -14,11 +14,8 @@ type AppHeaderProps = {
 }
 
 export function AppHeader({ title, eyebrow, back = false, actions }: AppHeaderProps) {
-  const navigate = useNavigate()
-  const location = useLocation()
+  const goBack = useBack()
   const t = useT()
-  // A sub-page opened directly (refresh, bookmark) has no in-app history; go to Lainnya instead of leaving the app.
-  const goBack = () => (location.key === 'default' ? navigate('/lainnya', { replace: true }) : navigate(-1))
 
   return (
     <header className="glass-panel sticky top-0 z-20 border-b border-border pt-[env(safe-area-inset-top)]">

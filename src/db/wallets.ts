@@ -4,12 +4,14 @@ import { isActiveSchedule } from '../lib/recurring'
 import { t } from '../i18n'
 import { newId } from './ids'
 import { db } from './schema'
-import type { DateKey, TransactionType, Wallet } from './types'
+import type { DateKey, Transaction, TransactionType, Wallet } from './types'
 
 export type WalletDraft = Omit<Wallet, 'id' | 'createdAt' | 'archived' | 'order'>
 
-export async function saveWallet(draft: WalletDraft, existingId?: string): Promise<string> {
+export async function saveWallet(draft: WalletDraft, existingId?: string, today = todayKey()): Promise<string> {
   if (!draft.name.trim()) throw new Error(t().errors.walletNameRequired)
+  // The opening balance counts from today on, whatever its date (FR-3.2).
+  if (draft.initialDate > today) throw new Error(t().errors.futureOpeningDate)
   const clean: WalletDraft = {
     ...draft,
     name: draft.name.trim(),
@@ -70,6 +72,18 @@ export async function walletBlocker({ type, walletId, toWalletId = '' }: { type:
     if (wallet.archived) return t().errors.walletArchived(wallet.name)
   }
   return null
+}
+
+/**
+ * The archived wallets these transactions belong to that aren't empty, with today's balance.
+ * Changing an old transaction there can leave money nobody sees any more (FR-3.8).
+ */
+export async function archivedWithBalance(rows: Pick<Transaction, 'walletId' | 'toWalletId'>[], today = todayKey()): Promise<{ wallet: Wallet; balance: number }[]> {
+  const ids = new Set(rows.flatMap((tx) => [tx.walletId, tx.toWalletId]))
+  const archived = (await db.wallets.toArray()).filter((w) => w.archived && ids.has(w.id))
+  if (!archived.length) return []
+  const balances = computeBalances(archived, await db.transactions.toArray(), today)
+  return archived.map((wallet) => ({ wallet, balance: balances.get(wallet.id) ?? 0 })).filter(({ balance }) => balance !== 0)
 }
 
 export async function archiveWallet(id: string): Promise<void> {

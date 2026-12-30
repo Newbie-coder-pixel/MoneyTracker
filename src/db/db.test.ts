@@ -161,6 +161,19 @@ describe('wallet rules (FR-3.8)', () => {
     expect(await canDeleteWallet('gopay')).toBe(false)
   })
 
+  it('refuses an opening date after today, for a new wallet and when editing one', async () => {
+    const { saveWallet } = await import('./wallets')
+    const draft = { name: 'Tabungan', type: 'bank' as const, color: '', icon: '', initialBalance: 700_000, includeInTotal: true }
+    await expect(saveWallet({ ...draft, initialDate: '2026-12-04' }, undefined, '2026-12-03')).rejects.toThrow('setelah hari ini')
+    expect(await db.wallets.count()).toBe(1)
+    const id = await saveWallet({ ...draft, initialDate: '2026-12-03' }, undefined, '2026-12-03')
+
+    // The day after, 4 December is fine; a later one still isn't, and changes nothing.
+    await saveWallet({ ...draft, initialDate: '2026-12-04' }, id, '2026-12-04')
+    await expect(saveWallet({ ...draft, name: 'Lain', initialDate: '2026-12-05' }, id, '2026-12-04')).rejects.toThrow('setelah hari ini')
+    expect(await db.wallets.get(id)).toMatchObject({ name: 'Tabungan', initialDate: '2026-12-04' })
+  })
+
   it('blocks archiving a credit card with debt', async () => {
     const { archiveBlocker } = await import('./wallets')
     await db.wallets.add({ ...(await db.wallets.get(CASH_WALLET_ID))!, id: 'cc', type: 'credit' })
@@ -232,6 +245,16 @@ describe('backup & restore (acceptance: backup → delete all → restore)', () 
     expect(computeBalances(await db.wallets.toArray(), await db.transactions.toArray(), todayKey())).toEqual(before)
     expect((await db.settings.get('monthStartDay'))?.value).toBe(25)
     expect((await db.settings.get('pushClientId'))?.value).toBe('device-a')
+  })
+
+  it.each(['replace', 'merge'] as const)('restores a wallet with an opening date in the future as it is (%s)', async (mode) => {
+    const { exportBackup, restoreBackup } = await import('./backup')
+    const { checkBackup } = await import('../lib/backup')
+    const file = JSON.parse(JSON.stringify(await exportBackup()))
+    file.data.wallets.push({ ...file.data.wallets[0], id: 'tabungan', name: 'Tabungan', initialBalance: 700_000, initialDate: '2999-01-01' })
+    expect(checkBackup(file, file.schemaVersion).ok).toBe(true)
+    await restoreBackup(file, mode)
+    expect(await db.wallets.get('tabungan')).toMatchObject({ initialBalance: 700_000, initialDate: '2999-01-01' })
   })
 
   it('merge skips existing ids and colliding budgets', async () => {

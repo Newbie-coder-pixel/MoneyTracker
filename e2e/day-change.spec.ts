@@ -25,8 +25,6 @@ async function addDailySchedule(page: Page, name: string, start: string) {
   await page.getByRole('radio', { name: /Otomatis/ }).click()
   await page.getByRole('button', { name: 'Simpan jadwal' }).click()
   await expect(page.getByText('Jadwal disimpan')).toBeVisible()
-  // The list is in the history twice (before and after the form), so two steps back to the tabs.
-  await page.getByRole('button', { name: 'Kembali' }).click()
   await page.getByRole('button', { name: 'Kembali' }).click()
   await page.getByRole('link', { name: 'Beranda' }).click()
 }

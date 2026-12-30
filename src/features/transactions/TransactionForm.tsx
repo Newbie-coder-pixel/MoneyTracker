@@ -10,16 +10,10 @@ import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
 import { deleteCategory, findCategoryByName, findOrCreateCategory, isOtherCategory } from '../../db/categories'
 import { useBalances, useCategoriesByUsage } from '../../db/hooks'
-import {
-  deleteTransaction,
-  duplicateTransaction,
-  restoreTransactions,
-  saveTransaction,
-  type TransactionDraft,
-} from '../../db/transactions'
+import { duplicateTransaction, saveTransaction, type TransactionDraft } from '../../db/transactions'
 import type { Transaction, Wallet } from '../../db/types'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
-import { countsInBalance } from '../../lib/balance'
+import { balanceWarnings } from '../../lib/balance'
 import { formatDayShort, formatDayShortYear, formatRelativeDay, toDateKey, toTimeKey } from '../../lib/dates'
 import { addCapped, formatNumber, formatRupiah, parseAmountInput } from '../../lib/money'
 import { PICKER_COLORS } from '../../lib/palette'
@@ -29,6 +23,7 @@ import { t } from '../../i18n'
 import { useT } from '../../i18n/useT'
 import { announceBudgetAlerts } from '../budgets/announce'
 import type { AddKind } from './addSheetParam'
+import { deleteWithUndo } from './deleteWithUndo'
 import { firstStep, needsNewCategory as needsNewCategoryFor, nextStep, stepAfterCategory, stepsFor, type Step } from './formSteps'
 import { ScheduledTag } from './TransactionRow'
 
@@ -132,19 +127,14 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     setCategoryId(undefined)
   }
 
-  // Yellow warning before a non-credit wallet goes negative (FR-3.9).
-  const negativeWarning = useMemo(() => {
-    if (!balances || !(type === 'expense' || type === 'transfer')) return null
-    const wallet = wallets.find((w) => w.id === walletId)
-    // No change to warn about while it is "Terjadwal" or before the opening balance.
-    if (!wallet || wallet.type === 'credit' || !countsInBalance(wallet, date, today)) return null
-    let balance = balances.balances.get(walletId) ?? 0
-    // Editing: undo the original transaction's effect on this wallet first, if it had any.
-    if (existing && existing.walletId === walletId && (existing.type === 'expense' || existing.type === 'transfer') && countsInBalance(wallet, existing.date, today))
-      balance += existing.amount + (existingFee?.amount ?? 0)
-    const after = balance - amount - (isTransfer ? adminFee : 0)
-    return after < 0 && amount > 0 ? m.negativeWarning(wallet.name, formatRupiah(after)) : null
-  }, [balances, type, wallets, walletId, date, today, existing, existingFee, amount, isTransfer, adminFee, m])
+  // Yellow warnings before a wallet goes negative (FR-3.9) or an archived one isn't left empty (FR-3.8).
+  const warnings = useMemo(() => {
+    if (!balances || amount <= 0) return []
+    const original = [existing, existingFee].filter((tx) => tx !== undefined)
+    const next = [{ type, amount, walletId, toWalletId: isTransfer ? toWalletId : undefined, date }]
+    if (isTransfer && adminFee > 0) next.push({ type: 'expense', amount: adminFee, walletId, toWalletId: undefined, date })
+    return balanceWarnings(wallets, balances.balances, original, next, today)
+  }, [balances, wallets, existing, existingFee, type, amount, walletId, isTransfer, toWalletId, date, adminFee, today])
 
   const save = async () => {
     if (saving) return
@@ -182,9 +172,8 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
 
   const remove = async () => {
     if (!existing) return
-    const removed = await deleteTransaction(existing.id)
+    await deleteWithUndo(existing.id)
     onDone()
-    showToast(m.deleted, { duration: 5000, action: { label: m.undo, onClick: () => void restoreTransactions(removed) } })
   }
 
   const duplicate = async () => {
@@ -502,7 +491,9 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
               {openedLater.map((w) => (
                 <WarningNote key={w.id}>{m.beforeOpening(w.name, formatDayShortYear(w.initialDate))}</WarningNote>
               ))}
-              {negativeWarning && <WarningNote>{negativeWarning}</WarningNote>}
+              {warnings.map(({ wallet, balance, kind }) => (
+                <WarningNote key={wallet.id}>{(kind === 'archived' ? m.archivedWarning : m.negativeWarning)(wallet.name, formatRupiah(balance))}</WarningNote>
+              ))}
 
               {error && (
                 <p role="alert" className="rounded-xl border border-expense/30 bg-expense-soft px-4 py-3 text-sm font-medium text-expense">

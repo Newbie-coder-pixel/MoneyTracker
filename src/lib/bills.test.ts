@@ -84,6 +84,12 @@ describe('upcomingBills', () => {
       expect(list([...txs, pay(1_000_000, '2026-11-01')], '2026-11-01')).toEqual([['2026-11-03', 300_000, false, false]])
     })
 
+    it('are not lowered by a refund for something bought after the statement', () => {
+      const newer = { ...spend(300_000, '2026-09-27'), categoryId: 'shop' }
+      const refund = { ...newer, type: 'refund' as const, date: '2026-09-28' }
+      expect(list([spend(1_000_000, '2026-09-10'), newer, refund], '2026-09-29')).toEqual([['2026-10-03', 1_000_000, false, false]])
+    })
+
     it('come first and have a key of their own', () => {
       const bills = upcomingBills(
         { recurring: [kos], handled: new Set(), cards: [card], txs: [spend(1_000_000, '2026-08-10'), spend(300_000, '2026-09-10')] },

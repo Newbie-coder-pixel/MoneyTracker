@@ -1,4 +1,5 @@
 import type { DateKey, Transaction, Wallet } from '../db/types'
+import { maxKey } from './dates'
 
 type BalanceTx = Pick<Transaction, 'type' | 'amount' | 'walletId' | 'toWalletId' | 'date'>
 type BalanceWallet = Pick<Wallet, 'id' | 'initialBalance' | 'initialDate'>
@@ -47,6 +48,50 @@ export function computeBalances(wallets: BalanceWallet[], txs: BalanceTx[], asOf
     }
   }
   return balances
+}
+
+export interface BalanceWarning<W> {
+  wallet: W
+  /** Its balance once the transaction is saved. */
+  balance: number
+  /** `negative`: a non-credit wallet below 0 (FR-3.9). `archived`: an archived wallet that isn't empty (FR-3.8). */
+  kind: 'negative' | 'archived'
+}
+
+/**
+ * What to say before a transaction is saved, for every wallet it touches; one warning per wallet.
+ * `original` is what is stored now (empty for a new one) and `next` what is about to be, each with
+ * its admin fee. The original is undone completely first, whatever its type, wallets and date, so
+ * a wallet the edit only takes money out of is named too.
+ */
+export function balanceWarnings<W extends BalanceWallet & Pick<Wallet, 'type' | 'archived'>>(
+  wallets: W[],
+  balances: Map<string, number>,
+  original: BalanceTx[],
+  next: BalanceTx[],
+  today: DateKey,
+): BalanceWarning<W>[] {
+  const touched = new Set([...original, ...next].flatMap((tx) => [tx.walletId, tx.toWalletId]))
+  // Starting from 0, a balance is just what these transactions add to it or take from it.
+  const empty = wallets.filter((w) => touched.has(w.id)).map((w) => ({ ...w, initialBalance: 0 }))
+  const undo = computeBalances(empty, original, today)
+  const add = computeBalances(empty, next, today)
+  const addLater = computeBalances(empty, next, next.reduce((day, tx) => maxKey(day, tx.date), today))
+
+  return wallets.flatMap((wallet): BalanceWarning<W>[] => {
+    if (!touched.has(wallet.id)) return []
+    const now = balances.get(wallet.id) ?? 0
+    const without = now - (undo.get(wallet.id) ?? 0)
+    const balance = without + (add.get(wallet.id) ?? 0)
+    if (wallet.archived) {
+      // Nothing else goes into an archived wallet, so a "Terjadwal" transaction counts as well.
+      const left = balance || without + (addLater.get(wallet.id) ?? 0)
+      return left === 0 ? [] : [{ wallet, balance: left, kind: 'archived' }]
+    }
+    // Money coming into a wallet that was below 0 already is nothing to warn about.
+    const losesMoney = balance < without || balance < now
+    return wallet.type !== 'credit' && balance < 0 && losesMoney ? [{ wallet, balance, kind: 'negative' }] : []
+  })
 }
 
 type TotalWallet = Pick<Wallet, 'id' | 'type' | 'includeInTotal' | 'archived'>

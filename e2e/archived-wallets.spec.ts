@@ -1,16 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { onboard, typeAmount } from './helpers.ts'
-
-/** Adds a bank wallet and ends on its page; returns that page's address. */
-async function addWallet(page: Page, name: string, balance: number): Promise<string> {
-  await page.goto('/lainnya/dompet/baru')
-  await page.getByRole('button', { name: 'Bank', exact: true }).click()
-  await page.getByPlaceholder('Misal: GoPay, BCA').fill(name)
-  await page.locator('input[inputmode="numeric"]').first().fill(String(balance))
-  await page.getByRole('button', { name: 'Simpan' }).click()
-  await expect(page.getByRole('heading', { name })).toBeVisible()
-  return page.url()
-}
+import { addWallet, onboard, typeAmount } from './helpers.ts'
 
 const archive = (page: Page) => page.getByRole('button', { name: 'Arsipkan' })
 
@@ -107,7 +96,8 @@ test('a wallet picked on one waiting item is dropped once the schedule has moved
   await expect(page.getByRole('main')).toContainText('GoPayRp 0')
 })
 
-test('Duplikat refuses a transaction of an archived wallet and says why', async ({ page }) => {
+/** BCA with Rp 25.000, all of it spent, then archived. Ends on its page. */
+async function archivedBca(page: Page) {
   await onboard(page, 1_000_000)
   const bca = await addWallet(page, 'BCA', 25_000)
   await page.getByRole('button', { name: 'Catat' }).click()
@@ -118,8 +108,51 @@ test('Duplikat refuses a transaction of an archived wallet and says why', async 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await archive(page).click()
   await expect(page.getByText('Dompet diarsipkan')).toBeVisible()
-
   await page.goto(bca)
+}
+
+test('editing an old transaction in an archived wallet warns before it leaves a balance there', async ({ page }) => {
+  await archivedBca(page)
+  const main = page.getByRole('main')
+  const sheet = page.getByRole('dialog')
+  const warning = (balance: string) => sheet.getByText(`Dompet BCA sudah diarsipkan, tapi saldonya akan menjadi ${balance}, bukan Rp 0.`)
+  await main.getByRole('button', { name: /^Kesehatan/ }).click()
+
+  // As it is, BCA stays at Rp 0; a note changes nothing about that.
+  await sheet.getByLabel('Catatan').fill('Obat')
+  await expect(sheet.getByText(/sudah diarsipkan/)).toHaveCount(0)
+
+  // A lower amount leaves the difference behind.
+  await sheet.getByRole('button', { name: /^Nominal/ }).click()
+  await page.getByRole('button', { name: 'Reset nominal' }).click()
+  await typeAmount(page, 10_000)
+  await page.getByRole('button', { name: /Lanjut/ }).click()
+  await expect(warning('Rp 15.000')).toBeVisible()
+
+  // Moved to another wallet, all of it comes back.
+  await sheet.getByRole('button', { name: /^Dompet/ }).click()
+  await page.getByRole('option', { name: /Cash/ }).click()
+  await expect(warning('Rp 25.000')).toBeVisible()
+
+  // It is a warning, not a block, and it tells the truth.
+  await sheet.getByRole('button', { name: /Simpan/ }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(main).toContainText('Bank · diarsipkanSaldoRp 25.000')
+})
+
+test('deleting an old transaction in an archived wallet says what that leaves there', async ({ page }) => {
+  await archivedBca(page)
+  const main = page.getByRole('main')
+  await main.getByRole('button', { name: /^Kesehatan/ }).click()
+  await page.getByRole('button', { name: /Hapus/ }).click()
+  await expect(page.getByText('Transaksi dihapus. Saldo dompet BCA yang diarsipkan sekarang Rp 25.000.')).toBeVisible()
+  await expect(main).toContainText('Bank · diarsipkanSaldoRp 25.000')
+  await page.getByRole('button', { name: 'Urungkan' }).click()
+  await expect(main).toContainText('Bank · diarsipkanSaldoRp 0')
+})
+
+test('Duplikat refuses a transaction of an archived wallet and says why', async ({ page }) => {
+  await archivedBca(page)
   const rows = page.getByRole('main').getByRole('button', { name: /^Kesehatan/ })
   await rows.click()
   await page.getByRole('button', { name: 'Duplikat' }).click()

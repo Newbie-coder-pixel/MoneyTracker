@@ -4,15 +4,14 @@ import { AsyncButton } from '../../components/AsyncButton'
 import { Sheet } from '../../components/Sheet'
 import { Spinner } from '../../components/Spinner'
 import { useDelayed } from '../../components/useDelayed'
-import { showToast } from '../../components/toast'
 import { useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { useSettings } from '../../db/settings'
-import { deleteTransaction, restoreTransactions } from '../../db/transactions'
 import type { Transaction } from '../../db/types'
 import { formatDayLong } from '../../lib/dates'
 import { formatSignedRupiah } from '../../lib/money'
 import { useT } from '../../i18n/useT'
+import { deleteWithUndo } from './deleteWithUndo'
 import { TransactionForm } from './TransactionForm'
 import { useTransactionSheet } from './useTransactionSheet'
 
@@ -78,9 +77,8 @@ export function TransactionSheet() {
 function AdjustmentDetail({ tx, walletName, onDone }: { tx: Transaction; walletName?: string; onDone: () => void }) {
   const t = useT()
   const remove = async () => {
-    const removed = await deleteTransaction(tx.id)
+    await deleteWithUndo(tx.id)
     onDone()
-    showToast(t.transaction.deleted, { duration: 5000, action: { label: t.transaction.undo, onClick: () => void restoreTransactions(removed) } })
   }
   return (
     <div className="space-y-4">

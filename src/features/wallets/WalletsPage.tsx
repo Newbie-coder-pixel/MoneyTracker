@@ -6,6 +6,8 @@ import { PageLoading } from '../../components/PageLoading'
 import { IconBadge } from '../../components/IconBadge'
 import { useBalances } from '../../db/hooks'
 import type { Wallet } from '../../db/types'
+import { FROM_PARENT } from '../../hooks/useBack'
+import { useToday } from '../../hooks/useToday'
 import { formatRupiah } from '../../lib/money'
 import { WALLET_TYPES } from './walletTypes'
 import { useT } from '../../i18n/useT'
@@ -37,7 +39,7 @@ export function WalletsPage() {
         title={t.wallets.title}
         back
         actions={
-          <Link to="/lainnya/dompet/baru" className="flex min-h-11 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary">
+          <Link to="/lainnya/dompet/baru" state={FROM_PARENT} className="flex min-h-11 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary">
             <Plus className="size-4" aria-hidden="true" /> {t.common.add}
           </Link>
         }
@@ -99,16 +101,18 @@ export function WalletsPage() {
 
 function WalletRow({ wallet, balance }: { wallet: Wallet; balance: number }) {
   const negative = balance < 0 && wallet.type !== 'credit'
+  const today = useToday()
   const t = useT()
   return (
     <li className="flex items-center">
-      <Link to={`/lainnya/dompet/${wallet.id}`} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 active:bg-surface-muted">
+      <Link to={`/lainnya/dompet/${wallet.id}`} state={FROM_PARENT} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 active:bg-surface-muted">
         <IconBadge icon={wallet.icon} color={wallet.color} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold">{wallet.name}</span>
           <span className="block text-xs text-text-muted">
             {!wallet.includeInTotal ? t.wallets.notInTotal : negative ? t.wallets.negative : wallet.type === 'credit' && balance < 0 ? t.wallets.debt : ''}
           </span>
+          {wallet.initialDate > today && <span className="block text-xs font-medium text-warning">{t.wallets.futureOpening}</span>}
         </span>
         <span className={`shrink-0 font-semibold tabular-nums ${negative || (wallet.type === 'credit' && balance < 0) ? 'text-expense' : ''}`}>
           {formatRupiah(balance)}

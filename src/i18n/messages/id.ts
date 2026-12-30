@@ -227,6 +227,9 @@ export const id = {
     hour: 'Jam',
     note: 'Catatan',
     negativeWarning: (wallet: string, amount: string) => `Saldo ${wallet} akan menjadi ${amount}`,
+    archivedWarning: (wallet: string, amount: string) => `Dompet ${wallet} sudah diarsipkan, tapi saldonya akan menjadi ${amount}, bukan Rp 0.`,
+    /** Follows `deleted` in the toast. */
+    leftInArchived: (wallet: string, amount: string) => `Saldo dompet ${wallet} yang diarsipkan sekarang ${amount}.`,
     beforeOpening: (wallet: string, date: string) => `Tanggal ini sebelum saldo awal ${wallet} (${date}), jadi saldo ${wallet} tidak berubah.`,
     newCategoryFailed: 'Kategori baru gagal dibuat',
     saved: 'Tersimpan',
@@ -248,6 +251,7 @@ export const id = {
 
   errors: {
     walletNameRequired: 'Nama dompet wajib diisi',
+    futureOpeningDate: 'Tanggal saldo awal tidak boleh setelah hari ini.',
     walletNotFound: 'Dompet tidak ditemukan',
     oneActiveWallet: 'Minimal harus ada satu dompet aktif',
     payCardFirst: 'Lunasi utang kartu ini dulu sebelum diarsipkan',
@@ -433,6 +437,7 @@ export const id = {
     debt: 'Utang',
     notInTotal: 'Tidak dihitung di saldo total',
     negative: 'Saldo minus',
+    futureOpening: 'Tanggal saldo awal belum tiba',
     groups: { cash: 'Tunai & Dompet Digital', bank: 'Rekening Bank', credit: 'Kartu Kredit' },
     types: { cash: 'Cash', ewallet: 'E-wallet', bank: 'Bank', credit: 'Kartu kredit' },
     notFound: 'Dompet tidak ditemukan.',
@@ -441,6 +446,7 @@ export const id = {
     currentDebt: 'Utang saat ini',
     balance: 'Saldo',
     negativeHint: 'Saldo minus. Cek lagi catatanmu atau sesuaikan saldo.',
+    futureOpeningNote: (date: string) => `Tanggal saldo awal dompet ini (${date}) belum tiba, padahal saldonya sudah dihitung hari ini. Perbaiki tanggalnya lewat Ubah dompet.`,
     limitUsage: 'Penggunaan limit',
     limitLeft: 'Sisa limit {left} dari {limit}',
     lastStatement: 'Tagihan periode terakhir',
@@ -483,6 +489,7 @@ export const id = {
     initialDebtHint: 'Tagihan yang sudah ada saat mulai mencatat.',
     initialDate: 'Tanggal saldo awal',
     initialDateHint: 'Transaksi sebelum tanggal ini tidak mengubah saldo dompet.',
+    futureOpeningForm: 'Tanggal ini belum tiba, padahal saldonya langsung dihitung. Pilih hari ini atau sebelumnya.',
     limit: 'Limit kartu',
     statementDay: 'Tanggal cetak tagihan',
     dueDay: 'Jatuh tempo',

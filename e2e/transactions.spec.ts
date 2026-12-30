@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { onboard, typeAmount } from './helpers.ts'
+import { expect, test, type Page } from '@playwright/test'
+import { addWallet, onboard, typeAmount } from './helpers.ts'
 
 test('an expense in a new "Lainnya" category lowers the balance and survives a reload', async ({ page }) => {
   await onboard(page, 500_000)
@@ -71,4 +71,64 @@ test('a date before the opening balance warns that the balance will not change',
   const main = page.getByRole('main')
   await expect(main).toContainText('Bulan ini-Rp 30.000')
   await expect(main).toContainText('CashRp 500.000')
+})
+
+async function add(page: Page, kind: 'Pemasukan' | 'Pengeluaran' | 'Transfer', category: string | null, amount: number) {
+  await page.goto('/')
+  await page.getByRole('main').getByRole('button', { name: kind, exact: true }).click()
+  if (category) await page.getByRole('button', { name: category, exact: true }).click()
+  await typeAmount(page, amount)
+  await page.getByRole('button', { name: /Lanjut/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: category ? 'Simpan' : 'Transfer', exact: true }).last().click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
+test('an edit warns with the balance it really leaves, and names every wallet that goes below 0', async ({ page }) => {
+  await onboard(page, 100_000)
+  await addWallet(page, 'BCA', 0)
+  await add(page, 'Pemasukan', 'Gaji', 500_000)
+  await add(page, 'Pengeluaran', 'Kesehatan', 550_000) // Cash is at Rp 50.000 now
+  const main = page.getByRole('main')
+  const sheet = page.getByRole('dialog')
+  const warnings = sheet.getByText(/akan menjadi/)
+  await main.getByRole('button', { name: /^Gaji/ }).click()
+  await expect(sheet.getByText('Langkah 3 dari 3')).toBeVisible()
+  await expect(warnings).toHaveCount(0)
+
+  // A lower income: 50.000 − 500.000 + 100.000.
+  await sheet.getByRole('button', { name: /^Nominal/ }).click()
+  await page.getByRole('button', { name: 'Reset nominal' }).click()
+  await typeAmount(page, 100_000)
+  await page.getByRole('button', { name: /Lanjut/ }).click()
+  await expect(warnings).toHaveText(['Saldo Cash akan menjadi -Rp 350.000'])
+
+  // An expense instead: the income is gone and the same amount is spent on top.
+  await sheet.getByRole('button', { name: /Jenis transaksi/ }).click()
+  await page.getByRole('option', { name: 'Pengeluaran' }).click()
+  await expect(warnings).toHaveText(['Saldo Cash akan menjadi -Rp 550.000'])
+
+  // Paid from BCA: Cash still loses its income, and BCA has nothing to pay with.
+  await sheet.getByRole('button', { name: /^Dompet/ }).click()
+  await page.getByRole('option', { name: /BCA/ }).click()
+  await expect(warnings).toHaveText(['Saldo Cash akan menjadi -Rp 450.000', 'Saldo BCA akan menjadi -Rp 100.000'])
+
+  // Saving leaves exactly those balances.
+  await sheet.getByRole('button', { name: /^Kategori/ }).click()
+  await sheet.getByRole('button', { name: 'Kesehatan', exact: true }).click()
+  await sheet.getByRole('button', { name: /Simpan/ }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(main).toContainText('Cash-Rp 450.000BCA-Rp 100.000')
+})
+
+test('swapping the wallets of a transfer warns about the one that gave the money away', async ({ page }) => {
+  await onboard(page, 100_000)
+  await addWallet(page, 'BCA', 0)
+  await add(page, 'Transfer', null, 80_000)
+  const main = page.getByRole('main')
+  await expect(main).toContainText('CashRp 20.000BCARp 80.000')
+  await main.getByRole('listitem').getByRole('button', { name: /Transfer/ }).click()
+  await expect(page.getByRole('dialog').getByText(/akan menjadi/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Tukar dompet' }).click()
+  // BCA gives back the Rp 80.000 it got and then pays Rp 80.000 itself.
+  await expect(page.getByRole('dialog').getByText(/akan menjadi/)).toHaveText(['Saldo BCA akan menjadi -Rp 80.000'])
 })

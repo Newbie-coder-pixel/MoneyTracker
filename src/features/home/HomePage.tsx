@@ -146,10 +146,11 @@ export function HomePage() {
           </ul>
         </section>
 
-        <div className="grid grid-cols-3 gap-2">
-          <QuickAction icon={<ArrowDownLeft className="size-4" />} label={t.types.income} onClick={() => sheet.openAdd('income')} />
-          <QuickAction icon={<ArrowUpRight className="size-4" />} label={t.types.expense} onClick={() => sheet.openAdd('expense')} />
-          <QuickAction icon={<ArrowLeftRight className="size-4" />} label={t.types.transfer} onClick={() => sheet.openAdd('transfer')} />
+        {/* Each button is as wide as its label needs: equal thirds squash the icons on a 360 px phone. Below 350 px there is only room for the labels. */}
+        <div className="grid grid-cols-[repeat(3,auto)] gap-2 max-[350px]:[&_svg]:hidden">
+          <QuickAction icon={<ArrowDownLeft className="size-4 shrink-0" />} label={t.types.income} onClick={() => sheet.openAdd('income')} />
+          <QuickAction icon={<ArrowUpRight className="size-4 shrink-0" />} label={t.types.expense} onClick={() => sheet.openAdd('expense')} />
+          <QuickAction icon={<ArrowLeftRight className="size-4 shrink-0" />} label={t.types.transfer} onClick={() => sheet.openAdd('transfer')} />
         </div>
 
         <PaydayBanner />
@@ -267,7 +268,7 @@ function QuickAction({ icon, label, onClick }: { icon: ReactNode; label: string;
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-11 items-center justify-center gap-1.5 rounded-full glass px-2 text-[13px] font-semibold active:bg-surface-muted"
+      className="flex min-h-11 items-center justify-center gap-1.5 rounded-full glass px-1 text-[13px] font-semibold active:bg-surface-muted"
     >
       {icon}
       {label}

@@ -22,7 +22,7 @@ export interface BillInput {
   /** `${recurringId}:${date}` for occurrences already done or skipped. */
   handled: Set<string>
   cards: Wallet[]
-  txs: Pick<Transaction, 'type' | 'amount' | 'walletId' | 'toWalletId' | 'date'>[]
+  txs: Pick<Transaction, 'type' | 'amount' | 'walletId' | 'toWalletId' | 'categoryId' | 'date'>[]
 }
 
 /** The latest statement of every active card that still has something to pay. */

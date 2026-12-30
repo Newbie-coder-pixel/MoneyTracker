@@ -89,7 +89,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke C
 - **FR-1.3** Input nominal memakai keypad angka besar di layar, otomatis diformat `Rp 25.000` saat mengetik, mendukung tombol cepat `000`.
 - **FR-1.4** Nilai default: dompet terakhir dipakai, kategori ditampilkan urut dari yang paling sering dipakai 30 hari terakhir.
 - **FR-1.5** Transfer mengurangi saldo dompet asal dan menambah dompet tujuan, tidak dihitung sebagai pengeluaran atau pemasukan di chart. Biaya admin transfer (opsional) dicatat sebagai pengeluaran kategori "Biaya Admin".
-- **FR-1.6** Edit dan hapus transaksi. Hapus menampilkan toast "Transaksi dihapus" dengan tombol Urungkan selama 5 detik.
+- **FR-1.6** Edit dan hapus transaksi. Hapus menampilkan toast "Transaksi dihapus" dengan tombol Urungkan selama 5 detik. Bila akibatnya saldo dompet yang diarsipkan bukan Rp 0, toast itu juga menyebut dompet dan saldonya (FR-3.8).
 - **FR-1.7** Tombol Duplikat untuk mengulang transaksi yang sama hari ini. Bila dompetnya (asal atau tujuan) sudah diarsipkan, duplikat ditolak dengan pesan yang menyebut dompet itu.
 - **FR-1.8** Validasi: nominal > 0 dan maksimum Rp 999.999.999.999; dompet asal ≠ tujuan pada transfer.
 
@@ -108,7 +108,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke C
 ### 4.3 Dompet dan metode bayar
 
 - **FR-3.1** Tipe dompet: Cash, E-wallet (GoPay, OVO, DANA, ShopeePay, dll.), Bank, Kartu kredit (dicatat sebagai utang, lihat FR-3.7).
-- **FR-3.2** Setiap dompet punya nama, tipe, warna, saldo awal, dan tanggal saldo awal.
+- **FR-3.2** Setiap dompet punya nama, tipe, warna, saldo awal, dan tanggal saldo awal. Tanggal saldo awal tidak boleh setelah hari ini, karena saldo awalnya langsung dihitung. Dompet yang sudah telanjur punya tanggal seperti itu (misalnya dari backup lama) dibaca apa adanya dan diberi peringatan di daftar dompet, di layarnya, dan di formnya. Aplikasi tidak mengubah tanggalnya sendiri; form dompet itu baru bisa disimpan setelah tanggalnya diperbaiki.
 - **FR-3.3** Saldo dompet = saldo awal + pemasukan − pengeluaran + transfer masuk − transfer keluar. Saldo dihitung dari transaksi, tidak disimpan sebagai angka mentah. Yang dihitung hanya transaksi sejak tanggal saldo awal (FR-3.10) sampai hari ini (FR-1.10).
 - **FR-3.4** Fitur Sesuaikan Saldo: bila saldo aplikasi berbeda dengan saldo nyata, aplikasi membuat transaksi penyesuaian sebesar selisihnya (tidak masuk chart).
 - **FR-3.5** Opsi "Sertakan dalam saldo total" per dompet, misalnya untuk menyembunyikan tabungan.
@@ -120,8 +120,9 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke C
 - Belanja dengan kartu kredit dicatat sebagai pengeluaran biasa pada tanggal belanja, sehingga masuk chart dan budget. Saldo kartu menjadi negatif; nilai negatif itu adalah utang.
 - Membayar tagihan = Transfer dari bank atau e-wallet ke kartu kredit. Pembayaran tidak dihitung sebagai pengeluaran lagi, agar tidak terhitung ganda.
 - Layar dompet kartu kredit menampilkan: utang saat ini, sisa limit, tagihan periode terakhir, tanggal jatuh temponya, dan status Lunas / Belum lunas / Lewat jatuh tempo.
-- Tagihan periode = utang kartu di akhir tanggal cetak (termasuk utang awal, tagihan lama yang belum dibayar, dan transfer keluar dari kartu) dikurangi transfer masuk, refund, pemasukan, dan penyesuaian positif setelah tanggal cetak sampai hari ini. Paling kecil 0.
-- Pembayaran melunasi utang tertua dulu. Setelah tagihan baru dicetak, bagian tagihan lama yang belum dibayar tampil sebagai "Sisa tagihan lalu" di samping "Tagihan baru"; jumlah keduanya selalu sama dengan tagihan periode.
+- Tagihan periode = utang kartu di akhir tanggal cetak (termasuk utang awal, tagihan lama yang belum dibayar, dan transfer keluar dari kartu) dikurangi transfer masuk, pemasukan, penyesuaian positif, dan sisa refund setelah tanggal cetak sampai hari ini. Paling kecil 0.
+- Refund setelah tanggal cetak lebih dulu membatalkan belanja yang juga dibuat setelah tanggal cetak itu, di kartu dan kategori yang sama, pada tanggal refund atau sebelumnya. Hanya sisanya yang mengurangi tagihan. Refund diproses urut tanggal, dan setiap belanja hanya bisa dibatalkan sekali. Bila tidak pasti, misalnya belanja dan refund di hari yang sama, yang tampil adalah tagihan yang lebih tinggi. Contoh: tagihan Rp 1.000.000, lalu belanja Rp 300.000 dan refund Rp 500.000 di kategori yang sama → tagihan menjadi Rp 800.000.
+- Pembayaran melunasi utang tertua dulu. Setelah tagihan baru dicetak, bagian tagihan lama yang belum dibayar tampil sebagai "Sisa tagihan lalu" di samping "Tagihan baru"; jumlah keduanya selalu sama dengan tagihan periode, dan tidak ada yang negatif. Untuk "Sisa tagihan lalu", aturan refund di atas dihitung dari tanggal cetak sebelumnya.
 - Lewat jatuh tempo = hari ini setelah tanggal jatuh tempo dan tagihannya belum lunas. Tagihan itu tetap tampil di Beranda, layar kartu, dan pusat reminder sampai lunas.
 - Kartu yang tanggal saldo awalnya setelah jatuh tempo terakhir baru ditagih mulai cetak berikutnya.
 - Reminder H-3 dan hari-H jatuh tempo bila tagihan belum lunas; peringatan saat pemakaian limit ≥ 80%.
@@ -131,13 +132,14 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke C
 - Dompet tanpa transaksi boleh dihapus permanen. Dompet yang punya transaksi hanya bisa diarsipkan: hilang dari form dan saldo total, tetap muncul di riwayat dan chart.
 - Dompet bersaldo ≠ 0 tidak bisa diarsipkan sebelum saldonya dipindahkan (transfer) atau disesuaikan menjadi 0. Kartu kredit yang masih punya utang tidak bisa diarsipkan.
 - Dompet juga tidak bisa diarsipkan selama masih dipakai jadwal rutin yang aktif, sebagai dompet asal atau tujuan (pesannya menyebut nama jadwal), atau masih punya transaksi Terjadwal (FR-1.10). Jadwal yang dijeda atau sudah selesai tidak menghalangi.
-- Transaksi baru tidak bisa dicatat di dompet yang diarsipkan, termasuk lewat Duplikat (FR-1.7) dan jadwal rutin (FR-7.3). Transaksi lama di dompet itu tetap bisa diperbaiki.
+- Transaksi baru tidak bisa dicatat di dompet yang diarsipkan, termasuk lewat Duplikat (FR-1.7) dan jadwal rutin (FR-7.3). Transaksi lama di dompet itu tetap bisa diperbaiki atau dihapus. Bila perbaikannya membuat saldo dompet itu bukan Rp 0, juga saat transaksinya dipindahkan ke dompet lain, form menampilkan peringatan kuning yang menyebut dompet dan saldonya sebelum menyimpan. Saat dihapus, toast yang menyebutkannya (FR-1.6).
 - Minimal satu dompet aktif harus selalu ada.
 
 **FR-3.9 Saldo negatif**
 
 - Transaksi tetap boleh disimpan walau membuat saldo dompet non-kredit menjadi negatif, agar pencatatan tidak terhambat.
 - Form menampilkan peringatan kuning "Saldo Cash akan menjadi -Rp 20.000" sebelum menyimpan; dompet bersaldo negatif ditandai di daftar dompet. Peringatan ini tidak muncul bila transaksinya tidak mengubah saldo hari ini (FR-1.10, FR-3.10).
+- Saat mengedit, pengaruh transaksi aslinya dibatalkan dulu seluruhnya (jenis, dompet asal dan tujuan, biaya admin), baru versi barunya dihitung. Setiap dompet yang menjadi negatif karena perubahan itu disebut, juga dompet yang hanya kehilangan uang, misalnya saat pemasukan dipindahkan dari Cash ke BCA.
 
 **FR-3.10 Tanggal sebelum saldo awal**
 
@@ -236,6 +238,8 @@ Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, 
 | 3 (tengah) | Tambah transaksi | Bottom sheet: tab Pengeluaran / Pemasukan / Transfer |
 | 4 | Statistik | Segmen Mingguan / Bulanan, chart, ringkasan |
 | 5 | Lainnya | Budget, Transaksi Rutin, Dompet, Kategori, Backup & Export, Pengaturan |
+
+**Kembali.** Setelah menyimpan atau menghapus jadwal atau dompet, aplikasi mundur ke layar asalnya; layar dompet baru menggantikan formnya. Dengan begitu setiap layar cukup ditutup dengan satu kali "Kembali". Bila form dibuka langsung (tautan, tab baru) dan tidak ada layar asal di bawahnya, layar asal itu menggantikan form. "Kembali" tidak pernah keluar dari aplikasi: tanpa layar sebelumnya, tujuannya Lainnya.
 
 ### 5.1 Wireframe teks: Beranda
 
@@ -340,7 +344,7 @@ Semua data disimpan di IndexedDB (lewat Dexie.js) dalam tujuh tabel. Nominal dis
 - **Budget otomatis:** saat periode baru dimulai dan belum ada budget, salin dari periode sebelumnya untuk budget dengan autoRepeat = true, reset alerted80/alerted100.
 - **Migrasi skema:** setiap perubahan tabel menaikkan versi Dexie dengan fungsi upgrade; file backup menyimpan schemaVersion untuk validasi restore.
 
-* **Refund** (type `refund`, lihat FR-1.9) mengurangi pengeluaran kategori asalnya di chart dan budget pada tanggal refund, dan menambah saldo dompet. Total pengeluaran kategori pada suatu periode tidak ditampilkan di bawah 0.
+* **Refund** (type `refund`, lihat FR-1.9) mengurangi pengeluaran kategori asalnya di chart dan budget pada tanggal refund, dan menambah saldo dompet. Total pengeluaran kategori pada suatu periode tidak ditampilkan di bawah 0. Pengaruhnya pada tagihan kartu kredit diatur di FR-3.7.
 
 ## 7. Kebutuhan non-fungsional dan tech stack
 
@@ -355,6 +359,7 @@ Stack yang direkomendasikan adalah React + TypeScript di atas Vite, dengan Dexie
 | Offline | Semua fitur jalan tanpa internet setelah kunjungan pertama |
 | Ukuran bundle | < 300 KB gzip untuk JS awal; chart dimuat lazy |
 | Kompatibilitas | Chrome Android 100+, Safari iOS 16.4+, Chrome/Edge desktop |
+| Lebar layar | HP dengan lebar 360 px ke atas: ikon tombol tidak menyusut dan labelnya tetap satu baris |
 | Aksesibilitas | Target sentuh ≥ 44 px, kontras WCAG AA, label untuk pembaca layar, hormati reduced motion |
 | Privasi | Tidak ada data keuangan yang dikirim ke server; server push hanya menyimpan subscription anonim, jam reminder, zona waktu, tanggal jatuh tempo, dan tanggal terakhir mencatat; tanpa analytics pihak ketiga |
 | Lighthouse | Skor Performance, Accessibility, Best Practices ≥ 90; lolos kriteria installable |
@@ -424,6 +429,9 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Aplikasi dibiarkan terbuka melewati tengah malam → tanggal, saldo, dan transaksi rutin hari baru muncul tanpa memuat ulang.
 * [ ] Transaksi bertanggal besok tampil sebagai "Terjadwal", dan baru besok mengubah angka di Beranda, Riwayat, Statistik, dan Budget.
 * [ ] Dompet yang dipakai jadwal aktif tidak bisa diarsipkan, dan pesannya menyebut nama jadwal itu.
+* [ ] Tagihan kartu Rp 1.000.000, lalu belanja dan refund Rp 300.000 di kategori yang sama setelah tanggal cetak → tagihannya tetap Rp 1.000.000.
+* [ ] Dompet dengan tanggal saldo awal besok tidak bisa disimpan; dompet seperti itu dari backup lama tetap pulih dan diberi peringatan.
+* [ ] Setelah menyimpan jadwal baru, satu kali "Kembali" membuka Lainnya.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 

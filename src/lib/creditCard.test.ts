@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '../db/types'
+import { computeBalances } from './balance'
 import { cardStatement, limitUsage } from './creditCard'
 
 const tx = (over: Partial<Transaction>): Transaction => ({
@@ -15,6 +16,8 @@ const tx = (over: Partial<Transaction>): Transaction => ({
   ...over,
 })
 const payment = (amount: number, date: string) => tx({ type: 'transfer', amount, walletId: 'bca', toWalletId: 'cc', date })
+const buy = (amount: number, date: string, categoryId = 'shop') => tx({ amount, date, categoryId })
+const refund = (amount: number, date: string, categoryId = 'shop') => tx({ type: 'refund', amount, date, categoryId })
 
 /** Printed on the 25th, due on the 15th of the next month. */
 const card = { id: 'cc', statementDay: 25, dueDay: 15, initialBalance: 0, initialDate: '2026-01-01' }
@@ -138,6 +141,102 @@ describe('payments settle the oldest debt first', () => {
         expect(carriedOver, label).toBe(Math.max(0, 1_000_000 - early - late))
         expect(carriedOver + newCharges, label).toBe(bill)
       }
+    }
+  })
+})
+
+describe('a refund after the statement (FR-3.7)', () => {
+  /** The bill of 25 September, Rp 1.000.000, after these later transactions. */
+  const billAfter = (...later: Transaction[]) => cardStatement(card, [buy(1_000_000, '2026-09-10'), ...later], '2026-10-10')?.billAmount
+
+  it('leaves the bill alone when it cancels a purchase made after the statement', () => {
+    expect(billAfter(buy(300_000, '2026-09-27'), refund(300_000, '2026-09-28'))).toBe(1_000_000)
+  })
+
+  it('lowers the bill when there is no newer purchase it could be for', () => {
+    expect(billAfter(refund(1_000_000, '2026-09-28'))).toBe(0)
+    // Another category, another wallet, or not a purchase at all.
+    expect(billAfter(buy(300_000, '2026-09-27', 'food'), refund(300_000, '2026-09-28'))).toBe(700_000)
+    expect(billAfter({ ...buy(300_000, '2026-09-27'), walletId: 'bca' }, refund(300_000, '2026-09-28'))).toBe(700_000)
+    expect(billAfter(tx({ type: 'transfer', amount: 300_000, toWalletId: 'gopay', date: '2026-09-27' }), refund(300_000, '2026-09-28'))).toBe(700_000)
+  })
+
+  it('lowers the bill only by what the newer purchase leaves over', () => {
+    expect(billAfter(buy(300_000, '2026-09-27'), refund(500_000, '2026-09-28'))).toBe(800_000)
+  })
+
+  it('cannot be for a purchase dated after it, but may be for one on the same day', () => {
+    expect(billAfter(refund(300_000, '2026-09-27'), buy(300_000, '2026-09-28'))).toBe(700_000)
+    // Which one came first is not certain, so the bill stays the higher one.
+    expect(billAfter(refund(300_000, '2026-09-28'), buy(300_000, '2026-09-28'))).toBe(1_000_000)
+  })
+
+  it('cancels each purchase only once', () => {
+    expect(billAfter(buy(300_000, '2026-09-27'), refund(300_000, '2026-09-28'), refund(300_000, '2026-09-29'))).toBe(700_000)
+    expect(billAfter(buy(300_000, '2026-09-27'), refund(200_000, '2026-09-28'), refund(200_000, '2026-09-29'))).toBe(900_000)
+  })
+
+  it('takes refunds by date, in whatever order they were typed in', () => {
+    // The first refund can only be for the first purchase. Were the later one to take that
+    // purchase, Rp 100.000 too much would come off the bill.
+    const later = [refund(300_000, '2026-10-05'), buy(300_000, '2026-10-04'), refund(100_000, '2026-09-28'), buy(100_000, '2026-09-27')]
+    expect(billAfter(...later)).toBe(1_000_000)
+    expect(billAfter(...later.reverse())).toBe(1_000_000)
+  })
+
+  it('counts neither a purchase nor a refund before its date arrives', () => {
+    const waiting = [buy(300_000, '2026-10-11'), refund(300_000, '2026-10-12')]
+    expect(billAfter(...waiting)).toBe(1_000_000)
+    expect(billAfter(buy(300_000, '2026-09-27'), refund(300_000, '2026-09-28'), refund(400_000, '2026-10-11'))).toBe(1_000_000)
+  })
+})
+
+describe('a refund when part of the bill was carried over', () => {
+  // Rp 1.000.000 left over from the September statement, Rp 300.000 new on the October one.
+  const parts = (...later: Transaction[]) => {
+    const s = cardStatement(card, [buy(1_000_000, '2026-09-10'), buy(300_000, '2026-10-05'), ...later], '2026-11-01')!
+    return [s.billAmount, s.carriedOver, s.newCharges]
+  }
+
+  it('cancels what was bought after the previous statement before it lowers the carried over part', () => {
+    expect(parts(refund(200_000, '2026-10-28'))).toEqual([1_100_000, 1_000_000, 100_000])
+    expect(parts(refund(300_000, '2026-10-28'))).toEqual([1_000_000, 1_000_000, 0])
+    expect(parts(refund(500_000, '2026-10-28'))).toEqual([800_000, 800_000, 0])
+    // Between the two statements: after the new purchase, or before it.
+    expect(parts(refund(300_000, '2026-10-06'))).toEqual([1_000_000, 1_000_000, 0])
+    expect(parts(refund(300_000, '2026-10-01'))).toEqual([1_000_000, 700_000, 300_000])
+  })
+
+  it('cancels a purchase made after both statements first', () => {
+    expect(parts(buy(100_000, '2026-10-27'), refund(300_000, '2026-10-28'))).toEqual([1_100_000, 1_000_000, 100_000])
+    expect(parts(buy(100_000, '2026-10-27'), refund(300_000, '2026-10-28'), payment(400_000, '2026-10-29'))).toEqual([700_000, 600_000, 100_000])
+  })
+
+  it('always gives two parts that add up to the bill and are never negative, whatever happened', () => {
+    const today = '2026-11-01'
+    const mixes = (n: number): number[][] => (n ? mixes(n - 1).flatMap((mix) => [0, 100_000, 300_000].map((amount) => [...mix, amount])) : [[]])
+    for (const mix of mixes(8)) {
+      const [billed, bought, newer, refund1, refund2, refund3, refund4, paid] = mix
+      const txs = [
+        buy(billed, '2026-09-10'),
+        // Between the statements of 25 September and 25 October.
+        refund(refund1, '2026-10-01'),
+        buy(bought, '2026-10-05'),
+        refund(refund2, '2026-10-10'),
+        // After both.
+        refund(refund3, '2026-10-26'),
+        payment(paid, '2026-10-26'),
+        buy(newer, '2026-10-27'),
+        refund(refund4, '2026-10-28'),
+      ]
+      const { billAmount, carriedOver, newCharges } = cardStatement(card, txs, today)!
+      const label = mix.join(' ')
+      expect(carriedOver + newCharges, label).toBe(billAmount)
+      expect(Math.min(carriedOver, newCharges), label).toBeGreaterThanOrEqual(0)
+      // Never more than the card owes today, never less than if every refund came off the bill.
+      const owed = (date: string) => -computeBalances([card], txs, date).get('cc')!
+      expect(billAmount, label).toBeLessThanOrEqual(Math.max(0, owed(today)))
+      expect(billAmount, label).toBeGreaterThanOrEqual(owed('2026-10-25') - refund3 - refund4 - paid)
     }
   })
 })

@@ -15,6 +15,7 @@ import { useCategoryMap, useWallets } from '../../db/hooks'
 import { confirmOccurrence, setRecurringPaused, skipOccurrence } from '../../db/recurring'
 import { db } from '../../db/schema'
 import type { DateKey, Recurring, RecurringOccurrence, RecurringTemplate, Wallet } from '../../db/types'
+import { FROM_PARENT } from '../../hooks/useBack'
 import { useToday } from '../../hooks/useToday'
 import { diffDays, formatDayShort } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
@@ -86,7 +87,7 @@ export function RecurringPage() {
         title={m.title}
         back
         actions={
-          <Link to="/lainnya/rutin/baru" className="flex min-h-11 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary">
+          <Link to="/lainnya/rutin/baru" state={FROM_PARENT} className="flex min-h-11 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary">
             <Plus className="size-4" aria-hidden="true" /> {m.newButton}
           </Link>
         }
@@ -139,7 +140,7 @@ export function RecurringPage() {
                 <li key={s.id} className="rounded-xl border border-border bg-surface p-4">
                   <div className="flex items-center gap-3">
                     <IconBadge icon={c?.icon ?? (s.template.type === 'transfer' ? 'wallet' : 'ellipsis')} color={c?.color ?? '#0d9488'} />
-                    <Link to={`/lainnya/rutin/${s.id}`} className="min-w-0 flex-1">
+                    <Link to={`/lainnya/rutin/${s.id}`} state={FROM_PARENT} className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{s.name}</span>
                       <span className="block text-xs text-text-muted">{describeSchedule(s)}</span>
                     </Link>
@@ -166,7 +167,7 @@ export function RecurringPage() {
                     </span>
                   </div>
                   {isActiveSchedule(s) && archivedSides(s.template, wallets).length > 0 && (
-                    <Link to={`/lainnya/rutin/${s.id}`} className="mt-1 -mb-3 flex min-h-11 items-center gap-2 text-[13px] font-medium text-warning">
+                    <Link to={`/lainnya/rutin/${s.id}`} state={FROM_PARENT} className="mt-1 -mb-3 flex min-h-11 items-center gap-2 text-[13px] font-medium text-warning">
                       <TriangleAlert className="size-4 shrink-0" aria-hidden="true" /> {m.needsWallet}
                     </Link>
                   )}
@@ -256,9 +257,10 @@ function PendingCard({
           <p className="text-xs text-text-muted">{m.walletForNext}</p>
         </div>
       )}
-      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-[13px] font-semibold">
+      {/* "Ubah nominal" gets more room than the other two, so it stays on one line on a 360 px phone. */}
+      <div className="mt-3 grid grid-cols-[1fr_1.5fr_1fr] gap-2 border-t border-border pt-3 text-[13px] font-semibold">
         <AsyncButton
-          icon={<Check className="size-4" aria-hidden="true" />}
+          icon={<Check className="size-4 shrink-0" aria-hidden="true" />}
           spinnerClassName="size-4"
           disabled={!sides.every(choice) || (editing && amount <= 0)}
           onClick={record}
@@ -267,10 +269,10 @@ function PendingCard({
           {m.record}
         </AsyncButton>
         <button type="button" onClick={() => setEditing(!editing)} className="flex min-h-11 items-center justify-center gap-1 rounded-full border border-border active:bg-surface-muted">
-          <Pencil className="size-4" aria-hidden="true" /> {editing ? t.common.cancel : m.editAmount}
+          <Pencil className="size-4 shrink-0" aria-hidden="true" /> {editing ? t.common.cancel : m.editAmount}
         </button>
         <AsyncButton
-          icon={<SkipForward className="size-4" aria-hidden="true" />}
+          icon={<SkipForward className="size-4 shrink-0" aria-hidden="true" />}
           spinnerClassName="size-4"
           onClick={() =>
             skipOccurrence(occurrence.id).then(() => {

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
 import { PageLoading } from '../../components/PageLoading'
@@ -8,10 +8,12 @@ import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, ColorPicker, Field, IconPicker, inputClass } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
+import { WarningNote } from '../../components/WarningNote'
 import { db } from '../../db/schema'
 import type { Wallet, WalletType } from '../../db/types'
 import { saveWallet } from '../../db/wallets'
-import { useDefaulted, useStartedAt } from '../../hooks/useToday'
+import { useBackTo } from '../../hooks/useBack'
+import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { toDateKey } from '../../lib/dates'
 import { walletTypeInfo, WALLET_TYPES } from './walletTypes'
 import { useT } from '../../i18n/useT'
@@ -34,6 +36,8 @@ export function WalletFormPage() {
 
 function WalletForm({ existing }: { existing?: Wallet }) {
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const backToWallet = useBackTo(`/lainnya/dompet/${existing?.id}`)
   const t = useT()
   const m = t.wallets
   const dayChoices = Array.from({ length: 28 }, (_, i) => ({ value: i + 1, label: t.dates.dayOfMonth(i + 1), short: String(i + 1) }))
@@ -45,6 +49,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
   const [initial, setInitial] = useState(existing ? (existing.type === 'credit' ? -existing.initialBalance : existing.initialBalance) : 0)
   const startedAt = useStartedAt(!existing && !name && initial === 0)
   const [initialDate, setInitialDate] = useDefaulted(toDateKey(startedAt), existing?.initialDate)
+  const today = useToday()
   const [includeInTotal, setIncludeInTotal] = useState(existing?.includeInTotal ?? true)
   const [creditLimit, setCreditLimit] = useState(existing?.creditLimit ?? 0)
   const [statementDay, setStatementDay] = useState(existing?.statementDay ?? 25)
@@ -79,7 +84,9 @@ function WalletForm({ existing }: { existing?: Wallet }) {
         existing?.id,
       )
       showToast(existing ? m.updated : m.added)
-      navigate(`/lainnya/dompet/${id}`, { replace: true })
+      if (existing) await backToWallet()
+      // A new wallet's page takes the form's place, so what is below it stays the same.
+      else navigate(`/lainnya/dompet/${id}`, { replace: true, state })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -120,9 +127,13 @@ function WalletForm({ existing }: { existing?: Wallet }) {
           <AmountInput value={initial} onChange={setInitial} signed={type !== 'credit'} />
         </Field>
 
-        <Field label={m.initialDate} hint={m.initialDateHint}>
-          <input type="date" value={initialDate} onChange={(e) => e.target.value && setInitialDate(e.target.value)} className={inputClass} />
-        </Field>
+        <div className="space-y-2">
+          <Field label={m.initialDate} hint={m.initialDateHint}>
+            <input type="date" value={initialDate} max={today} onChange={(e) => e.target.value && setInitialDate(e.target.value)} className={inputClass} />
+          </Field>
+          {/* Not every phone's date picker keeps to the limit, and an older version had none. */}
+          {initialDate > today && <WarningNote>{m.futureOpeningForm}</WarningNote>}
+        </div>
 
         {type === 'credit' && (
           <section className="space-y-4 rounded-xl border border-border bg-surface p-4">
