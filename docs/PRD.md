@@ -80,7 +80,7 @@ Pengguna utama adalah pekerja muda atau fresh graduate di kota besar dengan bany
 
 ## 4. Kebutuhan fungsional
 
-Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke Claude Code.
+Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke coding agent.
 
 ### 4.1 Transaksi
 
@@ -383,7 +383,7 @@ Stack yang direkomendasikan adalah React + TypeScript di atas Vite, dengan Dexie
 
 | Lapisan | Pilihan | Alasan |
 | --- | --- | --- |
-| Framework | React + TypeScript + Vite | Ekosistem besar, cepat, mudah dipandu Claude Code |
+| Framework | React + TypeScript + Vite | Ekosistem besar, cepat, mudah dipandu coding agent |
 | Styling | Tailwind CSS | Cepat membuat UI mobile-first dan mode gelap |
 | Database lokal | Dexie.js (IndexedDB) + `dexie-react-hooks` | Query berindex, reaktif lewat `useLiveQuery`, mendukung migrasi |
 | PWA | `vite-plugin-pwa` (Workbox) | Manifest, service worker, dan cache otomatis |
@@ -422,7 +422,7 @@ Semua logika perhitungan ditempatkan di `src/lib` sebagai fungsi murni agar muda
 
 ## 8. Penerimaan, roadmap, dan risiko
 
-Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bisa dijalankan dan diuji, sehingga cocok dikerjakan satu per satu dengan Claude Code.
+Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bisa dijalankan dan diuji, sehingga cocok dikerjakan satu per satu dengan coding agent.
 
 ### 8.1 Kriteria penerimaan utama
 
@@ -459,7 +459,7 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 - Selisih saldo aplikasi vs saldo nyata < 2% di akhir bulan.
 - Rata-rata waktu mencatat satu transaksi < 10 detik.
 
-### 8.3 Roadmap pengerjaan dengan Claude Code
+### 8.3 Roadmap pengerjaan dengan coding agent
 
 1. **Setup proyek:** Vite + React + TS + Tailwind + ESLint, bottom nav, routing, tema terang/gelap.
 2. **Database:** skema Dexie (bagian 6.1), seed kategori default dan dompet Cash, fungsi `src/lib` beserta unit test.
@@ -472,7 +472,7 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 9. **Transaksi rutin & reminder:** jadwal, catch-up, konfirmasi, pusat reminder, server Web Push (Vercel + web-push + cron), notifikasi uji, export `.ics` (FR-7, FR-8).
 10. **Backup, PIN, dan poles:** backup/restore/CSV, kunci PIN, onboarding, status kosong, uji Lighthouse (FR-9, FR-10).
 
-Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di `CLAUDE.md`, lalu beri instruksi per tahap dengan merujuk kode FR, misalnya "Kerjakan tahap 3 sesuai FR-1.1 sampai FR-1.8, tulis unit test untuk balance.ts".
+Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di file instruksi coding agent, lalu beri instruksi per tahap dengan merujuk kode FR, misalnya "Kerjakan tahap 3 sesuai FR-1.1 sampai FR-1.8, tulis unit test untuk balance.ts".
 
 ### 8.4 Risiko dan mitigasi
 
@@ -489,7 +489,7 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di `C
 - **Nama aplikasi:** Money Tracker.
 - **Kartu kredit:** diperlakukan sebagai utang sejak rilis 1.0 (FR-3.7).
 - **Reminder:** notifikasi di perangkat wajib, sehingga server Web Push masuk rilis 1.0 (bagian 4.8); `.ics` hanya cadangan.
-- **Identitas visual:** sudah dibuat di Google Stitch; screenshot hasilnya diberikan langsung ke Claude Code sebagai acuan UI.
+- **Identitas visual:** sudah dibuat di Google Stitch; screenshot hasilnya diberikan langsung ke coding agent sebagai acuan UI.
 
 * **Pengguna:** pemakaian pribadi, tidak dipublikasikan di rilis 1.0.
 * **Definisi sudah mencatat:** ada transaksi yang diinput manual hari itu, apa pun tanggal transaksinya (FR-8.1).
@@ -502,7 +502,7 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di `C
 
 PRD ini adalah sumber kebenaran: bila mockup Google Stitch berbeda dengan PRD, yang dibangun adalah versi PRD. Mockup hanya acuan gaya visual dan tata letak; penyempurnaan UI dilakukan belakangan.
 
-**Aturan umum untuk Claude Code**
+**Aturan umum untuk coding agent**
 
 - Ambil dari mockup: palet warna, tipografi, jarak, bentuk kartu dan tombol, ikon, serta susunan elemen di tiap layar.
 - Jangan membangun fitur, tombol, atau integrasi yang terlihat di mockup tetapi tidak ada di PRD. Hilangkan elemennya, jangan dibuat tombol mati.
