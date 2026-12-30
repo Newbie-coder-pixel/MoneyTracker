@@ -17,6 +17,8 @@ const wallet = (id: string, initialBalance: number, initialDate = '2026-10-01', 
 })
 
 const december = { start: '2026-11-30', end: '2026-12-29' }
+/** The period is over, unless a test is about the future. */
+const today = '2026-12-29'
 
 describe('summarizeRange', () => {
   it('carries the previous period’s money over as the opening balance, not as income', () => {
@@ -27,7 +29,7 @@ describe('summarizeRange', () => {
       { type: 'income', amount: 5_500_000, walletId: 'bank', date: '2026-11-30' },
       { type: 'expense', amount: 500_000, walletId: 'bank', date: '2026-12-01' },
     ]
-    expect(summarizeRange(wallets, txs, december)).toEqual({
+    expect(summarizeRange(wallets, txs, december, today)).toEqual({
       opening: 2_000_000, // 1.000.000 + 5.000.000 − 4.000.000
       income: 5_500_000,
       expense: 500_000,
@@ -44,7 +46,7 @@ describe('summarizeRange', () => {
       { type: 'expense', amount: 50_000, walletId: 'cash', date: '2026-12-04' },
       { type: 'refund', amount: 20_000, walletId: 'cash', date: '2026-12-06' },
     ]
-    const s = summarizeRange(wallets, txs, december)
+    const s = summarizeRange(wallets, txs, december, today)
     expect(s.opening).toBe(1_100_000)
     expect(s.expense).toBe(30_000)
     // Internal transfer nets to 0; the adjustment and the new wallet's opening balance land in "other".
@@ -58,8 +60,8 @@ describe('summarizeRange', () => {
       { type: 'expense', amount: 750_000, walletId: 'card', date: '2026-12-01' },
       { type: 'income', amount: 400_000, walletId: 'bank', date: '2026-12-01' },
     ]
-    const beranda = totalBalance(wallets, computeBalances(wallets, txs))
-    expect(summarizeRange(wallets, txs, december).closing).toBe(beranda)
+    const beranda = totalBalance(wallets, computeBalances(wallets, txs, today))
+    expect(summarizeRange(wallets, txs, december, today).closing).toBe(beranda)
     expect(beranda).toBe(1_650_000) // credit-card debt lowers the total, as on Beranda
   })
 
@@ -69,13 +71,43 @@ describe('summarizeRange', () => {
       { type: 'transfer', amount: 100_000, walletId: 'bank', toWalletId: 'cash', date: '2026-12-01' },
       { type: 'expense', amount: 40_000, walletId: 'cash', date: '2026-12-02' },
     ]
-    expect(summarizeRange(wallets, txs, december, 'cash')).toEqual({ opening: 0, income: 0, expense: 40_000, other: 100_000, closing: 60_000 })
+    expect(summarizeRange(wallets, txs, december, today, 'cash')).toEqual({ opening: 0, income: 0, expense: 40_000, other: 100_000, closing: 60_000 })
   })
 
   it('ignores wallets excluded from the total unless filtered to them', () => {
     const wallets = [wallet('bank', 1_000_000), wallet('savings', 9_000_000, '2026-10-01', { includeInTotal: false })]
-    expect(summarizeRange(wallets, [], december).closing).toBe(1_000_000)
-    expect(summarizeRange(wallets, [], december, 'savings').closing).toBe(9_000_000)
+    expect(summarizeRange(wallets, [], december, today).closing).toBe(1_000_000)
+    expect(summarizeRange(wallets, [], december, today, 'savings').closing).toBe(9_000_000)
+  })
+})
+
+describe('a transaction dated after today ("Terjadwal")', () => {
+  const wallets = [wallet('bank', 1_000_000), wallet('cash', 100_000)]
+  const txs: T[] = [
+    { type: 'expense', amount: 50_000, walletId: 'bank', date: '2026-12-02' },
+    { type: 'expense', amount: 400_000, walletId: 'bank', date: '2026-12-20' },
+    { type: 'income', amount: 900_000, walletId: 'bank', date: '2026-12-20' },
+    { type: 'transfer', amount: 300_000, walletId: 'bank', toWalletId: 'cash', date: '2026-12-20' },
+    { type: 'adjustment', amount: -10_000, walletId: 'cash', date: '2026-12-20' },
+  ]
+
+  it('changes nothing on the card until its date arrives', () => {
+    expect(summarizeRange(wallets, txs, december, '2026-12-19')).toEqual({ opening: 1_100_000, income: 0, expense: 50_000, other: 0, closing: 1_050_000 })
+    expect(summarizeRange(wallets, txs, december, '2026-12-20')).toEqual({ opening: 1_100_000, income: 900_000, expense: 450_000, other: -10_000, closing: 1_540_000 })
+    expect(summarizeRange(wallets, txs, december, '2026-12-19', 'cash')).toEqual({ opening: 100_000, income: 0, expense: 0, other: 0, closing: 100_000 })
+    expect(summarizeRange(wallets, txs, december, '2026-12-20', 'cash')).toEqual({ opening: 100_000, income: 0, expense: 0, other: 290_000, closing: 390_000 })
+  })
+
+  it('keeps the card adding up and closing on the Saldo total of Beranda, whatever today is', () => {
+    const january = { start: '2026-12-30', end: '2027-01-29' }
+    for (const day of ['2026-12-01', '2026-12-02', '2026-12-19', '2026-12-20', '2026-12-29']) {
+      const beranda = totalBalance(wallets, computeBalances(wallets, txs, day))
+      for (const range of [december, january]) {
+        const s = summarizeRange(wallets, txs, range, day)
+        expect(s.opening + s.income - s.expense + s.other, day).toBe(s.closing)
+        expect(s.closing, day).toBe(beranda)
+      }
+    }
   })
 })
 
@@ -83,8 +115,8 @@ describe('balanceAsOf', () => {
   it('leaves out wallets that did not exist yet and transactions after the date', () => {
     const wallets = [wallet('bank', 1_000_000, '2026-12-10')]
     const txs: T[] = [{ type: 'income', amount: 50_000, walletId: 'bank', date: '2026-12-11' }]
-    expect(balanceAsOf(wallets, txs, '2026-12-09')).toBe(0)
-    expect(balanceAsOf(wallets, txs, '2026-12-10')).toBe(1_000_000)
-    expect(balanceAsOf(wallets, txs, '2026-12-11')).toBe(1_050_000)
+    expect(balanceAsOf(wallets, txs, '2026-12-09', today)).toBe(0)
+    expect(balanceAsOf(wallets, txs, '2026-12-10', today)).toBe(1_000_000)
+    expect(balanceAsOf(wallets, txs, '2026-12-11', today)).toBe(1_050_000)
   })
 })

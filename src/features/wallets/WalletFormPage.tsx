@@ -11,7 +11,8 @@ import { showToast } from '../../components/toast'
 import { db } from '../../db/schema'
 import type { Wallet, WalletType } from '../../db/types'
 import { saveWallet } from '../../db/wallets'
-import { todayKey } from '../../lib/dates'
+import { useDefaulted, useStartedAt } from '../../hooks/useToday'
+import { toDateKey } from '../../lib/dates'
 import { walletTypeInfo, WALLET_TYPES } from './walletTypes'
 import { useT } from '../../i18n/useT'
 
@@ -42,7 +43,8 @@ function WalletForm({ existing }: { existing?: Wallet }) {
   const [icon, setIcon] = useState(existing?.icon ?? walletTypeInfo('ewallet').icon)
   // Credit cards: the user types the debt as a positive number; it's stored negative.
   const [initial, setInitial] = useState(existing ? (existing.type === 'credit' ? -existing.initialBalance : existing.initialBalance) : 0)
-  const [initialDate, setInitialDate] = useState(existing?.initialDate ?? todayKey())
+  const startedAt = useStartedAt(!existing && !name && initial === 0)
+  const [initialDate, setInitialDate] = useDefaulted(toDateKey(startedAt), existing?.initialDate)
   const [includeInTotal, setIncludeInTotal] = useState(existing?.includeInTotal ?? true)
   const [creditLimit, setCreditLimit] = useState(existing?.creditLimit ?? 0)
   const [statementDay, setStatementDay] = useState(existing?.statementDay ?? 25)

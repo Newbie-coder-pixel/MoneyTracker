@@ -1,21 +1,30 @@
-import type { Transaction, Wallet } from '../db/types'
+import type { DateKey, Transaction, Wallet } from '../db/types'
 
 type BalanceTx = Pick<Transaction, 'type' | 'amount' | 'walletId' | 'toWalletId' | 'date'>
 type BalanceWallet = Pick<Wallet, 'id' | 'initialBalance' | 'initialDate'>
 
 /**
- * Wallet balances derived from transactions — never stored (FR-3.3, PRD §6.2):
- * initial + income + refund + transfer in + adjustment − expense − transfer out,
- * counting only transactions dated on/after the wallet's initialDate.
+ * Whether something dated `date` is part of the wallet's balance at the end of `asOf`:
+ * not before the opening balance (FR-3.10), which already reflects it, and not later
+ * than `asOf` (a "Terjadwal" transaction waits for its date, FR-1.10).
  */
-export function computeBalances(wallets: BalanceWallet[], txs: BalanceTx[]): Map<string, number> {
+export function countsInBalance(wallet: Pick<Wallet, 'initialDate'>, date: DateKey, asOf: DateKey): boolean {
+  return date >= wallet.initialDate && date <= asOf
+}
+
+/**
+ * Wallet balances at the end of `asOf` (pass today for the current ones), derived from
+ * transactions — never stored (FR-3.3, PRD §6.2):
+ * initial + income + refund + transfer in + adjustment − expense − transfer out.
+ */
+export function computeBalances(wallets: BalanceWallet[], txs: BalanceTx[], asOf: DateKey): Map<string, number> {
   const byId = new Map(wallets.map((w) => [w.id, w]))
   const balances = new Map(wallets.map((w) => [w.id, w.initialBalance]))
 
-  const apply = (walletId: string | undefined, delta: number, date: string) => {
+  const apply = (walletId: string | undefined, delta: number, date: DateKey) => {
     if (!walletId) return
     const wallet = byId.get(walletId)
-    if (!wallet || date < wallet.initialDate) return
+    if (!wallet || !countsInBalance(wallet, date, asOf)) return
     balances.set(walletId, (balances.get(walletId) ?? 0) + delta)
   }
 

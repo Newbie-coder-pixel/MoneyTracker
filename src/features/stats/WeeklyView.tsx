@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Category, Transaction } from '../../db/types'
-import { eachDay, formatDayLong, formatWeekdayShort, todayKey } from '../../lib/dates'
+import { useToday } from '../../hooks/useToday'
+import { eachDay, formatDayLong, formatWeekdayShort } from '../../lib/dates'
 import { formatCompact, formatRupiah } from '../../lib/money'
 import { percentChange, periodLength, shiftWeek, type Period } from '../../lib/period'
 import { dailyFlows, elapsedDays, expenseByCategory, flowTotals, peakDay } from '../../lib/stats'
@@ -27,22 +28,23 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
   const t = useT()
   const [showIncome, setShowIncome] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
+  const today = useToday()
 
   const data = useMemo(() => {
     const filter = { walletId }
-    const days = dailyFlows(txs, eachDay(period.start, period.end), filter).map((d) => ({ ...d, label: formatWeekdayShort(d.date) }))
-    const totals = flowTotals(txs, period, filter)
-    const previous = flowTotals(txs, shiftWeek(period, -1), filter)
-    const elapsed = elapsedDays(period, todayKey())
+    const days = dailyFlows(txs, eachDay(period.start, period.end), today, filter).map((d) => ({ ...d, label: formatWeekdayShort(d.date) }))
+    const totals = flowTotals(txs, period, today, filter)
+    const previous = flowTotals(txs, shiftWeek(period, -1), today, filter)
+    const elapsed = elapsedDays(period, today)
     return {
       days,
       total: totals.expense,
       average: elapsed ? Math.round(totals.expense / elapsed) : 0,
       peak: peakDay(days),
       change: percentChange(totals.expense, previous.expense),
-      categories: expenseByCategory(txs, period, filter),
+      categories: expenseByCategory(txs, period, today, filter),
     }
-  }, [txs, period, walletId])
+  }, [txs, period, today, walletId])
 
   const pick = selected !== null ? data.days[selected] : null
   const drillDay = (date: string) => {

@@ -90,10 +90,11 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke C
 - **FR-1.4** Nilai default: dompet terakhir dipakai, kategori ditampilkan urut dari yang paling sering dipakai 30 hari terakhir.
 - **FR-1.5** Transfer mengurangi saldo dompet asal dan menambah dompet tujuan, tidak dihitung sebagai pengeluaran atau pemasukan di chart. Biaya admin transfer (opsional) dicatat sebagai pengeluaran kategori "Biaya Admin".
 - **FR-1.6** Edit dan hapus transaksi. Hapus menampilkan toast "Transaksi dihapus" dengan tombol Urungkan selama 5 detik.
-- **FR-1.7** Tombol Duplikat untuk mengulang transaksi yang sama hari ini.
+- **FR-1.7** Tombol Duplikat untuk mengulang transaksi yang sama hari ini. Bila dompetnya (asal atau tujuan) sudah diarsipkan, duplikat ditolak dengan pesan yang menyebut dompet itu.
 - **FR-1.8** Validasi: nominal > 0 dan maksimum Rp 999.999.999.999; dompet asal ≠ tujuan pada transfer.
 
 * **FR-1.9 Refund:** uang kembali (pembatalan pesanan, retur) dicatat sebagai jenis Refund yang wajib memilih kategori pengeluaran asal. Refund mengurangi pengeluaran kategori itu di chart dan budget, bukan menambah pemasukan. Refund menambah saldo dompet tujuannya.
+* **FR-1.10 Transaksi terjadwal:** transaksi bertanggal setelah hari ini boleh disimpan dan tampil di daftar dengan label "Terjadwal", tetapi belum dihitung di saldo, pengeluaran, chart, dan budget sampai tanggalnya tiba. Aturan ini ada di fungsi hitung bersama, sehingga angka Beranda, Riwayat, Statistik, dan Budget selalu sama.
 
 ### 4.2 Kategori
 
@@ -108,7 +109,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke C
 
 - **FR-3.1** Tipe dompet: Cash, E-wallet (GoPay, OVO, DANA, ShopeePay, dll.), Bank, Kartu kredit (dicatat sebagai utang, lihat FR-3.7).
 - **FR-3.2** Setiap dompet punya nama, tipe, warna, saldo awal, dan tanggal saldo awal.
-- **FR-3.3** Saldo dompet = saldo awal + pemasukan − pengeluaran + transfer masuk − transfer keluar. Saldo dihitung dari transaksi, tidak disimpan sebagai angka mentah.
+- **FR-3.3** Saldo dompet = saldo awal + pemasukan − pengeluaran + transfer masuk − transfer keluar. Saldo dihitung dari transaksi, tidak disimpan sebagai angka mentah. Yang dihitung hanya transaksi sejak tanggal saldo awal (FR-3.10) sampai hari ini (FR-1.10).
 - **FR-3.4** Fitur Sesuaikan Saldo: bila saldo aplikasi berbeda dengan saldo nyata, aplikasi membuat transaksi penyesuaian sebesar selisihnya (tidak masuk chart).
 - **FR-3.5** Opsi "Sertakan dalam saldo total" per dompet, misalnya untuk menyembunyikan tabungan.
 - **FR-3.6** Dompet default saat pertama buka: Cash. Onboarding menawarkan menambah e-wallet dan bank.
@@ -118,24 +119,34 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke C
 - Dompet kartu kredit punya limit, tanggal cetak tagihan (1–28), dan tanggal jatuh tempo (1–28).
 - Belanja dengan kartu kredit dicatat sebagai pengeluaran biasa pada tanggal belanja, sehingga masuk chart dan budget. Saldo kartu menjadi negatif; nilai negatif itu adalah utang.
 - Membayar tagihan = Transfer dari bank atau e-wallet ke kartu kredit. Pembayaran tidak dihitung sebagai pengeluaran lagi, agar tidak terhitung ganda.
-- Layar dompet kartu kredit menampilkan: utang saat ini, sisa limit, tagihan periode terakhir, tanggal jatuh tempo berikutnya, dan status Lunas / Belum lunas.
-- Tagihan periode = pengeluaran antara dua tanggal cetak tagihan dikurangi pembayaran yang masuk setelah tanggal cetak.
+- Layar dompet kartu kredit menampilkan: utang saat ini, sisa limit, tagihan periode terakhir, tanggal jatuh temponya, dan status Lunas / Belum lunas / Lewat jatuh tempo.
+- Tagihan periode = utang kartu di akhir tanggal cetak (termasuk utang awal, tagihan lama yang belum dibayar, dan transfer keluar dari kartu) dikurangi transfer masuk, refund, pemasukan, dan penyesuaian positif setelah tanggal cetak sampai hari ini. Paling kecil 0.
+- Pembayaran melunasi utang tertua dulu. Setelah tagihan baru dicetak, bagian tagihan lama yang belum dibayar tampil sebagai "Sisa tagihan lalu" di samping "Tagihan baru"; jumlah keduanya selalu sama dengan tagihan periode.
+- Lewat jatuh tempo = hari ini setelah tanggal jatuh tempo dan tagihannya belum lunas. Tagihan itu tetap tampil di Beranda, layar kartu, dan pusat reminder sampai lunas.
+- Kartu yang tanggal saldo awalnya setelah jatuh tempo terakhir baru ditagih mulai cetak berikutnya.
 - Reminder H-3 dan hari-H jatuh tempo bila tagihan belum lunas; peringatan saat pemakaian limit ≥ 80%.
 
 **FR-3.8 Arsip dan hapus dompet**
 
 - Dompet tanpa transaksi boleh dihapus permanen. Dompet yang punya transaksi hanya bisa diarsipkan: hilang dari form dan saldo total, tetap muncul di riwayat dan chart.
 - Dompet bersaldo ≠ 0 tidak bisa diarsipkan sebelum saldonya dipindahkan (transfer) atau disesuaikan menjadi 0. Kartu kredit yang masih punya utang tidak bisa diarsipkan.
+- Dompet juga tidak bisa diarsipkan selama masih dipakai jadwal rutin yang aktif, sebagai dompet asal atau tujuan (pesannya menyebut nama jadwal), atau masih punya transaksi Terjadwal (FR-1.10). Jadwal yang dijeda atau sudah selesai tidak menghalangi.
+- Transaksi baru tidak bisa dicatat di dompet yang diarsipkan, termasuk lewat Duplikat (FR-1.7) dan jadwal rutin (FR-7.3). Transaksi lama di dompet itu tetap bisa diperbaiki.
 - Minimal satu dompet aktif harus selalu ada.
 
 **FR-3.9 Saldo negatif**
 
 - Transaksi tetap boleh disimpan walau membuat saldo dompet non-kredit menjadi negatif, agar pencatatan tidak terhambat.
-- Form menampilkan peringatan kuning "Saldo Cash akan menjadi -Rp 20.000" sebelum menyimpan; dompet bersaldo negatif ditandai di daftar dompet.
+- Form menampilkan peringatan kuning "Saldo Cash akan menjadi -Rp 20.000" sebelum menyimpan; dompet bersaldo negatif ditandai di daftar dompet. Peringatan ini tidak muncul bila transaksinya tidak mengubah saldo hari ini (FR-1.10, FR-3.10).
+
+**FR-3.10 Tanggal sebelum saldo awal**
+
+- Transaksi bertanggal sebelum tanggal saldo awal dompetnya tetap masuk riwayat, chart, dan budget, tetapi tidak mengubah saldo, karena saldo awal sudah memperhitungkannya.
+- Langkah ringkasan di form menampilkan peringatan kuning yang menyebut dompet dan tanggal saldo awalnya. Pada transfer, kedua dompet diperiksa.
 
 ### 4.4 Beranda dan riwayat
 
-- **FR-4.1** Beranda menampilkan: saldo total (bisa disembunyikan dengan ikon mata), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan rutin 7 hari ke depan, dan 5 transaksi terakhir.
+- **FR-4.1** Beranda menampilkan: saldo total (bisa disembunyikan dengan ikon mata), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir.
 - **FR-4.2** Riwayat dikelompokkan per hari dengan subtotal harian, scroll tanpa batas (muat per 50 transaksi). Urutan pasti: tanggal, lalu jam, lalu waktu input (createdAt), terbaru di atas.
 - **FR-4.3** Pencarian berdasarkan catatan dan nama kategori; filter berdasarkan rentang tanggal, jenis, kategori, dompet, dan rentang nominal.
 
@@ -165,29 +176,29 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
 - **FR-6.4** Peringatan muncul saat menyimpan transaksi yang membuat budget melewati 80% atau 100%: banner di aplikasi dan, bila diizinkan, notifikasi.
 - **FR-6.5** Tampilkan "sisa per hari" = sisa budget ÷ sisa hari dalam periode.
 - **FR-6.6** Setiap ambang (80%, 100%) hanya memicu satu peringatan per kategori per periode. Bila pemakaian turun lagi di bawah ambang karena transaksi dihapus atau diedit, penanda ambang itu di-reset sehingga peringatan bisa muncul lagi.
-  - **FR-6.7** Setiap tambah, edit, atau hapus transaksi menghitung ulang budget untuk periode tanggal lama dan tanggal baru transaksi tersebut, bukan hanya periode berjalan.
+  - **FR-6.7** Setiap tambah, edit, atau hapus transaksi menghitung ulang budget untuk periode tanggal lama dan tanggal baru transaksi tersebut, bukan hanya periode berjalan. Budget juga dicek ulang saat aplikasi dibuka dan saat hari berganti, karena transaksi Terjadwal (FR-1.10) mulai dihitung pada tanggalnya.
 
 ### 4.7 Transaksi rutin
 
 - **FR-7.1** Transaksi rutin menyimpan templat transaksi (jenis, nominal, kategori, dompet, catatan) plus jadwal.
 - **FR-7.2** Frekuensi: harian, mingguan (pilih hari), bulanan (pilih tanggal 1–31; tanggal 29–31 jatuh ke hari terakhir bulan bila bulannya lebih pendek), tahunan. Ada tanggal mulai dan tanggal selesai atau jumlah pengulangan opsional.
-- **FR-7.3** Mode pencatatan: **Otomatis** (langsung dicatat saat jatuh tempo) atau **Minta konfirmasi** (muncul di daftar "Perlu dikonfirmasi" dengan tombol Catat / Ubah nominal / Lewati). Default: Minta konfirmasi.
-- **FR-7.4** Karena web tidak bisa berjalan di latar belakang dengan andal, pembuatan transaksi rutin dilakukan **saat aplikasi dibuka**: aplikasi memeriksa semua jadwal sejak pemeriksaan terakhir dan membuat transaksi yang terlewat (catch-up), tanpa duplikat.
+- **FR-7.3** Mode pencatatan: **Otomatis** (langsung dicatat saat jatuh tempo) atau **Minta konfirmasi** (muncul di daftar "Perlu dikonfirmasi" dengan tombol Catat / Ubah nominal / Lewati). Default: Minta konfirmasi. Bila dompet jadwal (asal atau tujuan) sudah diarsipkan, kejadiannya tidak dicatat, juga dalam mode Otomatis: ia menunggu di "Perlu dikonfirmasi" sampai pengguna memilih dompet pengganti, dan jadwalnya memakai dompet itu seterusnya. Ini berlaku juga untuk kejadian yang sudah menunggu saat dompetnya diarsipkan.
+- **FR-7.4** Karena web tidak bisa berjalan di latar belakang dengan andal, pembuatan transaksi rutin dilakukan **saat aplikasi dibuka**, dan saat hari berganti ketika aplikasi masih terbuka (bagian 5.3): aplikasi memeriksa semua jadwal sejak pemeriksaan terakhir dan membuat transaksi yang terlewat (catch-up), tanpa duplikat.
 - **FR-7.5** Transaksi yang dibuat dari jadwal diberi penanda ikon ulang dan tautan ke jadwalnya.
 - **FR-7.6** Jeda (pause) dan lanjutkan jadwal tanpa menghapusnya.
 
-* **FR-7.7 Status setiap kejadian jadwal** disimpan di tabel `recurringOccurrences` dengan status `pending` (menunggu konfirmasi), `done` (sudah jadi transaksi), atau `skipped` (dilewati). Daftar "Perlu dikonfirmasi" = semua occurrence berstatus pending.
+* **FR-7.7 Status setiap kejadian jadwal** disimpan di tabel `recurringOccurrences` dengan status `pending` (menunggu konfirmasi atau dompet pengganti), `done` (sudah jadi transaksi), atau `skipped` (dilewati). Daftar "Perlu dikonfirmasi" = semua occurrence berstatus pending.
 * **FR-7.8** Menghapus transaksi hasil jadwal tidak menghapus occurrence-nya, sehingga catch-up tidak membuatnya ulang. Mengubah templat jadwal hanya berlaku untuk kejadian berikutnya; transaksi yang sudah tercatat tidak ikut berubah.
 
 ### 4.8 Reminder
 
 Reminder mencatat harian wajib muncul sebagai notifikasi di perangkat meskipun aplikasi tertutup. Web tidak bisa menjadwalkan notifikasi sendiri, jadi rilis 1.0 memakai **Web Push dengan server kecil** yang tidak menyimpan data keuangan dan tidak butuh login.
 
-- **FR-8.1** Jenis reminder: (a) catat harian pada jam pilihan, default 21.00, dikirim hanya jika hari itu belum ada transaksi yang diinput manual (dihitung dari waktu input, bukan tanggal transaksi; transaksi bertanggal mundur tetap dihitung; transaksi yang dibuat otomatis oleh jadwal rutin tidak dihitung); (b) tagihan rutin H-1 dan hari-H; (c) jatuh tempo kartu kredit H-3 dan hari-H; (d) budget 80% dan 100%.
+- **FR-8.1** Jenis reminder: (a) catat harian pada jam pilihan, default 21.00, dikirim hanya jika hari itu belum ada transaksi yang diinput manual (dihitung dari waktu input, bukan tanggal transaksi; transaksi bertanggal mundur tetap dihitung; transaksi yang dibuat otomatis oleh jadwal rutin tidak dihitung); (b) tagihan rutin H-1 dan hari-H; (c) jatuh tempo kartu kredit H-3 dan hari-H, lalu tetap ada di pusat reminder selama lewat jatuh tempo dan belum lunas (bila ditutup, muncul lagi keesokan harinya); (d) budget 80% dan 100%.
 - **FR-8.2 Alur aktivasi:** pengguna mengaktifkan reminder → aplikasi meminta izin notifikasi → `PushManager.subscribe()` dengan kunci publik VAPID → kirim subscription, jam reminder, dan zona waktu (misal `Asia/Jakarta`) ke server → server memberi `pushClientId` acak yang disimpan di settings. Izin hanya diminta setelah pengguna menekan tombol, tidak saat pertama buka.
 - **FR-8.3 Menandai sudah mencatat:** setiap kali transaksi disimpan, aplikasi mengirim `POST /api/push/logged` berisi pushClientId dan tanggal hari ini saja (tanpa nominal atau kategori). Bila offline, dikirim ulang saat online.
 - **FR-8.4 Endpoint server:** `POST /api/push/subscribe`, `POST /api/push/update` (jam, zona waktu, daftar jadwal), `POST /api/push/logged`, `POST /api/push/unsubscribe`, dan `GET /api/cron/reminders` yang dipanggil penjadwal tiap 15 menit. Cron mengirim reminder harian ke subscription yang jam reminder-nya masuk jendela 15 menit itu dan belum mencatat hari ini. Subscription yang dibalas 404/410 oleh layanan push dihapus.
-- **FR-8.5 Tagihan dan kartu kredit:** aplikasi mengirim daftar tanggal jatuh tempo ke server dengan judul generik ("Tagihan rutin", "Kartu kredit"), tanpa nominal, sehingga reminder H-1/H-3 tetap muncul walau aplikasi tidak dibuka. Nominal hanya tampil di dalam aplikasi.
+- **FR-8.5 Tagihan dan kartu kredit:** aplikasi mengirim daftar tanggal jatuh tempo ke server dengan judul generik ("Tagihan rutin", "Kartu kredit"), tanpa nominal, sehingga reminder H-1/H-3 tetap muncul walau aplikasi tidak dibuka. Nominal, dan tagihan yang sudah lewat jatuh tempo, hanya tampil di dalam aplikasi.
 - **FR-8.6 Budget:** peringatan budget dipicu saat transaksi disimpan, jadi cukup notifikasi lokal lewat `registration.showNotification()` tanpa server.
 - **FR-8.7 Isi dan aksi notifikasi:** judul "Money Tracker", isi "Sudah catat pengeluaran hari ini?", tombol aksi "Catat sekarang". Mengetuk notifikasi membuka aplikasi langsung ke sheet tambah transaksi (`/?add=expense`).
 - **FR-8.8 Syarat perangkat:** Android (Chrome) mendukung push di browser maupun PWA terpasang. iPhone hanya mendukung push untuk PWA yang sudah ditambahkan ke Layar Utama pada iOS 16.4 ke atas, jadi onboarding di iPhone wajib memandu pemasangan sebelum reminder bisa diaktifkan.
@@ -295,6 +306,8 @@ Di iPhone yang membuka aplikasi lewat Safari, langkah 4 dipindah ke paling depan
 3. Perbarui daftar reminder dan badge lonceng.
 4. Tampilkan banner backup bila perlu (FR-9.4).
 
+**Saat hari berganti dan aplikasi masih terbuka:** aplikasi memeriksa tanggal lokal setiap menit dan setiap kali kembali ke layar. Bila tanggalnya berubah, transaksi rutin diproses, budget dicek ulang, reminder diperbarui, langganan push dicocokkan (tidak pernah dua kali bersamaan), dan semua layar yang memakai "hari ini" ikut berubah tanpa dimuat ulang. Form yang sedang diisi tetap memakai tanggal dan periodenya.
+
 **Status kosong:** Riwayat kosong menampilkan "Belum ada transaksi. Ketuk + untuk mencatat yang pertama." Statistik kosong menampilkan chart abu-abu dengan ajakan yang sama.
 
 ## 6. Model data dan aturan bisnis
@@ -316,14 +329,14 @@ Semua data disimpan di IndexedDB (lewat Dexie.js) dalam tujuh tabel. Nominal dis
 
 ### 6.2 Aturan bisnis
 
-- **Saldo dompet** = initialBalance + Σ income + Σ transfer masuk + Σ adjustment − Σ expense − Σ transfer keluar, untuk transaksi dengan date ≥ initialDate.
+- **Saldo dompet** = initialBalance + Σ income + Σ transfer masuk + Σ adjustment − Σ expense − Σ transfer keluar, untuk transaksi dengan initialDate ≤ date ≤ hari ini.
 - **Saldo total** = jumlah saldo dompet dengan includeInTotal = true dan archived = false. Saldo kartu kredit yang negatif ikut mengurangi saldo total; beranda juga menampilkan total utang kartu kredit secara terpisah.
-- **Chart dan budget** hanya menghitung type `expense` dan `income`; `transfer` dan `adjustment` tidak dihitung.
+- **Chart dan budget** hanya menghitung type `expense` dan `income`; `transfer` dan `adjustment` tidak dihitung. Transaksi dengan date setelah hari ini (Terjadwal, FR-1.10) belum dihitung.
 - **Periode bulan** dengan tanggal mulai N: periode "Oktober" = N Oktober sampai (N−1) November. Default N = 1. Periode dinamai menurut bulan tanggal mulainya: dengan N = 25, periode "September 2026" = 25 September s.d. 24 Oktober 2026, jadi gaji yang masuk 25 September termasuk periode September. Chart dan budget selalu menampilkan rentangnya, misalnya "September 2026 (25 Sep – 24 Okt)".
 - **Periode minggu** = Senin 00.00 sampai Minggu 23.59 waktu lokal perangkat.
 - **Persentase perubahan** = (periode ini − periode lalu) ÷ periode lalu × 100%; bila periode lalu 0, tampilkan "Baru" alih-alih persen.
 - **Sisa per hari** = max(0, budget − terpakai) ÷ jumlah hari tersisa termasuk hari ini.
-- **Anti-duplikat transaksi rutin:** sebelum membuat transaksi dari jadwal, cek tabel recurringOccurrences pada \[recurringId+date\]; bila sudah ada dengan status apa pun (pending, done, skipped), lewati. Mode Otomatis membuat occurrence berstatus done beserta transaksinya; mode Konfirmasi membuat occurrence berstatus pending tanpa transaksi. Setelah selesai, perbarui lastProcessedDate.
+- **Anti-duplikat transaksi rutin:** sebelum membuat transaksi dari jadwal, cek tabel recurringOccurrences pada \[recurringId+date\]; bila sudah ada dengan status apa pun (pending, done, skipped), lewati. Mode Otomatis membuat occurrence berstatus done beserta transaksinya; mode Konfirmasi, atau jadwal yang dompetnya diarsipkan (FR-7.3), membuat occurrence berstatus pending tanpa transaksi. Setelah selesai, perbarui lastProcessedDate.
 - **Budget otomatis:** saat periode baru dimulai dan belum ada budget, salin dari periode sebelumnya untuk budget dengan autoRepeat = true, reset alerted80/alerted100.
 - **Migrasi skema:** setiap perubahan tabel menaikkan versi Dexie dengan fungsi upgrade; file backup menyimpan schemaVersion untuk validasi restore.
 
@@ -407,6 +420,10 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Aplikasi ditutup penuh, belum ada transaksi hari itu → notifikasi "Sudah catat pengeluaran hari ini?" muncul di HP Android dan iPhone (PWA terpasang) dalam 15 menit dari jam yang dipilih.
 * [ ] Sudah ada transaksi hari itu → notifikasi harian tidak dikirim.
 * [ ] Belanja Rp 500.000 dengan kartu kredit masuk chart pengeluaran; pembayaran tagihan Rp 500.000 dari BCA tidak masuk chart dan membuat utang kartu menjadi 0.
+* [ ] Tagihan kartu Rp 1.000.000 yang tidak dibayar tetap Rp 1.000.000 setelah jatuh tempo dan setelah cetak berikutnya, dan tetap tampil di Beranda sampai lunas.
+* [ ] Aplikasi dibiarkan terbuka melewati tengah malam → tanggal, saldo, dan transaksi rutin hari baru muncul tanpa memuat ulang.
+* [ ] Transaksi bertanggal besok tampil sebagai "Terjadwal", dan baru besok mengubah angka di Beranda, Riwayat, Statistik, dan Budget.
+* [ ] Dompet yang dipakai jadwal aktif tidak bisa diarsipkan, dan pesannya menyebut nama jadwal itu.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 
@@ -475,7 +492,7 @@ PRD ini adalah sumber kebenaran: bila mockup Google Stitch berbeda dengan PRD, y
 | Kartu visual bergaya kartu fisik (nomor, pemilik, EXP, logo Visa) | Detail kartu kredit | Kartu ringkas berisi nama dan warna dompet saja; aplikasi tidak menyimpan data kartu |
 | Tombol "Blokir Sementara" | Detail kartu kredit | Dihapus; aplikasi tidak terhubung ke bank |
 | Tombol "Ubah Limit" | Detail kartu kredit | Membuka form edit dompet untuk mengubah angka limit di aplikasi |
-| Status "Pending" / "Tercatat" per transaksi, "Pembayaran Minimum", "Autodebet Status" | Detail kartu kredit | Dihapus; semua transaksi langsung tercatat. Status tagihan hanya Lunas / Belum lunas (FR-3.7) |
+| Status "Pending" / "Tercatat" per transaksi, "Pembayaran Minimum", "Autodebet Status" | Detail kartu kredit | Dihapus; satu-satunya label transaksi adalah "Terjadwal" selama tanggalnya belum tiba (FR-1.10). Status tagihan hanya Lunas / Belum lunas / Lewat jatuh tempo (FR-3.7) |
 | Label "Auto Debit BCA" / "Auto-debit GoPay" | Beranda, Transaksi Rutin | Diganti mode jadwal "Otomatis" atau "Konfirmasi" (FR-7.3) |
 | "Kunci PIN & Biometrik", PIN 6 digit + fingerprint | Pengaturan | Kunci PIN 4–6 digit saja (FR-10.2) |
 | Sapaan bernama ("Halo, Dimas", "Halo, Fajar") dan ikon profil di header | Beranda, Lainnya, semua header | Sapaan tanpa nama ("Halo 👋") dan ikon profil dihapus, karena aplikasi tanpa akun |

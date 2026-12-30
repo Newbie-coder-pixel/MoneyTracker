@@ -1,16 +1,31 @@
-/**
- * Fired after a transaction is saved by the user (not by a recurring schedule).
- * The push module listens to tell the server "already logged today" (FR-8.3)
- * without the data layer importing push code.
- */
 type Listener = () => void
-const manualSaveListeners = new Set<Listener>()
 
-export function onManualTransactionSaved(listener: Listener): () => void {
-  manualSaveListeners.add(listener)
-  return () => manualSaveListeners.delete(listener)
+function signal() {
+  const listeners = new Set<Listener>()
+  return {
+    on(listener: Listener): () => void {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    emit: () => listeners.forEach((l) => l()),
+  }
 }
 
+// What the data layer tells the rest of the app, without importing reminder or push code.
+const manualSave = signal()
+const change = signal()
+
+/** The user saved a transaction (not a schedule): the server hears "already logged today" (FR-8.3). */
+export const onManualTransactionSaved = manualSave.on
+
+/**
+ * The user saved, deleted or restored a transaction, or adjusted a balance. Any of these can
+ * settle a card bill or open it again, so reminders and the server's due dates follow.
+ */
+export const onTransactionsChanged = change.on
+export const emitTransactionsChanged = change.emit
+
 export function emitManualTransactionSaved(): void {
-  manualSaveListeners.forEach((l) => l())
+  manualSave.emit()
+  change.emit()
 }

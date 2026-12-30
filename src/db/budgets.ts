@@ -88,23 +88,26 @@ export async function copyPreviousBudgets(period: Period, previousKey: string): 
   return copied
 }
 
-/** Budgets of the period with their current net spend. */
-export async function budgetsWithSpend(period: Period): Promise<{ budget: Budget; spent: number }[]> {
+/** Budgets of the period with their net spend up to today ("Terjadwal" transactions don't count yet). */
+export async function budgetsWithSpend(period: Period, today: DateKey): Promise<{ budget: Budget; spent: number }[]> {
   const [budgets, txs] = await Promise.all([db.budgets.where('period').equals(period.key).toArray(), transactionsInPeriod(period)])
   return budgets.map((budget) => ({
     budget,
-    spent: budget.categoryId === TOTAL_BUDGET_ID ? flowTotals(txs, period).expense : categorySpent(txs, period, budget.categoryId),
+    spent: budget.categoryId === TOTAL_BUDGET_ID ? flowTotals(txs, period, today).expense : categorySpent(txs, period, today, budget.categoryId),
   }))
 }
 
 /**
  * Re-evaluates the 80%/100% flags for every period touched by a change — both the
  * old and new date of an edited transaction (FR-6.7). Alerts are returned only for
- * the current period; past periods just get their flags corrected.
+ * the current period; past periods just get their flags corrected. A "Terjadwal"
+ * transaction can cross a threshold without being touched, so every new day calls this
+ * for today (`app/startup.ts`).
  */
 export async function checkBudgets(dates: (DateKey | undefined)[]): Promise<BudgetAlert[]> {
   const rule = periodConfig(await getSettings())
-  const current = monthPeriodOf(todayKey(), rule)
+  const today = todayKey()
+  const current = monthPeriodOf(today, rule)
   const periods = new Map<string, Period>()
   for (const date of dates) {
     if (!date) continue
@@ -115,7 +118,7 @@ export async function checkBudgets(dates: (DateKey | undefined)[]): Promise<Budg
   const alerts: BudgetAlert[] = []
   for (const period of periods.values()) {
     await ensureBudgetsForPeriod(period.key, current.key)
-    for (const { budget, spent } of await budgetsWithSpend(period)) {
+    for (const { budget, spent } of await budgetsWithSpend(period, today)) {
       const result = evaluateThresholds(budget, spent)
       if (result.alerted80 !== budget.alerted80 || result.alerted100 !== budget.alerted100) {
         await db.budgets.update(budget.id, { alerted80: result.alerted80, alerted100: result.alerted100 })

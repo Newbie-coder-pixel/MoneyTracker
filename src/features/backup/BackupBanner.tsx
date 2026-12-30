@@ -3,6 +3,7 @@ import { DatabaseBackup, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { db } from '../../db/schema'
 import { getSettings, setSetting } from '../../db/settings'
+import { useToday } from '../../hooks/useToday'
 import { backupAgeDays, BACKUP_REMINDER_DAYS } from '../../lib/backup'
 import { useT } from '../../i18n/useT'
 
@@ -10,6 +11,7 @@ const SNOOZE_DAYS = 7
 
 /** Shown on Beranda when the last backup is older than 30 days (FR-9.4). */
 export function BackupBanner() {
+  const today = useToday()
   const state = useLiveQuery(async () => {
     const [settings, wallets, txCount] = await Promise.all([getSettings(), db.wallets.toArray(), db.transactions.count()])
     // Never backed up: count from the first wallet's creation (≈ install time).
@@ -19,7 +21,7 @@ export function BackupBanner() {
     const show =
       txCount > 0 && age !== null && age > BACKUP_REMINDER_DAYS && !(settings.backupSnoozedUntil && settings.backupSnoozedUntil > now)
     return { show, age, lastBackupAt: settings.lastBackupAt }
-  })
+  }, [today])
   const t = useT()
   if (!state?.show) return null
   const { age } = state

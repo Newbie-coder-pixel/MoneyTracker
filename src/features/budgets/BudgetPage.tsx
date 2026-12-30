@@ -14,8 +14,8 @@ import { budgetsWithSpend, copyPreviousBudgets, ensureBudgetsForPeriod, removeBu
 import { useCategories } from '../../db/hooks'
 import { useSettings } from '../../db/settings'
 import { TOTAL_BUDGET_ID, type Budget, type Category } from '../../db/types'
+import { useToday } from '../../hooks/useToday'
 import { budgetLevel, budgetPercent, perDayAllowance, type BudgetLevel } from '../../lib/budget'
-import { todayKey } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
 import { daysRemaining, monthPeriodByKey, monthPeriodLabel, monthPeriodOf, periodConfig, shiftMonthKey, type Period } from '../../lib/period'
 import { announceBudgetAlerts } from './announce'
@@ -33,6 +33,7 @@ type Filter = 'all' | 'warning' | 'over'
 export function BudgetPage() {
   const settings = useSettings()
   const [offset, setOffset] = useState(0)
+  const today = useToday()
   const t = useT()
   if (!settings) {
     return (
@@ -43,7 +44,7 @@ export function BudgetPage() {
     )
   }
   const rule = periodConfig(settings)
-  const current = monthPeriodOf(todayKey(), rule)
+  const current = monthPeriodOf(today, rule)
   const period = monthPeriodByKey(shiftMonthKey(current.key, offset), rule)
   return <BudgetView period={period} currentKey={current.key} offset={offset} setOffset={setOffset} />
 }
@@ -51,7 +52,8 @@ export function BudgetPage() {
 function BudgetView({ period, currentKey, offset, setOffset }: { period: Period; currentKey: string; offset: number; setOffset: (n: number) => void }) {
   const categories = useCategories()
   const [filter, setFilter] = useState<Filter>('all')
-  const [editing, setEditing] = useState<{ categoryId?: string; budget?: Budget } | null>(null)
+  // The form keeps the period it was opened for: a new one can start while it is open.
+  const [editing, setEditing] = useState<{ period: Period; categoryId?: string; budget?: Budget } | null>(null)
   // "Ulangi otomatis" waits for "Simpan perubahan"; the draft belongs to one period.
   const [repeatDraft, setRepeatDraft] = useState<{ key: string; value: boolean } | null>(null)
   const t = useT()
@@ -61,9 +63,9 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
   useEffect(() => {
     void ensureBudgetsForPeriod(period.key, currentKey)
   }, [period.key, currentKey])
-  const rows = useLiveQuery(() => budgetsWithSpend(period), [period.key, period.start])
+  const today = useToday()
+  const rows = useLiveQuery(() => budgetsWithSpend(period, today), [period.key, period.start, today])
 
-  const today = todayKey()
   const daysLeft = daysRemaining(period, today)
   const total = rows?.find((r) => r.budget.categoryId === TOTAL_BUDGET_ID)
   const categoryRows = (rows ?? []).filter((r) => r.budget.categoryId !== TOTAL_BUDGET_ID)
@@ -139,7 +141,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
           )}
           <button
             type="button"
-            onClick={() => setEditing({ categoryId: TOTAL_BUDGET_ID, budget: total?.budget })}
+            onClick={() => setEditing({ period, categoryId: TOTAL_BUDGET_ID, budget: total?.budget })}
             className="mt-4 min-h-11 w-full rounded-full border border-border text-[13px] font-semibold active:bg-surface-muted"
           >
             {total ? m.editTotal : m.setTotal}
@@ -158,7 +160,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
         )}
 
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setEditing({})} className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary">
+          <button type="button" onClick={() => setEditing({ period })} className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary">
             <Plus className="size-4" aria-hidden="true" /> {m.addCategory}
           </button>
           <AsyncButton
@@ -200,7 +202,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
                 const left = budget.amount - spent
                 return (
                   <li key={budget.id}>
-                    <button type="button" onClick={() => setEditing({ categoryId: budget.categoryId, budget })} className={`w-full p-4 text-left active:bg-surface-muted ${left < 0 ? 'bg-expense-soft/40' : ''}`}>
+                    <button type="button" onClick={() => setEditing({ period, categoryId: budget.categoryId, budget })} className={`w-full p-4 text-left active:bg-surface-muted ${left < 0 ? 'bg-expense-soft/40' : ''}`}>
                       <span className="flex items-center gap-3">
                         <IconBadge icon={c?.icon ?? 'ellipsis'} color={c?.color ?? '#78716c'} />
                         <span className="min-w-0 flex-1">
@@ -230,7 +232,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing?.categoryId === TOTAL_BUDGET_ID ? m.totalTitle : m.categoryTitle}>
         {editing && (
           <BudgetForm
-            period={period}
+            period={editing.period}
             categoryId={editing.categoryId}
             budget={editing.budget}
             available={(categories ?? []).filter((c) => c.kind === 'expense' && !c.archived && !categoryRows.some((r) => r.budget.categoryId === c.id))}

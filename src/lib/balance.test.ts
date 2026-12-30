@@ -31,6 +31,9 @@ const tx = (over: Partial<Transaction>): Transaction => ({
   ...over,
 })
 
+/** Later than every transaction below, unless a test is about the future. */
+const today = '2026-09-30'
+
 describe('computeBalances', () => {
   const wallets = [
     wallet('cash', { initialBalance: 350_000 }),
@@ -39,18 +42,19 @@ describe('computeBalances', () => {
   ]
 
   it('applies income, expense, refund and adjustment', () => {
-    const balances = computeBalances(wallets, [
+    const txs = [
       tx({ type: 'expense', amount: 25_000 }),
       tx({ type: 'income', amount: 100_000 }),
       tx({ type: 'refund', amount: 5_000, categoryId: 'food' }),
       tx({ type: 'adjustment', amount: -30_000 }),
-    ])
+    ]
+    const balances = computeBalances(wallets, txs, today)
     expect(balances.get('cash')).toBe(350_000 - 25_000 + 100_000 + 5_000 - 30_000)
   })
 
   it('moves transfers between wallets without changing the total (acceptance: GoPay ← BCA)', () => {
     const txs = [tx({ type: 'transfer', amount: 100_000, walletId: 'bca', toWalletId: 'gopay' })]
-    const balances = computeBalances(wallets, txs)
+    const balances = computeBalances(wallets, txs, today)
     expect(balances.get('bca')).toBe(3_680_000)
     expect(balances.get('gopay')).toBe(220_000)
     expect(totalBalance(wallets, balances)).toBe(350_000 + 3_780_000 + 120_000)
@@ -58,12 +62,23 @@ describe('computeBalances', () => {
 
   it('ignores transactions before the wallet initial date', () => {
     const w = [wallet('cash', { initialBalance: 50_000, initialDate: '2026-09-10' })]
-    const balances = computeBalances(w, [tx({ amount: 10_000, date: '2026-09-09' }), tx({ amount: 1_000, date: '2026-09-10' })])
+    const balances = computeBalances(w, [tx({ amount: 10_000, date: '2026-09-09' }), tx({ amount: 1_000, date: '2026-09-10' })], today)
     expect(balances.get('cash')).toBe(49_000)
   })
 
   it('allows negative balances (FR-3.9)', () => {
-    expect(computeBalances([wallet('cash')], [tx({ amount: 20_000 })]).get('cash')).toBe(-20_000)
+    expect(computeBalances([wallet('cash')], [tx({ amount: 20_000 })], today).get('cash')).toBe(-20_000)
+  })
+
+  it('counts a "Terjadwal" transaction only from its own date, on both sides of a transfer', () => {
+    const txs = [
+      tx({ amount: 50_000, date: '2026-10-05' }),
+      tx({ type: 'income', amount: 900_000, date: '2026-10-05' }),
+      tx({ type: 'adjustment', amount: -1_000, date: '2026-10-05' }),
+      tx({ type: 'transfer', amount: 100_000, walletId: 'bca', toWalletId: 'gopay', date: '2026-10-05' }),
+    ]
+    expect([...computeBalances(wallets, txs, '2026-10-04').values()]).toEqual([350_000, 3_780_000, 120_000])
+    expect([...computeBalances(wallets, txs, '2026-10-05').values()]).toEqual([1_199_000, 3_680_000, 220_000])
   })
 })
 
@@ -72,13 +87,13 @@ describe('credit cards (acceptance: Rp 500.000 purchase then payment)', () => {
 
   it('purchase creates debt, payment clears it', () => {
     const purchase = tx({ type: 'expense', amount: 500_000, walletId: 'cc', categoryId: 'shop' })
-    let balances = computeBalances(wallets, [purchase])
+    let balances = computeBalances(wallets, [purchase], today)
     expect(balances.get('cc')).toBe(-500_000)
     expect(totalCreditDebt(wallets, balances)).toBe(500_000)
     expect(totalBalance(wallets, balances)).toBe(500_000)
 
     const payment = tx({ type: 'transfer', amount: 500_000, walletId: 'bca', toWalletId: 'cc' })
-    balances = computeBalances(wallets, [purchase, payment])
+    balances = computeBalances(wallets, [purchase, payment], today)
     expect(balances.get('cc')).toBe(0)
     expect(totalCreditDebt(wallets, balances)).toBe(0)
   })
@@ -91,7 +106,7 @@ describe('totalBalance', () => {
       wallet('b', { initialBalance: 50, includeInTotal: false }),
       wallet('c', { initialBalance: 25, archived: true }),
     ]
-    expect(totalBalance(wallets, computeBalances(wallets, []))).toBe(100)
+    expect(totalBalance(wallets, computeBalances(wallets, [], today))).toBe(100)
   })
 })
 

@@ -1,8 +1,10 @@
 import { computeBalances } from '../lib/balance'
+import { formatDayShort, todayKey } from '../lib/dates'
+import { isActiveSchedule } from '../lib/recurring'
 import { t } from '../i18n'
 import { newId } from './ids'
 import { db } from './schema'
-import type { Wallet } from './types'
+import type { DateKey, TransactionType, Wallet } from './types'
 
 export type WalletDraft = Omit<Wallet, 'id' | 'createdAt' | 'archived' | 'order'>
 
@@ -28,23 +30,45 @@ async function walletHasTransactions(id: string): Promise<boolean> {
   return (await db.transactions.where('walletId').equals(id).count()) > 0 || (await db.transactions.where('toWalletId').equals(id).count()) > 0
 }
 
-async function balanceOf(id: string): Promise<number> {
+async function balanceOf(id: string, today: DateKey): Promise<number> {
   const [wallets, txs] = await Promise.all([db.wallets.toArray(), db.transactions.toArray()])
-  return computeBalances(wallets, txs).get(id) ?? 0
+  return computeBalances(wallets, txs, today).get(id) ?? 0
 }
 
 async function activeCount(): Promise<number> {
   return (await db.wallets.toArray()).filter((w) => !w.archived).length
 }
 
-/** Why a wallet can't be archived right now, or null (FR-3.8). */
-export async function archiveBlocker(id: string): Promise<string | null> {
+/**
+ * Why a wallet can't be archived right now, or null (FR-3.8). Besides an empty balance it
+ * needs nothing that would still change it: no active schedule and no "Terjadwal" transaction,
+ * on either side of a transfer.
+ */
+export async function archiveBlocker(id: string, today = todayKey()): Promise<string | null> {
   const wallet = await db.wallets.get(id)
   if (!wallet) return t().errors.walletNotFound
   if ((await activeCount()) <= 1) return t().errors.oneActiveWallet
-  const balance = await balanceOf(id)
+  const uses = (row: { walletId: string; toWalletId?: string }) => row.walletId === id || row.toWalletId === id
+  const schedules = (await db.recurring.toArray()).filter((r) => uses(r.template) && isActiveSchedule(r))
+  if (schedules.length) return t().errors.walletHasSchedule(schedules.map((r) => r.name).join(', '))
+  const balance = await balanceOf(id, today)
   if (wallet.type === 'credit' && balance < 0) return t().errors.payCardFirst
   if (balance !== 0) return t().errors.zeroBalanceFirst
+  const scheduled = await db.transactions.where('date').above(today).filter(uses).first()
+  if (scheduled) return t().errors.walletHasScheduled(formatDayShort(scheduled.date))
+  return null
+}
+
+/**
+ * Why nothing new can be recorded in these wallets, or null: the source or a transfer's
+ * destination is archived (FR-3.8) or gone, or both are the same.
+ */
+export async function walletBlocker({ type, walletId, toWalletId = '' }: { type: TransactionType; walletId: string; toWalletId?: string }): Promise<string | null> {
+  if (type === 'transfer' && walletId === toWalletId) return t().validation.sameWallet
+  for (const wallet of await db.wallets.bulkGet(type === 'transfer' ? [walletId, toWalletId] : [walletId])) {
+    if (!wallet) return t().errors.walletNotFound
+    if (wallet.archived) return t().errors.walletArchived(wallet.name)
+  }
   return null
 }
 

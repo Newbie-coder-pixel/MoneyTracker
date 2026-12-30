@@ -56,16 +56,25 @@ describe('URL params round-trip', () => {
 
 describe('groupByDay', () => {
   it('groups consecutive days with subtotals', () => {
-    const groups = groupByDay([
+    const txs = [
       tx({ date: '2026-09-29', amount: 25_000 }),
       tx({ date: '2026-09-29', type: 'income', amount: 100 }),
       tx({ date: '2026-09-28', amount: 5_000 }),
       tx({ date: '2026-09-28', type: 'refund', amount: 1_000 }),
-    ])
-    expect(groups.map((g) => [g.date, g.expense, g.income])).toEqual([
+    ]
+    expect(groupByDay(txs, '2026-09-29').map((g) => [g.date, g.expense, g.income])).toEqual([
       ['2026-09-29', 25_000, 100],
       ['2026-09-28', 4_000, 0],
     ])
+  })
+
+  it('lists a day that has not arrived yet, without a subtotal', () => {
+    const txs = [tx({ date: '2026-10-05', amount: 400_000 }), tx({ date: '2026-09-29', amount: 25_000 })]
+    expect(groupByDay(txs, '2026-10-04').map((g) => [g.date, g.txs.length, g.expense])).toEqual([
+      ['2026-10-05', 1, 0],
+      ['2026-09-29', 1, 25_000],
+    ])
+    expect(groupByDay(txs, '2026-10-05')[0].expense).toBe(400_000)
   })
 })
 
@@ -82,11 +91,12 @@ describe('several categories', () => {
 
 describe('limitGroups', () => {
   it('cuts the list but keeps each day\'s full subtotal', () => {
-    const groups = groupByDay([
+    const txs = [
       tx({ date: '2026-09-29', amount: 1_000, categoryId: 'a' }),
       tx({ date: '2026-09-29', amount: 2_000, categoryId: 'a' }),
       tx({ date: '2026-09-28', amount: 5_000, categoryId: 'a' }),
-    ])
+    ]
+    const groups = groupByDay(txs, '2026-09-29')
     const shown = limitGroups(groups, 1)
     expect(shown).toHaveLength(1)
     expect(shown[0].txs).toHaveLength(1)

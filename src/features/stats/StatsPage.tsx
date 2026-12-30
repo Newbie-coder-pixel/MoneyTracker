@@ -9,7 +9,7 @@ import { useCategoryMap, useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { getSettings } from '../../db/settings'
 import { TOTAL_BUDGET_ID } from '../../db/types'
-import { todayKey } from '../../lib/dates'
+import { useToday } from '../../hooks/useToday'
 import {
   monthPeriodByKey,
   monthPeriodLabel,
@@ -42,7 +42,7 @@ export default function StatsPage() {
     return { settings, txs, budgets }
   })
 
-  const today = todayKey()
+  const today = useToday()
   const settings = data?.settings
   const startDay = useMemo(() => (settings ? periodConfig(settings) : 1), [settings])
   const currentWeek = weekPeriodOf(today)

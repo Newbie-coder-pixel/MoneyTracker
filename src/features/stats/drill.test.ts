@@ -55,48 +55,54 @@ const txs = [
 ]
 
 /** What Riwayat shows for a Statistik link: same parsing, filtering and totals as HistoryPage. */
-function riwayatFor(path: string) {
+function riwayatFor(path: string, today: string) {
   const filter = filterFromParams(new URLSearchParams(path.split('?')[1]))
-  return sumFlows(filterTransactions(txs, filter, () => undefined))
+  return sumFlows(filterTransactions(txs, filter, () => undefined), today)
 }
+
+/** The period is over, so everything in it counts. */
+const over = '2026-12-31'
 
 describe('Statistik and Riwayat always show the same number', () => {
   it('a category drill-down includes its refunds (the reported Subscription case)', () => {
-    const subs = expenseByCategory(txs, period).find((r) => r.categoryId === 'subs')
+    const subs = expenseByCategory(txs, period, over).find((r) => r.categoryId === 'subs')
     expect(subs?.amount).toBe(406_388)
-    expect(riwayatFor(categoryDrillPath(period, ['subs'])).expense).toBe(406_388)
-  })
-
-  it('holds for every category, with and without a wallet filter', () => {
-    for (const walletId of [undefined, 'krom', 'cash']) {
-      for (const row of expenseByCategory(txs, period, { walletId })) {
-        expect(riwayatFor(categoryDrillPath(period, [row.categoryId], walletId)).expense, `${row.categoryId} @ ${walletId}`).toBe(row.amount)
-      }
-    }
+    expect(riwayatFor(categoryDrillPath(period, ['subs']), over).expense).toBe(406_388)
   })
 
   it('the folded "Lainnya" slice opens only the categories it holds', () => {
-    const rows = expenseByCategory(txs, period)
+    const rows = expenseByCategory(txs, period, over)
     const slices = foldCategories(rows, 5)
     const other = slices.find((s) => s.categoryId === OTHER_SLICE)
     const shown = new Set(slices.map((s) => s.categoryId))
     const ids = rows.filter((r) => !shown.has(r.categoryId)).map((r) => r.categoryId)
     expect(other).toBeDefined()
-    expect(riwayatFor(categoryDrillPath(period, ids)).expense).toBe(other?.amount)
+    expect(riwayatFor(categoryDrillPath(period, ids), over).expense).toBe(other?.amount)
+  })
+})
+
+// On the earlier days part of the transactions is still "Terjadwal".
+describe.each([over, '2026-12-04', '2026-12-02', '2026-11-30'])('Statistik and Riwayat agree on %s', (today) => {
+  it('for every category, with and without a wallet filter', () => {
+    for (const walletId of [undefined, 'krom', 'cash']) {
+      for (const row of expenseByCategory(txs, period, today, { walletId })) {
+        expect(riwayatFor(categoryDrillPath(period, [row.categoryId], walletId), today).expense, `${row.categoryId} @ ${walletId}`).toBe(row.amount)
+      }
+    }
   })
 
-  it('a refund larger than its category never lowers other categories, anywhere', () => {
-    const total = flowTotals(txs, period).expense
-    expect(total).toBe(expenseByCategory(txs, period).reduce((s, r) => s + r.amount, 0))
-    expect(summarizeRange(wallets, txs, period).expense).toBe(total) // Riwayat card
-    expect(riwayatFor(categoryDrillPath(period, [])).expense).toBe(total) // Riwayat list
-    expect(cumulativeExpense(txs, eachDay(period.start, period.end)).at(-1)).toBe(total) // Statistik line
+  it('on the total, where a refund larger than its category never lowers other categories', () => {
+    const total = flowTotals(txs, period, today).expense
+    expect(total).toBe(expenseByCategory(txs, period, today).reduce((s, r) => s + r.amount, 0))
+    expect(summarizeRange(wallets, txs, period, today).expense).toBe(total) // Riwayat card
+    expect(riwayatFor(categoryDrillPath(period, []), today).expense).toBe(total) // Riwayat list
+    expect(cumulativeExpense(txs, eachDay(period.start, period.end), today).at(-1)).toBe(total) // Statistik line
   })
 
-  it('each day in Statistik equals the Riwayat subtotal of that day', () => {
+  it('for each day: Statistik equals the Riwayat subtotal of that day', () => {
     const inPeriod = txs.filter((t) => t.date >= period.start && t.date <= period.end).sort((a, b) => b.date.localeCompare(a.date))
-    const subtotals = new Map(groupByDay(inPeriod).map((g) => [g.date, g]))
-    for (const day of dailyFlows(txs, eachDay(period.start, period.end))) {
+    const subtotals = new Map(groupByDay(inPeriod, today).map((g) => [g.date, g]))
+    for (const day of dailyFlows(txs, eachDay(period.start, period.end), today)) {
       expect(subtotals.get(day.date)?.expense ?? 0, day.date).toBe(day.expense)
       expect(subtotals.get(day.date)?.income ?? 0, day.date).toBe(day.income)
     }

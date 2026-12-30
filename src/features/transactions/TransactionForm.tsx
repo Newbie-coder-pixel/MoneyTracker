@@ -1,4 +1,4 @@
-import { ArrowDownUp, ArrowRight, Check, ChevronDown, ChevronLeft, CopyPlus, Repeat, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { ArrowDownUp, ArrowRight, Check, ChevronDown, ChevronLeft, CopyPlus, Repeat, Trash2, Undo2, X } from 'lucide-react'
 import { createElement, useMemo, useState, type ReactNode } from 'react'
 import { AmountKeypad } from '../../components/AmountKeypad'
 import { AsyncButton } from '../../components/AsyncButton'
@@ -7,6 +7,7 @@ import { IconBadge } from '../../components/IconBadge'
 import { ColorPicker, IconPicker, inputClass } from '../../components/Pickers'
 import { OptionSheet } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
+import { WarningNote } from '../../components/WarningNote'
 import { deleteCategory, findCategoryByName, findOrCreateCategory, isOtherCategory } from '../../db/categories'
 import { useBalances, useCategoriesByUsage } from '../../db/hooks'
 import {
@@ -14,19 +15,22 @@ import {
   duplicateTransaction,
   restoreTransactions,
   saveTransaction,
-  ValidationError,
   type TransactionDraft,
 } from '../../db/transactions'
 import type { Transaction, Wallet } from '../../db/types'
-import { formatDayShort, formatRelativeDay, toTimeKey, todayKey } from '../../lib/dates'
+import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
+import { countsInBalance } from '../../lib/balance'
+import { formatDayShort, formatDayShortYear, formatRelativeDay, toDateKey, toTimeKey } from '../../lib/dates'
 import { addCapped, formatNumber, formatRupiah, parseAmountInput } from '../../lib/money'
 import { PICKER_COLORS } from '../../lib/palette'
-import { NOTE_MAX } from '../../lib/validation'
+import { isScheduled } from '../../lib/scheduled'
+import { NOTE_MAX, ValidationError } from '../../lib/validation'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/useT'
 import { announceBudgetAlerts } from '../budgets/announce'
 import type { AddKind } from './addSheetParam'
 import { firstStep, needsNewCategory as needsNewCategoryFor, nextStep, stepAfterCategory, stepsFor, type Step } from './formSteps'
+import { ScheduledTag } from './TransactionRow'
 
 type Props = {
   initialKind: AddKind
@@ -58,7 +62,7 @@ function quickLabel(delta: number): string {
 }
 
 export function TransactionForm({ initialKind, existing, existingFee, wallets, defaultWalletId, defaultToWalletId, onDone }: Props) {
-  const [now] = useState(() => new Date())
+  const today = useToday()
   const msg = useT()
   const m = msg.transaction
   const [kind, setKind] = useState<AddKind>(existing ? (existing.type === 'refund' ? 'income' : (existing.type as AddKind)) : initialKind)
@@ -73,8 +77,9 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     existing?.walletId ??
       (defaultWalletId !== toWalletId ? defaultWalletId : (wallets.find((w) => !w.archived && w.id !== toWalletId && w.type !== 'credit')?.id ?? defaultWalletId)),
   )
-  const [date, setDate] = useState(existing?.date ?? todayKey(now))
-  const [time, setTime] = useState(existing?.time ?? toTimeKey(now))
+  const startedAt = useStartedAt(!existing && !categoryId && amount === 0)
+  const [date, setDate] = useDefaulted(toDateKey(startedAt), existing?.date)
+  const [time, setTime] = useDefaulted(toTimeKey(startedAt), existing?.time)
   const [note, setNote] = useState(existing?.note ?? '')
   const [adminFee, setAdminFee] = useState(existingFee?.amount ?? 0)
   const [error, setError] = useState<string | null>(null)
@@ -131,14 +136,15 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   const negativeWarning = useMemo(() => {
     if (!balances || !(type === 'expense' || type === 'transfer')) return null
     const wallet = wallets.find((w) => w.id === walletId)
-    if (!wallet || wallet.type === 'credit') return null
+    // No change to warn about while it is "Terjadwal" or before the opening balance.
+    if (!wallet || wallet.type === 'credit' || !countsInBalance(wallet, date, today)) return null
     let balance = balances.balances.get(walletId) ?? 0
-    // Editing: undo the original transaction's effect on this wallet first.
-    if (existing && existing.walletId === walletId && (existing.type === 'expense' || existing.type === 'transfer'))
+    // Editing: undo the original transaction's effect on this wallet first, if it had any.
+    if (existing && existing.walletId === walletId && (existing.type === 'expense' || existing.type === 'transfer') && countsInBalance(wallet, existing.date, today))
       balance += existing.amount + (existingFee?.amount ?? 0)
     const after = balance - amount - (isTransfer ? adminFee : 0)
     return after < 0 && amount > 0 ? m.negativeWarning(wallet.name, formatRupiah(after)) : null
-  }, [balances, type, wallets, walletId, existing, existingFee, amount, isTransfer, adminFee, m])
+  }, [balances, type, wallets, walletId, date, today, existing, existingFee, amount, isTransfer, adminFee, m])
 
   const save = async () => {
     if (saving) return
@@ -183,14 +189,23 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
 
   const duplicate = async () => {
     if (!existing) return
-    const result = await duplicateTransaction(existing.id)
-    onDone()
-    showToast(m.duplicated)
-    if (result) announceBudgetAlerts(result.alerts)
+    setError(null)
+    try {
+      const result = await duplicateTransaction(existing.id)
+      onDone()
+      showToast(m.duplicated)
+      if (result) announceBudgetAlerts(result.alerts)
+    } catch (e) {
+      // Its wallet is archived: say so and stay here.
+      if (e instanceof ValidationError) setError(e.message)
+      else throw e
+    }
   }
 
   const fromWallet = wallets.find((w) => w.id === walletId)
   const toWallet = wallets.find((w) => w.id === toWalletId)
+  // Wallets whose opening balance is from a later date: this transaction won't change them (FR-3.10).
+  const openedLater = [...new Set([fromWallet, isTransfer ? toWallet : undefined])].filter((w): w is Wallet => !!w && date < w.initialDate)
   const steps = stepsFor(kind)
   const stepIndex = steps.indexOf(step)
   const advance = () => setStep(nextStep(kind, step, reviewed))
@@ -461,8 +476,9 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                 <div className={ROW}>
                   <span className={ROW_LABEL}>{m.time}</span>
                   {/* The native inputs cover their text so a tap opens the OS picker directly. */}
-                  <span className="relative flex min-h-12 flex-1 items-center text-[15px] font-semibold">
-                    {date === todayKey() ? msg.dates.todayWith(formatDayShort(date)) : formatRelativeDay(date)}
+                  <span className="relative flex min-h-12 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-[15px] font-semibold">
+                    {date === today ? msg.dates.todayWith(formatDayShort(date)) : formatRelativeDay(date, today)}
+                    {isScheduled({ date }, today) && <ScheduledTag />}
                     <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={m.date} className="absolute inset-0 opacity-0" />
                   </span>
                   <span className="relative flex min-h-12 w-16 items-center justify-end text-[15px] font-semibold">
@@ -483,11 +499,10 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                 </label>
               </div>
 
-              {negativeWarning && (
-                <p className="flex items-center gap-2 rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-[13px] text-warning">
-                  <TriangleAlert className="size-4 shrink-0" aria-hidden="true" /> {negativeWarning}
-                </p>
-              )}
+              {openedLater.map((w) => (
+                <WarningNote key={w.id}>{m.beforeOpening(w.name, formatDayShortYear(w.initialDate))}</WarningNote>
+              ))}
+              {negativeWarning && <WarningNote>{negativeWarning}</WarningNote>}
 
               {error && (
                 <p role="alert" className="rounded-xl border border-expense/30 bg-expense-soft px-4 py-3 text-sm font-medium text-expense">

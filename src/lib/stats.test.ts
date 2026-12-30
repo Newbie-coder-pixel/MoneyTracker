@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '../db/types'
 import { weekPeriodOf } from './period'
-import { cumulativeExpense, dailyFlows, expenseByCategory, flowTotals } from './stats'
+import { categorySpent, cumulativeExpense, dailyFlows, expenseByCategory, flowTotals, incomeByCategory, sumFlows } from './stats'
 import { eachDay } from './dates'
 
 const tx = (over: Partial<Transaction>): Transaction => ({
@@ -18,6 +18,8 @@ const tx = (over: Partial<Transaction>): Transaction => ({
 })
 
 const week = weekPeriodOf('2026-09-29') // 28 Sep – 4 Oct
+/** The week is over, unless a test is about the future. */
+const today = '2026-10-04'
 
 describe('expenseByCategory', () => {
   it('excludes transfers and adjustments', () => {
@@ -28,6 +30,7 @@ describe('expenseByCategory', () => {
         tx({ type: 'adjustment', amount: -50_000 }),
       ],
       week,
+      today,
     )
     expect(rows).toEqual([{ categoryId: 'food', amount: 25_000 }])
   })
@@ -40,6 +43,7 @@ describe('expenseByCategory', () => {
         tx({ type: 'refund', amount: 30_000, categoryId: 'food' }), // refund with no expense this period
       ],
       week,
+      today,
     )
     expect(rows).toEqual([{ categoryId: 'shop', amount: 150_000 }])
   })
@@ -50,8 +54,8 @@ describe('expenseByCategory', () => {
       tx({ amount: 20_000, categoryId: 'food' }),
       tx({ amount: 99_000, categoryId: 'food', date: '2026-09-27' }), // previous week
     ]
-    expect(expenseByCategory(txs, week, { walletId: 'gopay' })).toEqual([{ categoryId: 'food', amount: 10_000 }])
-    expect(flowTotals(txs, week).expense).toBe(30_000)
+    expect(expenseByCategory(txs, week, today, { walletId: 'gopay' })).toEqual([{ categoryId: 'food', amount: 10_000 }])
+    expect(flowTotals(txs, week, today).expense).toBe(30_000)
   })
 })
 
@@ -62,11 +66,11 @@ describe('dailyFlows (acceptance: weekly bars sum to the week history)', () => {
       tx({ amount: 45_000, categoryId: 'food', date: '2026-09-29' }),
       tx({ type: 'income', amount: 6_500_000, categoryId: 'salary', date: '2026-09-29' }),
     ]
-    const days = dailyFlows(txs, eachDay(week.start, week.end))
+    const days = dailyFlows(txs, eachDay(week.start, week.end), today)
     expect(days).toHaveLength(7)
     expect(days[0]).toEqual({ date: '2026-09-28', expense: 65_000, income: 0 })
     expect(days[1].income).toBe(6_500_000)
-    expect(days.reduce((s, d) => s + d.expense, 0)).toBe(flowTotals(txs, week).expense)
+    expect(days.reduce((s, d) => s + d.expense, 0)).toBe(flowTotals(txs, week, today).expense)
   })
 })
 
@@ -78,9 +82,41 @@ describe('cumulativeExpense', () => {
       tx({ type: 'refund', amount: 60_000, categoryId: 'shop', date: '2026-09-30' }),
       tx({ type: 'refund', amount: 90_000, categoryId: 'food', date: '2026-10-01' }), // bigger than food's spending
     ]
-    const cum = cumulativeExpense(txs, eachDay(week.start, week.end))
+    const cum = cumulativeExpense(txs, eachDay(week.start, week.end), today)
     expect(cum.slice(0, 4)).toEqual([100_000, 140_000, 80_000, 40_000])
-    expect(cum.at(-1)).toBe(flowTotals(txs, week).expense)
+    expect(cum.at(-1)).toBe(flowTotals(txs, week, today).expense)
+  })
+})
+
+describe('a transaction dated after today ("Terjadwal")', () => {
+  const txs = [
+    tx({ amount: 25_000, categoryId: 'food', date: '2026-09-29' }),
+    tx({ amount: 400_000, categoryId: 'food', date: '2026-10-01' }),
+    tx({ type: 'refund', amount: 5_000, categoryId: 'food', date: '2026-10-01' }),
+    tx({ type: 'income', amount: 900_000, categoryId: 'salary', date: '2026-10-01' }),
+  ]
+  const days = eachDay(week.start, week.end)
+
+  it('counts nowhere before its date', () => {
+    const before = '2026-09-30'
+    expect(sumFlows(txs, before)).toEqual({ income: 0, expense: 25_000 })
+    expect(flowTotals(txs, week, before)).toEqual({ income: 0, expense: 25_000 })
+    expect(expenseByCategory(txs, week, before)).toEqual([{ categoryId: 'food', amount: 25_000 }])
+    expect(incomeByCategory(txs, week, before)).toEqual([])
+    expect(categorySpent(txs, week, before, 'food')).toBe(25_000)
+    expect(dailyFlows(txs, days, before).map((d) => [d.expense, d.income])).toEqual([[0, 0], [25_000, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]])
+    expect(cumulativeExpense(txs, days, before)).toEqual([0, 25_000, 25_000, 25_000, 25_000, 25_000, 25_000])
+  })
+
+  it('counts everywhere from that day on', () => {
+    const arrived = '2026-10-01'
+    expect(sumFlows(txs, arrived)).toEqual({ income: 900_000, expense: 420_000 })
+    expect(flowTotals(txs, week, arrived)).toEqual({ income: 900_000, expense: 420_000 })
+    expect(expenseByCategory(txs, week, arrived)).toEqual([{ categoryId: 'food', amount: 420_000 }])
+    expect(incomeByCategory(txs, week, arrived)).toEqual([{ categoryId: 'salary', amount: 900_000 }])
+    expect(categorySpent(txs, week, arrived, 'food')).toBe(420_000)
+    expect(dailyFlows(txs, days, arrived)[3]).toEqual({ date: '2026-10-01', expense: 395_000, income: 900_000 })
+    expect(cumulativeExpense(txs, days, arrived)).toEqual([0, 25_000, 25_000, 420_000, 420_000, 420_000, 420_000])
   })
 })
 

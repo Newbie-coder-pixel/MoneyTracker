@@ -1,8 +1,10 @@
 import { ArrowLeftRight, Repeat, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { IconBadge } from '../../components/IconBadge'
 import type { Category, Transaction, Wallet } from '../../db/types'
+import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
-import { addDays, formatDayShort, todayKey } from '../../lib/dates'
+import { addDays, formatDayShort } from '../../lib/dates'
+import { isScheduled } from '../../lib/scheduled'
 import { signedAmount, transactionTitle } from './transactionDisplay'
 
 type Props = {
@@ -16,6 +18,16 @@ type Props = {
 
 const TILE = 'grid size-11 shrink-0 place-items-center rounded-[10px] border border-border bg-surface-muted'
 
+/** Marks a transaction dated after today, which doesn't count anywhere until then (FR-1.10). */
+export function ScheduledTag() {
+  const t = useT()
+  return (
+    <span className="shrink-0 rounded-full border border-border bg-surface-muted px-2 py-0.5 text-[11px] leading-4 font-semibold text-text-muted">
+      {t.transaction.scheduled}
+    </span>
+  )
+}
+
 /** One ledger line: tile, title over "category · wallet · time", amount right-aligned. */
 export function TransactionRow({ tx, categories, wallets, onOpen, showDate = false }: Props) {
   const category = tx.categoryId ? categories.get(tx.categoryId) : undefined
@@ -24,7 +36,7 @@ export function TransactionRow({ tx, categories, wallets, onOpen, showDate = fal
   const t = useT()
   const walletText =
     tx.type === 'transfer' ? `${wallet?.name ?? '?'} → ${wallets.get(tx.toWalletId ?? '')?.name ?? '?'}` : (wallet?.name ?? '')
-  const today = todayKey()
+  const today = useToday()
   const when = !showDate || tx.date === today ? tx.time : tx.date === addDays(today, -1) ? t.dates.yesterday : formatDayShort(tx.date)
   // Time first: when the line is too long, the category is what gets cut off.
   const subtitle = [when, walletText, tx.note && category ? category.name : null].filter(Boolean).join(' · ')
@@ -56,7 +68,11 @@ export function TransactionRow({ tx, categories, wallets, onOpen, showDate = fal
           </span>
           <span className="block truncate text-[13px] text-text-muted">{subtitle}</span>
         </span>
-        <span className={`shrink-0 text-[15px] font-semibold ${amount.className}`}>{amount.text}</span>
+        <span className="flex shrink-0 flex-col items-end">
+          <span className={`text-[15px] font-semibold ${amount.className}`}>{amount.text}</span>
+          {/* Under the amount: beside the title it would leave no room for the title on a small phone. */}
+          {isScheduled(tx, today) && <ScheduledTag />}
+        </span>
       </button>
     </li>
   )

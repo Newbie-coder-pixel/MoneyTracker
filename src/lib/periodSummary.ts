@@ -1,6 +1,6 @@
 import type { DateKey, Transaction, Wallet } from '../db/types'
 import { computeBalances } from './balance'
-import { addDays } from './dates'
+import { addDays, minKey } from './dates'
 import { sumFlows } from './stats'
 
 type SummaryTx = Pick<Transaction, 'type' | 'amount' | 'walletId' | 'toWalletId' | 'date' | 'categoryId'>
@@ -30,13 +30,14 @@ function scope(wallets: SummaryWallet[], walletId?: string): SummaryWallet[] {
   return walletId ? wallets.filter((w) => w.id === walletId) : wallets.filter((w) => w.includeInTotal && !w.archived)
 }
 
-/** Combined balance of the given wallets at the end of `date`; wallets opened later don't exist yet. */
-export function balanceAsOf(wallets: SummaryWallet[], txs: SummaryTx[], date: DateKey): number {
+/**
+ * Combined balance of the given wallets at the end of `date`; wallets opened later don't
+ * exist yet. For a date still to come it is what is there today: "Terjadwal" transactions
+ * don't count before their date.
+ */
+export function balanceAsOf(wallets: SummaryWallet[], txs: SummaryTx[], date: DateKey, today: DateKey): number {
   const existing = wallets.filter((w) => w.initialDate <= date)
-  const balances = computeBalances(
-    existing,
-    txs.filter((tx) => tx.date <= date),
-  )
+  const balances = computeBalances(existing, txs, minKey(date, today))
   return existing.reduce((sum, w) => sum + (balances.get(w.id) ?? 0), 0)
 }
 
@@ -44,14 +45,16 @@ export function summarizeRange(
   wallets: SummaryWallet[],
   txs: SummaryTx[],
   range: { start: DateKey; end: DateKey },
+  today: DateKey,
   walletId?: string,
 ): RangeSummary {
   const inScope = scope(wallets, walletId)
-  const opening = balanceAsOf(inScope, txs, addDays(range.start, -1))
-  const closing = balanceAsOf(inScope, txs, range.end)
+  const opening = balanceAsOf(inScope, txs, addDays(range.start, -1), today)
+  const closing = balanceAsOf(inScope, txs, range.end, today)
 
   const { income, expense } = sumFlows(
     txs.filter((tx) => tx.date >= range.start && tx.date <= range.end && (!walletId || tx.walletId === walletId)),
+    today,
   )
   return { opening, income, expense, other: closing - opening - income + expense, closing }
 }

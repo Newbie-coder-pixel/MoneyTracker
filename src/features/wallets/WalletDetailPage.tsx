@@ -14,9 +14,10 @@ import { db } from '../../db/schema'
 import { compareNewestFirst, createAdjustment } from '../../db/transactions'
 import type { Wallet } from '../../db/types'
 import { archiveBlocker, archiveWallet, canDeleteWallet, deleteWallet, unarchiveWallet } from '../../db/wallets'
+import { useToday } from '../../hooks/useToday'
 import { adjustmentFor, computeBalances } from '../../lib/balance'
 import { cardStatement, limitUsage } from '../../lib/creditCard'
-import { formatDayShortYear, todayKey } from '../../lib/dates'
+import { formatDayShort, formatDayShortYear } from '../../lib/dates'
 import { formatRupiah, formatSignedRupiah } from '../../lib/money'
 import { TransactionRow } from '../transactions/TransactionRow'
 import { useTransactionSheet } from '../transactions/useTransactionSheet'
@@ -30,6 +31,7 @@ export function WalletDetailPage() {
   const categories = useCategoryMap()
   const wallets = useWalletMap()
   const [adjusting, setAdjusting] = useState(false)
+  const today = useToday()
   const t = useT()
   const m = t.wallets
 
@@ -37,18 +39,18 @@ export function WalletDetailPage() {
     const [allWallets, txs] = await Promise.all([db.wallets.toArray(), db.transactions.toArray()])
     const wallet = allWallets.find((w) => w.id === id)
     if (!wallet) return null
-    const balance = computeBalances(allWallets, txs).get(id) ?? 0
+    const balance = computeBalances(allWallets, txs, today).get(id) ?? 0
     const own = txs.filter((tx) => tx.walletId === id || tx.toWalletId === id).sort(compareNewestFirst)
     return {
       wallet,
       balance,
       recent: own.slice(0, 10),
       count: own.length,
-      statement: wallet.type === 'credit' ? cardStatement(wallet, txs, todayKey()) : null,
-      blocker: wallet.archived ? null : await archiveBlocker(id),
+      statement: wallet.type === 'credit' ? cardStatement(wallet, txs, today) : null,
+      blocker: wallet.archived ? null : await archiveBlocker(id, today),
       deletable: await canDeleteWallet(id),
     }
-  }, [id])
+  }, [id, today])
 
   if (data === undefined) {
     return (
@@ -137,7 +139,7 @@ export function WalletDetailPage() {
                   <p className="label-caps">{m.lastStatement}</p>
                   <p className="font-bold tabular-nums">{formatRupiah(statement.billAmount)}</p>
                   <p className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${statement.paid ? 'bg-income-soft text-income' : 'bg-expense-soft text-expense'}`}>
-                    {statement.paid ? m.paid : m.unpaid}
+                    {statement.paid ? m.paid : statement.overdue ? m.overdue : m.unpaid}
                   </p>
                 </div>
                 <div className="rounded-xl border border-border bg-surface-muted p-3">
@@ -145,6 +147,24 @@ export function WalletDetailPage() {
                   <p className="font-bold">{formatDayShortYear(statement.dueDate)}</p>
                   <p className="mt-1 text-xs text-text-muted">{m.printed(formatDayShortYear(statement.statementDate))}</p>
                 </div>
+                {/* An older bill that wasn't fully paid is part of this one; payments settle it first. */}
+                {statement.carriedOver > 0 && (
+                  <dl className="col-span-2 space-y-2 rounded-xl border border-border bg-surface-muted p-3 text-sm">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt>
+                        {m.carriedOver}
+                        {today > statement.carriedOverDueDate && (
+                          <span className="block text-xs font-medium text-expense">{t.home.overdue(formatDayShort(statement.carriedOverDueDate))}</span>
+                        )}
+                      </dt>
+                      <dd className="shrink-0 font-semibold text-expense tabular-nums">{formatRupiah(statement.carriedOver)}</dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt>{m.newCharges}</dt>
+                      <dd className="shrink-0 font-semibold tabular-nums">{formatRupiah(statement.newCharges)}</dd>
+                    </div>
+                  </dl>
+                )}
               </div>
             ) : (
               <p className="text-sm text-text-muted">{m.setBillingDays}</p>

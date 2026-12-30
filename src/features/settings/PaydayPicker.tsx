@@ -2,7 +2,7 @@ import { CalendarCheck, Shuffle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { SelectField } from '../../components/SelectField'
 import type { WeekendRule } from '../../db/types'
-import { todayKey } from '../../lib/dates'
+import { useToday } from '../../hooks/useToday'
 import { monthPeriodLabel, monthPeriodOf } from '../../lib/period'
 import { rich } from '../../i18n/rich'
 import { useT } from '../../i18n/useT'
@@ -15,7 +15,8 @@ import { choiceToSetting, dayOptions, weekendOptions, type PaydayChoice } from '
 export function PaydayPicker({ value, onChange }: { value: PaydayChoice | null; onChange: (choice: PaydayChoice) => void }) {
   const fixed = value && !value.irregular ? value : null
   const base: PaydayChoice = value ?? { irregular: false, day: 25, weekend: 'before' }
-  const preview = value && monthPeriodLabel(monthPeriodOf(todayKey(), choiceToSetting(value)))
+  const today = useToday()
+  const preview = value && monthPeriodLabel(monthPeriodOf(today, choiceToSetting(value)))
   const m = useT().payday
 
   return (

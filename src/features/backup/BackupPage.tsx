@@ -1,6 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { DatabaseBackup, FileSpreadsheet, ShieldCheck } from 'lucide-react'
-import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
@@ -11,9 +10,10 @@ import { exportBackup } from '../../db/backup'
 import { useCategoryMap, useWalletMap } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { useSettings } from '../../db/settings'
+import { useDefaulted, useToday } from '../../hooks/useToday'
 import { backupFileName } from '../../lib/backup'
 import { transactionsToCsv } from '../../lib/csv'
-import { addDays, formatDateTime, todayKey } from '../../lib/dates'
+import { addDays, formatDateTime } from '../../lib/dates'
 import { useT } from '../../i18n/useT'
 import { RestorePanel } from './RestorePanel'
 
@@ -25,9 +25,9 @@ export function BackupPage() {
   const wallets = useWalletMap()
   const t = useT()
   const m = t.backup
-  const today = todayKey()
-  const [from, setFrom] = useState(params.get('from') ?? addDays(today, -29))
-  const [to, setTo] = useState(params.get('to') ?? today)
+  const today = useToday()
+  const [from, setFrom] = useDefaulted(addDays(today, -29), params.get('from') ?? undefined)
+  const [to, setTo] = useDefaulted(today, params.get('to') ?? undefined)
   const persisted = useLiveQuery(async () => (await navigator.storage?.persisted?.()) ?? false)
   const csvCount = useLiveQuery(() => db.transactions.where('date').between(from, to, true, true).count(), [from, to])
 

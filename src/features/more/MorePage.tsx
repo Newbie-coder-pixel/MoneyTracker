@@ -6,6 +6,7 @@ import { Spinner } from '../../components/Spinner'
 import { usePendingPath } from '../../components/usePendingPath'
 import { db } from '../../db/schema'
 import { getSettings } from '../../db/settings'
+import { useToday } from '../../hooks/useToday'
 import { backupAgeDays, BACKUP_REMINDER_DAYS } from '../../lib/backup'
 import { ReminderBell } from '../reminders/ReminderBell'
 import { useT } from '../../i18n/useT'
@@ -53,12 +54,13 @@ function Group({ title, items }: { title: string; items: MenuItem[] }) {
 }
 
 export function MorePage() {
+  const today = useToday()
   const status = useLiveQuery(async () => {
     const [pending, settings, wallets] = await Promise.all([db.recurringOccurrences.where('status').equals('pending').count(), getSettings(), db.wallets.toArray()])
     const installedAt = wallets.length ? Math.min(...wallets.map((w) => w.createdAt)) : undefined
     const age = backupAgeDays(settings.lastBackupAt, installedAt, Date.now())
     return { pending, backupStale: age !== null && age > BACKUP_REMINDER_DAYS }
-  })
+  }, [today])
   const t = useT()
   const m = t.more
 

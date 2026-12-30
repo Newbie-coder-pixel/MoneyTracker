@@ -1,9 +1,10 @@
 import type { DateKey, Transaction } from '../db/types'
 import { diffDays } from './dates'
 import type { Period } from './period'
+import { isScheduled } from './scheduled'
 
 type StatTx = Pick<Transaction, 'type' | 'amount' | 'categoryId' | 'walletId' | 'date'>
-type FlowTx = Pick<Transaction, 'type' | 'amount' | 'categoryId'>
+type FlowTx = Pick<Transaction, 'type' | 'amount' | 'categoryId' | 'date'>
 
 export interface StatFilter {
   /** Only transactions on this wallet (FR-5.4); undefined = all wallets. */
@@ -20,6 +21,8 @@ const matches = (tx: StatTx, filter: StatFilter) => !filter.walletId || tx.walle
  * adjustments don't count. Clamping per category (not on the grand total) means a
  * refund larger than its category's spending can't eat into other categories.
  * Rows without a category (not creatable, but possible in old data) share one bucket.
+ * Transactions dated after `today` ("Terjadwal") don't count yet, so every function
+ * here takes `today` and has no default for it: a screen can't forget it.
  */
 const bucket = (tx: FlowTx) => tx.categoryId ?? ''
 
@@ -35,55 +38,62 @@ function clampedTotal(net: Map<string, number>): number {
 }
 
 /** Income and net expense of an already-selected set of transactions (see above). */
-export function sumFlows(txs: Iterable<FlowTx>): { income: number; expense: number } {
+export function sumFlows(txs: Iterable<FlowTx>, today: DateKey): { income: number; expense: number } {
   const net = new Map<string, number>()
   let income = 0
   for (const tx of txs) {
+    if (isScheduled(tx, today)) continue
     if (tx.type === 'income') income += tx.amount
     else addNet(net, tx)
   }
   return { income, expense: clampedTotal(net) }
 }
 
-const select = (txs: StatTx[], period: Period, filter: StatFilter) => txs.filter((tx) => inRange(tx, period) && matches(tx, filter))
+const select = (txs: StatTx[], period: Period, today: DateKey, filter: StatFilter) =>
+  txs.filter((tx) => inRange(tx, period) && !isScheduled(tx, today) && matches(tx, filter))
 
 /** Net expense per category (the rows add up to `flowTotals().expense`). Sorted largest first. */
-export function expenseByCategory(txs: StatTx[], period: Period, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
+export function expenseByCategory(txs: StatTx[], period: Period, today: DateKey, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
   const net = new Map<string, number>()
-  for (const tx of select(txs, period, filter)) addNet(net, tx)
+  for (const tx of select(txs, period, today, filter)) addNet(net, tx)
   return [...net]
     .map(([categoryId, amount]) => ({ categoryId, amount: Math.max(0, amount) }))
     .filter((row) => row.amount > 0)
     .sort((a, b) => b.amount - a.amount)
 }
 
-export function incomeByCategory(txs: StatTx[], period: Period, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
+export function incomeByCategory(txs: StatTx[], period: Period, today: DateKey, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
   const totals = new Map<string, number>()
-  for (const tx of select(txs, period, filter)) {
+  for (const tx of select(txs, period, today, filter)) {
     if (tx.type === 'income') totals.set(bucket(tx), (totals.get(bucket(tx)) ?? 0) + tx.amount)
   }
   return [...totals].map(([categoryId, amount]) => ({ categoryId, amount })).sort((a, b) => b.amount - a.amount)
 }
 
-export function flowTotals(txs: StatTx[], period: Period, filter: StatFilter = {}): { income: number; expense: number } {
-  return sumFlows(select(txs, period, filter))
+export function flowTotals(txs: StatTx[], period: Period, today: DateKey, filter: StatFilter = {}): { income: number; expense: number } {
+  return sumFlows(select(txs, period, today, filter), today)
 }
 
 /** Net expense of one category in a period — what its budget measures. */
-export function categorySpent(txs: StatTx[], period: Period, categoryId: string): number {
-  return expenseByCategory(txs, period).find((r) => r.categoryId === categoryId)?.amount ?? 0
+export function categorySpent(txs: StatTx[], period: Period, today: DateKey, categoryId: string): number {
+  return expenseByCategory(txs, period, today).find((r) => r.categoryId === categoryId)?.amount ?? 0
 }
 
-function byDay(txs: StatTx[], days: DateKey[], filter: StatFilter): Map<DateKey, StatTx[]> {
+function byDay(txs: StatTx[], days: DateKey[], today: DateKey, filter: StatFilter): Map<DateKey, StatTx[]> {
   const map = new Map<DateKey, StatTx[]>(days.map((d) => [d, []]))
-  for (const tx of txs) if (matches(tx, filter)) map.get(tx.date)?.push(tx)
+  for (const tx of txs) if (!isScheduled(tx, today) && matches(tx, filter)) map.get(tx.date)?.push(tx)
   return map
 }
 
 /** Per-day net expense and income — each day equals Riwayat's subtotal for that day. */
-export function dailyFlows(txs: StatTx[], days: DateKey[], filter: StatFilter = {}): { date: DateKey; expense: number; income: number }[] {
-  const map = byDay(txs, days, filter)
-  return days.map((date) => ({ date, ...sumFlows(map.get(date) ?? []) }))
+export function dailyFlows(
+  txs: StatTx[],
+  days: DateKey[],
+  today: DateKey,
+  filter: StatFilter = {},
+): { date: DateKey; expense: number; income: number }[] {
+  const map = byDay(txs, days, today, filter)
+  return days.map((date) => ({ date, ...sumFlows(map.get(date) ?? [], today) }))
 }
 
 /**
@@ -91,8 +101,8 @@ export function dailyFlows(txs: StatTx[], days: DateKey[], filter: StatFilter = 
  * per-category totals, so the last point always equals the period total (summing
  * per-day values would not when a refund lands on a different day than its purchase).
  */
-export function cumulativeExpense(txs: StatTx[], days: DateKey[], filter: StatFilter = {}): number[] {
-  const map = byDay(txs, days, filter)
+export function cumulativeExpense(txs: StatTx[], days: DateKey[], today: DateKey, filter: StatFilter = {}): number[] {
+  const map = byDay(txs, days, today, filter)
   const net = new Map<string, number>()
   return days.map((date) => {
     for (const tx of map.get(date) ?? []) addNet(net, tx)

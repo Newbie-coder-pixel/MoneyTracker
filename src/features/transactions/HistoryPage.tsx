@@ -14,8 +14,9 @@ import { setPeriodStart } from '../../db/payday'
 import { useSettings } from '../../db/settings'
 import { compareNewestFirst } from '../../db/transactions'
 import type { TransactionType } from '../../db/types'
+import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
-import { eachDay, formatDayLong, formatDayShort, todayKey } from '../../lib/dates'
+import { eachDay, formatDayLong, formatDayShort } from '../../lib/dates'
 import { advancedFilterCount, filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, type TxFilter } from '../../lib/filter'
 import { formatNumber, formatRupiah, formatSignedRupiah, parseAmountInput } from '../../lib/money'
 import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, scheduledStart, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
@@ -47,8 +48,9 @@ export function HistoryPage() {
 
   const settings = useSettings()
   const allWallets = useLiveQuery(() => db.wallets.toArray())
-  const [startSheetOpen, setStartSheetOpen] = useState(false)
-  const today = todayKey()
+  // The period whose start is being changed; kept as it was, a new one can begin meanwhile.
+  const [movingStart, setMovingStart] = useState<Period | null>(null)
+  const today = useToday()
   const rule = useMemo<PeriodRule>(() => (settings ? periodConfig(settings) : 1), [settings])
 
   // Riwayat follows the payday period by default; a filter date range or "Semua waktu" overrides it.
@@ -65,8 +67,8 @@ export function HistoryPage() {
 
   const balances = useMemo(() => balanceRange(scope, filter), [scope, filter])
   const summary = useMemo(
-    () => (balances && all && allWallets ? summarizeRange(allWallets, all, balances, filter.walletId) : null),
-    [all, allWallets, balances, filter.walletId],
+    () => (balances && all && allWallets ? summarizeRange(allWallets, all, balances, today, filter.walletId) : null),
+    [all, allWallets, balances, today, filter.walletId],
   )
   const text = useMemo(() => {
     if (!summary || !all || !allWallets) return null
@@ -76,9 +78,9 @@ export function HistoryPage() {
       opening: summary.opening,
       closing: summary.closing,
       walletFiltered: !!filter.walletId,
-      homeTotal: totalBalance(allWallets, computeBalances(allWallets, all)),
+      homeTotal: totalBalance(allWallets, computeBalances(allWallets, all, today)),
     })
-  }, [summary, all, allWallets, filter.walletId, scope, rule])
+  }, [summary, all, allWallets, filter.walletId, scope, rule, today])
 
   const applyFilter = (next: TxFilter) => {
     setParams(filterToParams(next, params), { replace: true })
@@ -113,10 +115,10 @@ export function HistoryPage() {
   }, [results])
 
   // Day subtotals and the card both use the shared spending rule (`sumFlows`), so they
-  // match Statistik for the same transactions.
-  const allGroups = useMemo(() => groupByDay(results ?? []), [results])
+  // match Statistik for the same transactions. "Terjadwal" ones are listed but add nothing yet.
+  const allGroups = useMemo(() => groupByDay(results ?? [], today), [results, today])
   const groups = useMemo(() => limitGroups(allGroups, visible), [allGroups, visible])
-  const totals = useMemo(() => sumFlows(results ?? []), [results])
+  const totals = useMemo(() => sumFlows(results ?? [], today), [results, today])
 
   const advanced = advancedFilterCount(filter)
   const exportParams = new URLSearchParams()
@@ -176,7 +178,7 @@ export function HistoryPage() {
           })}
         </div>
 
-        {scope.kind !== 'custom' && <PeriodNav scope={scope} onChange={setPeriod} onEditStart={() => setStartSheetOpen(true)} />}
+        {scope.kind !== 'custom' && <PeriodNav scope={scope} onChange={setPeriod} onEditStart={setMovingStart} />}
 
         <SummaryCard
           totals={summary ?? totals}
@@ -254,15 +256,13 @@ export function HistoryPage() {
       </main>
 
       <FilterSheet open={filterOpen} filter={filter} onClose={() => setFilterOpen(false)} onApply={applyFilter} />
-      {scope.kind === 'period' && (
-        <PeriodStartSheet open={startSheetOpen} period={scope.period} rule={rule} onClose={() => setStartSheetOpen(false)} />
-      )}
+      <PeriodStartSheet period={movingStart} rule={rule} onClose={() => setMovingStart(null)} />
     </>
   )
 }
 
 /** ‹ Desember 2026 › with the period's dates; next is disabled at the current period. */
-function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistoryScope, { kind: 'custom' }>; onChange: (value: string | null) => void; onEditStart: () => void }) {
+function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistoryScope, { kind: 'custom' }>; onChange: (value: string | null) => void; onEditStart: (period: Period) => void }) {
   const t = useT()
   const arrow = 'grid size-11 shrink-0 place-items-center rounded-full glass disabled:opacity-40'
   const link = 'min-h-11 text-[13px] font-semibold text-accent'
@@ -297,7 +297,7 @@ function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistorySco
         <button type="button" onClick={() => onChange(ALL_TIME)} className={link}>
           {t.history.allTime}
         </button>
-        <button type="button" onClick={onEditStart} className={link}>
+        <button type="button" onClick={() => onEditStart(period)} className={link}>
           {t.history.paidOtherDay}
         </button>
       </div>
@@ -359,11 +359,11 @@ function BalanceRow({ label, value, hint, strong, valueClass = '' }: { label: st
 }
 
 /** Moves one period's start (salary paid early before a holiday, or late), within ±7 days. */
-function PeriodStartSheet({ open, period, rule, onClose }: { open: boolean; period: Period; rule: PeriodRule; onClose: () => void }) {
+function PeriodStartSheet({ period, rule, onClose }: { period: Period | null; rule: PeriodRule; onClose: () => void }) {
   const t = useT()
   return (
-    <Sheet open={open} onClose={onClose} title={t.history.paidOtherDay} subtitle={monthPeriodName(period)}>
-      {open && <PeriodStartForm period={period} rule={rule} onClose={onClose} />}
+    <Sheet open={!!period} onClose={onClose} title={t.history.paidOtherDay} subtitle={period ? monthPeriodName(period) : undefined}>
+      {period && <PeriodStartForm period={period} rule={rule} onClose={onClose} />}
     </Sheet>
   )
 }

@@ -1,6 +1,6 @@
 import type { DateKey, Recurring } from '../db/types'
 import { t } from '../i18n'
-import { addDays, addMonthsClamped, isoWeekday, parseDateKey } from './dates'
+import { addDays, addMonthsClamped, isoWeekday, maxKey, parseDateKey } from './dates'
 
 export type Schedule = Pick<
   Recurring,
@@ -81,6 +81,13 @@ export function nextOccurrence(s: Schedule, from: DateKey): DateKey | null {
   // Look ahead just over one full cycle of the longest frequency.
   const horizon = addDays(from, 366 * Math.max(1, s.interval || 1) + 1)
   return occurrencesBetween(s, from, horizon)[0] ?? null
+}
+
+/** Whether the schedule will still record something: not paused, and not past its last occurrence. */
+export function isActiveSchedule(r: Schedule & Pick<Recurring, 'paused' | 'lastProcessedDate'>): boolean {
+  if (r.paused) return false
+  const unhandled = r.lastProcessedDate ? addDays(r.lastProcessedDate, 1) : r.startDate
+  return nextOccurrence(r, maxKey(unhandled, r.startDate)) !== null
 }
 
 /** Rough monthly cost of a schedule, for the "total rutin bulanan" summary. */

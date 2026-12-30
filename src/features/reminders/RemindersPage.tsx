@@ -16,6 +16,7 @@ import { setReminderStatus } from '../../db/reminders'
 import { db } from '../../db/schema'
 import { setSetting, useSettings } from '../../db/settings'
 import type { Reminder } from '../../db/types'
+import { useToday } from '../../hooks/useToday'
 import { buildIcs } from '../../lib/ics'
 import { todayKey } from '../../lib/dates'
 import { isIOS, isStandalone } from '../../pwa/install-prompt'
@@ -46,8 +47,10 @@ function relative(ms: number): string {
 
 export function RemindersPage() {
   const settings = useSettings()
-  const reminders = useLiveQuery(async () =>
-    (await db.reminders.where('status').equals('active').toArray()).filter((r) => r.dueAt <= Date.now()).sort((a, b) => b.dueAt - a.dueAt),
+  const today = useToday()
+  const reminders = useLiveQuery(
+    async () => (await db.reminders.where('status').equals('active').toArray()).filter((r) => r.dueAt <= Date.now()).sort((a, b) => b.dueAt - a.dueAt),
+    [today],
   )
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)

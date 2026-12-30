@@ -13,6 +13,9 @@ export interface TransactionInput {
 
 export const NOTE_MAX = 140
 
+/** Input the user can correct; its message is shown on the form. */
+export class ValidationError extends Error {}
+
 /** Returns an error message in the current language, or null when valid (FR-1.2, FR-1.8). */
 export function validateTransaction(input: TransactionInput): string | null {
   const m = t().validation

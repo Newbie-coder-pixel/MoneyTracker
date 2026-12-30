@@ -10,11 +10,12 @@ import { db } from '../../db/schema'
 import { getSettings, setSetting } from '../../db/settings'
 import { compareNewestFirst } from '../../db/transactions'
 import { TOTAL_BUDGET_ID } from '../../db/types'
+import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
 import { computeBalances, totalBalance, totalCreditDebt } from '../../lib/balance'
 import { upcomingBills } from '../../lib/bills'
 import { budgetLevel, budgetPercent, perDayAllowance } from '../../lib/budget'
-import { formatDayLong, formatDayShort, todayKey } from '../../lib/dates'
+import { formatDayLong, formatDayShort } from '../../lib/dates'
 import { formatCompact, formatRupiah } from '../../lib/money'
 import { daysRemaining, monthPeriodOf, periodConfig } from '../../lib/period'
 import { categorySpent, flowTotals } from '../../lib/stats'
@@ -28,6 +29,7 @@ import { useTransactionSheet } from '../transactions/useTransactionSheet'
 const LEVEL_BAR = { safe: 'bg-accent', warning: 'bg-warning', over: 'bg-expense' }
 
 function useHomeData() {
+  const today = useToday()
   const raw = useLiveQuery(async () => {
     const [settings, wallets, txs, recurring, occurrences, budgets] = await Promise.all([
       getSettings(),
@@ -43,11 +45,10 @@ function useHomeData() {
   return useMemo(() => {
     if (!raw) return undefined
     const { settings, wallets, txs, recurring, occurrences, budgets } = raw
-    const today = todayKey()
     const period = monthPeriodOf(today, periodConfig(settings))
-    const balances = computeBalances(wallets, txs)
-    const todayFlow = flowTotals(txs, { key: today, start: today, end: today })
-    const monthFlow = flowTotals(txs, period)
+    const balances = computeBalances(wallets, txs, today)
+    const todayFlow = flowTotals(txs, { key: today, start: today, end: today }, today)
+    const monthFlow = flowTotals(txs, period, today)
 
     // Total budget if set; otherwise the sum of category budgets vs spend in those categories.
     const periodBudgets = budgets.filter((b) => b.period === period.key)
@@ -57,12 +58,13 @@ function useHomeData() {
       : periodBudgets.length
         ? {
             amount: periodBudgets.reduce((s, b) => s + b.amount, 0),
-            spent: periodBudgets.reduce((s, b) => s + categorySpent(txs, period, b.categoryId), 0),
+            spent: periodBudgets.reduce((s, b) => s + categorySpent(txs, period, today, b.categoryId), 0),
           }
         : null
 
     const handled = new Set(occurrences.filter((o) => o.status !== 'pending').map((o) => `${o.recurringId}:${o.date}`))
     return {
+      today,
       settings,
       wallets: wallets.filter((w) => !w.archived),
       balances,
@@ -78,7 +80,7 @@ function useHomeData() {
       recent: [...txs].sort(compareNewestFirst).slice(0, 5),
       hasAny: txs.length > 0,
     }
-  }, [raw])
+  }, [raw, today])
 }
 
 export function HomePage() {
@@ -102,7 +104,7 @@ export function HomePage() {
   return (
     <>
       {/* No greeting or name: the app has no account (PRD §9). */}
-      <AppHeader title={t.nav.home} eyebrow={formatDayLong(todayKey())} actions={<ReminderBell />} />
+      <AppHeader title={t.nav.home} eyebrow={formatDayLong(data.today)} actions={<ReminderBell />} />
       <main className="space-y-4 p-4">
         <section aria-label={t.home.balance}>
           <div className="flex items-center gap-1">
@@ -214,11 +216,15 @@ export function HomePage() {
                 <li key={bill.key} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5">
                   <span className="min-w-0">
                     <span className="block truncate text-[15px] font-semibold">{bill.name}</span>
-                    <span className="block text-[13px] text-text-muted">{formatDayShort(bill.date)}</span>
+                    <span className={`block text-[13px] ${bill.overdue ? 'font-medium text-expense' : 'text-text-muted'}`}>
+                      {bill.overdue ? t.home.overdue(formatDayShort(bill.date)) : formatDayShort(bill.date)}
+                    </span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block text-[15px] font-semibold">{formatRupiah(bill.amount)}</span>
-                    <span className="block text-xs text-text-muted">{bill.kind === 'credit' ? t.home.creditCard : t.home.recurring}</span>
+                    <span className="block text-xs text-text-muted">
+                      {bill.carriedOver ? t.home.carriedOver : bill.kind === 'credit' ? t.home.creditCard : t.home.recurring}
+                    </span>
                   </span>
                 </li>
               ))}

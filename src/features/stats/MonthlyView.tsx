@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Budget, Category, Transaction, Wallet } from '../../db/types'
 import { TOTAL_BUDGET_ID } from '../../db/types'
-import { eachDay, formatDayLong, todayKey } from '../../lib/dates'
+import { useToday } from '../../hooks/useToday'
+import { eachDay, formatDayLong } from '../../lib/dates'
 import { formatCompact, formatRupiah } from '../../lib/money'
 import { monthPeriodByKey, monthPeriodName, monthPeriodOf, monthPeriodShortName, percentChange, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { cumulativeExpense, elapsedDays, expenseByCategory, flowTotals } from '../../lib/stats'
@@ -26,19 +27,19 @@ type Props = {
 
 export function MonthlyView({ period, startDay, txs, budgets, categories, walletId, wallets, hideBalance }: Props) {
   const colors = useChartColors()
+  const today = useToday()
   const t = useT()
 
   const data = useMemo(() => {
     const filter = { walletId }
-    const today = todayKey()
     const previous = monthPeriodByKey(shiftMonthKey(period.key, -1), startDay)
-    const totals = flowTotals(txs, period, filter)
-    const prevTotals = flowTotals(txs, previous, filter)
+    const totals = flowTotals(txs, period, today, filter)
+    const prevTotals = flowTotals(txs, previous, today, filter)
 
     // Cumulative spend by day-of-period, with last month aligned by index (FR-5.2).
     const thisDays = eachDay(period.start, period.end)
-    const thisCum = cumulativeExpense(txs, thisDays, filter)
-    const prevCum = cumulativeExpense(txs, eachDay(previous.start, previous.end), filter)
+    const thisCum = cumulativeExpense(txs, thisDays, today, filter)
+    const prevCum = cumulativeExpense(txs, eachDay(previous.start, previous.end), today, filter)
     const line = thisDays.map((date, i) => ({
       day: i + 1,
       date,
@@ -53,7 +54,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
 
     const trend = Array.from({ length: 6 }, (_, i) => {
       const p = monthPeriodByKey(shiftMonthKey(period.key, i - 5), startDay)
-      const flows = flowTotals(txs, p, filter)
+      const flows = flowTotals(txs, p, today, filter)
       return { key: p.key, label: monthPeriodShortName(p), income: flows.income, expense: flows.expense }
     })
 
@@ -69,19 +70,19 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
       totalBudget,
       periodBudgets,
       trend,
-      categories: expenseByCategory(txs, period, filter),
+      categories: expenseByCategory(txs, period, today, filter),
     }
-  }, [txs, budgets, period, startDay, walletId])
+  }, [txs, budgets, period, startDay, today, walletId])
 
   const name = monthPeriodName(period)
 
   // The real wallet balance (same as Riwayat's Saldo akhir), instead of a "selisih"
   // that people mistook for it. The current period's value is what's in the wallets now.
   const balance = useMemo(
-    () => (wallets ? summarizeRange(wallets, txs, { start: period.start, end: period.end }, walletId).closing : null),
-    [wallets, txs, period, walletId],
+    () => (wallets ? summarizeRange(wallets, txs, { start: period.start, end: period.end }, today, walletId).closing : null),
+    [wallets, txs, period, today, walletId],
   )
-  const isCurrent = period.key === monthPeriodOf(todayKey(), startDay).key
+  const isCurrent = period.key === monthPeriodOf(today, startDay).key
 
   return (
     <div className="space-y-4">

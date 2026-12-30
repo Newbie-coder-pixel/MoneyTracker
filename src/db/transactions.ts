@@ -1,12 +1,13 @@
 import { toTimeKey, todayKey } from '../lib/dates'
 import { t } from '../i18n'
-import { validateTransaction } from '../lib/validation'
+import { validateTransaction, ValidationError } from '../lib/validation'
 import { checkBudgets, type BudgetAlert } from './budgets'
-import { emitManualTransactionSaved } from './events'
+import { emitManualTransactionSaved, emitTransactionsChanged } from './events'
 import { newId } from './ids'
 import { db } from './schema'
 import { setSetting } from './settings'
 import type { DateKey, TimeKey, Transaction, TransactionType } from './types'
+import { walletBlocker } from './wallets'
 
 export const ADMIN_FEE_CATEGORY_ID = 'cat-admin-fee'
 
@@ -28,11 +29,12 @@ export interface SaveResult {
   alerts: BudgetAlert[]
 }
 
-export class ValidationError extends Error {}
-
-/** Creates or updates a transaction (and its admin-fee expense), then re-checks budgets. */
+/**
+ * Creates or updates a transaction (and its admin-fee expense), then re-checks budgets.
+ * A new one can't go into an archived wallet (FR-3.8); an old one there can still be corrected.
+ */
 export async function saveTransaction(draft: TransactionDraft, existingId?: string): Promise<SaveResult> {
-  const error = validateTransaction(draft)
+  const error = validateTransaction(draft) ?? (existingId ? null : await walletBlocker(draft))
   if (error) throw new ValidationError(error)
 
   const now = Date.now()
@@ -94,6 +96,7 @@ export async function deleteTransaction(id: string): Promise<Transaction[]> {
     await db.transactions.bulkDelete([id, ...linked.map((l) => l.id)])
     return [tx, ...linked]
   })
+  emitTransactionsChanged()
   // The recurring occurrence stays, so catch-up won't recreate it (FR-7.8).
   await checkBudgets(removed.map((tx) => tx.date))
   return removed
@@ -101,10 +104,11 @@ export async function deleteTransaction(id: string): Promise<Transaction[]> {
 
 export async function restoreTransactions(rows: Transaction[]): Promise<void> {
   await db.transactions.bulkPut(rows)
+  emitTransactionsChanged()
   await checkBudgets(rows.map((tx) => tx.date))
 }
 
-/** Same transaction again, today at the current time (FR-1.7). */
+/** Same transaction again, today at the current time (FR-1.7). Rejects with a ValidationError when its wallet is archived. */
 export async function duplicateTransaction(id: string): Promise<SaveResult | null> {
   const tx = await db.transactions.get(id)
   if (!tx || tx.type === 'adjustment') return null
@@ -138,6 +142,7 @@ export async function createAdjustment(walletId: string, delta: number, note = t
     createdAt: now.getTime(),
     updatedAt: now.getTime(),
   })
+  emitTransactionsChanged()
 }
 
 /** Deterministic order: date, then time, then createdAt — newest first (FR-4.2). */

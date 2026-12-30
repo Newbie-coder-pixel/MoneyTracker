@@ -8,13 +8,15 @@ import { PageLoading } from '../../components/PageLoading'
 import { AmountInput, ConfirmButton, Field, inputClass } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
+import { WarningNote } from '../../components/WarningNote'
 import { useCategories, useWallets } from '../../db/hooks'
 import { deleteRecurring, processRecurring, saveRecurring } from '../../db/recurring'
 import { db } from '../../db/schema'
 import type { Frequency, Recurring, RecurringTemplate } from '../../db/types'
-import { isoWeekday, parseDateKey, todayKey } from '../../lib/dates'
+import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
+import { isoWeekday, parseDateKey, toDateKey } from '../../lib/dates'
 import { describeSchedule } from '../../lib/recurring'
-import { validateTransaction } from '../../lib/validation'
+import { validateTransaction, ValidationError } from '../../lib/validation'
 import { schedulePushUpdate } from '../../pwa/push'
 import { refreshReminders } from '../reminders/refresh'
 import { useT } from '../../i18n/useT'
@@ -41,23 +43,25 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
   const t = useT()
   const m = t.recurring
   const categories = useCategories() ?? []
-  const wallets = (useWallets() ?? []).filter((w) => !w.archived || w.id === existing?.template.walletId || w.id === existing?.template.toWalletId)
-  const today = todayKey()
-  const start = existing?.startDate ?? today
+  const allWallets = useWallets() ?? []
+  const wallets = allWallets.filter((w) => !w.archived)
+  const today = useToday()
 
   const [name, setName] = useState(existing?.name ?? '')
   const [type, setType] = useState<RecurringTemplate['type']>(existing?.template.type ?? 'expense')
   const [amount, setAmount] = useState(existing?.template.amount ?? 0)
+  const startedAt = useStartedAt(!existing && !name && amount === 0)
+  const start = existing?.startDate ?? toDateKey(startedAt)
   const [categoryId, setCategoryId] = useState(existing?.template.categoryId ?? '')
   const [walletId, setWalletId] = useState(existing?.template.walletId ?? '')
   const [toWalletId, setToWalletId] = useState(existing?.template.toWalletId ?? '')
   const [note, setNote] = useState(existing?.template.note ?? '')
   const [frequency, setFrequency] = useState<Frequency>(existing?.frequency ?? 'monthly')
   const [interval, setIntervalCount] = useState(existing?.interval ?? 1)
-  const [dayOfWeek, setDayOfWeek] = useState(existing?.dayOfWeek ?? isoWeekday(start))
-  const [dayOfMonth, setDayOfMonth] = useState(existing?.dayOfMonth ?? parseDateKey(start).day)
-  const [monthOfYear, setMonthOfYear] = useState(existing?.monthOfYear ?? parseDateKey(start).month)
-  const [startDate, setStartDate] = useState(start)
+  const [dayOfWeek, setDayOfWeek] = useDefaulted(isoWeekday(start), existing?.dayOfWeek)
+  const [dayOfMonth, setDayOfMonth] = useDefaulted(parseDateKey(start).day, existing?.dayOfMonth)
+  const [monthOfYear, setMonthOfYear] = useDefaulted(parseDateKey(start).month, existing?.monthOfYear)
+  const [startDate, setStartDate] = useDefaulted(start)
   const [endMode, setEndMode] = useState<'never' | 'date' | 'count'>(existing?.maxCount ? 'count' : existing?.endDate ? 'date' : 'never')
   const [endDate, setEndDate] = useState(existing?.endDate ?? '')
   const [maxCount, setMaxCount] = useState(existing?.maxCount ?? 12)
@@ -66,6 +70,8 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
 
   const kindCategories = categories.filter((c) => c.kind === (type === 'income' ? 'income' : 'expense') && (!c.archived || c.id === categoryId))
   const effectiveWallet = walletId || wallets[0]?.id || ''
+  const effectiveToWallet = type === 'transfer' ? toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id : undefined
+  const archivedWallets = allWallets.filter((w) => w.archived && (w.id === effectiveWallet || w.id === effectiveToWallet))
   const walletOptions = wallets.map((w) => ({ value: w.id, label: w.name, color: w.color }))
   // No silent default: a schedule filed under the wrong category skews every chart.
   const effectiveCategory = type === 'transfer' ? undefined : categoryId || undefined
@@ -86,12 +92,17 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
       amount,
       categoryId: effectiveCategory,
       walletId: effectiveWallet,
-      toWalletId: type === 'transfer' ? toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id : undefined,
+      toWalletId: effectiveToWallet,
       note: note.trim(),
     }
     const problem = !name.trim() ? m.nameRequired : validateTransaction(template)
     if (problem) return setError(problem)
-    await saveRecurring({ name: name.trim(), template, ...schedule, mode }, existing?.id)
+    try {
+      await saveRecurring({ name: name.trim(), template, ...schedule, mode }, existing?.id)
+    } catch (e) {
+      if (!(e instanceof ValidationError)) throw e
+      return setError(e.message)
+    }
     const { created, pending } = await processRecurring()
     await refreshReminders()
     schedulePushUpdate()
@@ -139,11 +150,20 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
         )}
 
         <div className={type === 'transfer' ? 'grid grid-cols-2 gap-3' : ''}>
-          <SelectField label={type === 'transfer' ? t.transaction.fromWallet : t.common.wallet} value={effectiveWallet} onChange={setWalletId} options={walletOptions} />
+          <SelectField
+            label={type === 'transfer' ? t.transaction.fromWallet : t.common.wallet}
+            placeholder={t.transaction.chooseWallet}
+            value={effectiveWallet}
+            onChange={setWalletId}
+            options={walletOptions}
+          />
           {type === 'transfer' && (
-            <SelectField label={t.transaction.toWallet} value={toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id} onChange={setToWalletId} options={walletOptions} />
+            <SelectField label={t.transaction.toWallet} placeholder={t.transaction.chooseWallet} value={effectiveToWallet} onChange={setToWalletId} options={walletOptions} />
           )}
         </div>
+        {archivedWallets.map((w) => (
+          <WarningNote key={w.id}>{m.walletArchived(w.name)}</WarningNote>
+        ))}
 
         <Field label={m.noteOptional}>
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} className={inputClass} />

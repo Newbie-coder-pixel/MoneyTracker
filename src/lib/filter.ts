@@ -82,13 +82,13 @@ export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName
 export interface DayGroup {
   date: DateKey
   txs: Transaction[]
-  /** Net expense (shared rule, `sumFlows`) and income of the day, for the subtotal. */
+  /** Net expense (shared rule, `sumFlows`) and income of the day, for the subtotal; 0 while the day is still to come. */
   expense: number
   income: number
 }
 
 /** Groups already-sorted transactions by day, keeping order (FR-4.2). */
-export function groupByDay(sorted: Transaction[]): DayGroup[] {
+export function groupByDay(sorted: Transaction[], today: DateKey): DayGroup[] {
   const groups: { date: DateKey; txs: Transaction[] }[] = []
   for (const tx of sorted) {
     let group = groups[groups.length - 1]
@@ -98,7 +98,7 @@ export function groupByDay(sorted: Transaction[]): DayGroup[] {
     }
     group.txs.push(tx)
   }
-  return groups.map((g) => ({ ...g, ...sumFlows(g.txs) }))
+  return groups.map((g) => ({ ...g, ...sumFlows(g.txs, today) }))
 }
 
 /**

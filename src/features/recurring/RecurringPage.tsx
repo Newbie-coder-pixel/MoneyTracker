@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, Pencil, Plus, SkipForward, Zap } from 'lucide-react'
+import { Check, Pencil, Plus, SkipForward, TriangleAlert, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
@@ -8,23 +8,37 @@ import { PageLoading } from '../../components/PageLoading'
 import { SaveBar } from '../../components/SaveBar'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput } from '../../components/Pickers'
+import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
-import { useCategoryMap, useWalletMap } from '../../db/hooks'
+import { WarningNote } from '../../components/WarningNote'
+import { useCategoryMap, useWallets } from '../../db/hooks'
 import { confirmOccurrence, setRecurringPaused, skipOccurrence } from '../../db/recurring'
 import { db } from '../../db/schema'
-import type { Recurring, RecurringOccurrence } from '../../db/types'
-import { diffDays, formatDayShort, todayKey } from '../../lib/dates'
+import type { DateKey, Recurring, RecurringOccurrence, RecurringTemplate, Wallet } from '../../db/types'
+import { useToday } from '../../hooks/useToday'
+import { diffDays, formatDayShort } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
-import { describeSchedule, monthlyEquivalent, nextOccurrence } from '../../lib/recurring'
+import { describeSchedule, isActiveSchedule, monthlyEquivalent, nextOccurrence } from '../../lib/recurring'
+import { ValidationError } from '../../lib/validation'
 import { schedulePushUpdate } from '../../pwa/push'
 import { refreshReminders } from '../reminders/refresh'
 import { useT } from '../../i18n/useT'
 
 type Filter = 'all' | 'expense' | 'income' | 'transfer'
+type Side = 'walletId' | 'toWalletId'
+
+const isUsable = (wallets: Wallet[], id?: string) => wallets.some((w) => w.id === id && !w.archived)
+
+/** The sides of a schedule that point to an archived wallet, so it can't be recorded as it is. */
+function archivedSides(template: RecurringTemplate, wallets: Wallet[]): Side[] {
+  const sides: Side[] = template.type === 'transfer' ? ['walletId', 'toWalletId'] : ['walletId']
+  return sides.filter((side) => !isUsable(wallets, template[side]))
+}
 
 export function RecurringPage() {
   const categories = useCategoryMap()
-  const wallets = useWalletMap()
+  const wallets = useWallets()
+  const today = useToday()
   const [filter, setFilter] = useState<Filter>('all')
   // Pausing and resuming wait for "Simpan perubahan": schedule id → paused.
   const [pausedDraft, setPausedDraft] = useState<Record<string, boolean>>({})
@@ -34,9 +48,8 @@ export function RecurringPage() {
     const [schedules, pending] = await Promise.all([db.recurring.toArray(), db.recurringOccurrences.where('status').equals('pending').toArray()])
     return { schedules, pending: pending.sort((a, b) => (a.date < b.date ? -1 : 1)) }
   })
-  const today = todayKey()
 
-  if (!data) {
+  if (!data || !wallets) {
     return (
       <>
         <AppHeader title={m.title} back />
@@ -84,7 +97,7 @@ export function RecurringPage() {
             <h2 className="label-caps">{m.needsConfirm(data.pending.length)}</h2>
             {data.pending.map((o) => {
               const s = byId.get(o.recurringId)
-              return s ? <PendingCard key={o.id} occurrence={o} schedule={s} categoryName={categories.get(s.template.categoryId ?? '')?.name} walletName={wallets.get(s.template.walletId)?.name} onDone={afterChange} /> : null
+              return s ? <PendingCard key={o.id} occurrence={o} schedule={s} categoryName={categories.get(s.template.categoryId ?? '')?.name} wallets={wallets} today={today} onDone={afterChange} /> : null
             })}
           </section>
         )}
@@ -152,6 +165,11 @@ export function RecurringPage() {
                       {formatRupiah(s.template.amount)}
                     </span>
                   </div>
+                  {isActiveSchedule(s) && archivedSides(s.template, wallets).length > 0 && (
+                    <Link to={`/lainnya/rutin/${s.id}`} className="mt-1 -mb-3 flex min-h-11 items-center gap-2 text-[13px] font-medium text-warning">
+                      <TriangleAlert className="size-4 shrink-0" aria-hidden="true" /> {m.needsWallet}
+                    </Link>
+                  )}
                 </li>
               )
             })}
@@ -167,22 +185,38 @@ function PendingCard({
   occurrence,
   schedule,
   categoryName,
-  walletName,
+  wallets,
+  today,
   onDone,
 }: {
   occurrence: RecurringOccurrence
   schedule: Recurring
   categoryName?: string
-  walletName?: string
+  wallets: Wallet[]
+  today: DateKey
   onDone: () => void
 }) {
+  const { template } = schedule
   const [editing, setEditing] = useState(false)
-  const [amount, setAmount] = useState(schedule.template.amount)
+  const [amount, setAmount] = useState(template.amount)
+  // Replacements for an archived wallet, on either side of a transfer.
+  const [picked, setPicked] = useState<Partial<Record<Side, string>>>({})
   const t = useT()
   const m = t.recurring
+  const sides = archivedSides(template, wallets)
+  // A pick only counts while its side is archived: another waiting item of this schedule may
+  // have moved it to a different wallet, and then there is nothing left to replace.
+  const choice = (side: Side) => (sides.includes(side) && isUsable(wallets, picked[side]) ? picked[side] : undefined)
+  const nameOf = (id?: string) => wallets.find((w) => w.id === id)?.name
+  const walletNames = [nameOf(template.walletId), template.type === 'transfer' && nameOf(template.toWalletId)].filter(Boolean).join(' → ')
 
-  const record = async (override?: number) => {
-    await confirmOccurrence(occurrence.id, override)
+  const record = async () => {
+    try {
+      await confirmOccurrence(occurrence.id, { amount: editing ? amount : undefined, walletId: choice('walletId'), toWalletId: choice('toWalletId') })
+    } catch (e) {
+      if (!(e instanceof ValidationError)) throw e
+      return showToast(e.message, { tone: 'danger' })
+    }
     showToast(m.recorded(schedule.name))
     onDone()
   }
@@ -190,23 +224,44 @@ function PendingCard({
   return (
     <div className="card p-4">
       <p className="text-xs text-text-muted">
-        {occurrence.date === todayKey() ? m.dueToday : m.dueOn(formatDayShort(occurrence.date))}
+        {occurrence.date === today ? m.dueToday : m.dueOn(formatDayShort(occurrence.date))}
       </p>
       <p className="font-semibold">{schedule.name}</p>
-      <p className="text-sm text-text-muted">{[categoryName, walletName].filter(Boolean).join(' · ')}</p>
+      <p className="text-sm text-text-muted">{[categoryName, walletNames].filter(Boolean).join(' · ')}</p>
       {editing ? (
         <div className="mt-2">
           <AmountInput value={amount} onChange={setAmount} />
         </div>
       ) : (
-        <p className="mt-2 text-2xl font-bold tabular-nums">{formatRupiah(schedule.template.amount)}</p>
+        <p className="mt-2 text-2xl font-bold tabular-nums">{formatRupiah(template.amount)}</p>
+      )}
+      {sides.length > 0 && (
+        <div className="mt-3 space-y-3">
+          {sides.map((side) => {
+            const other = side === 'walletId' ? 'toWalletId' : 'walletId'
+            const otherWallet = template.type === 'transfer' ? (choice(other) ?? template[other]) : undefined
+            return (
+              <div key={side} className="space-y-2">
+                <WarningNote>{m.walletArchived(nameOf(template[side]) ?? '?')}</WarningNote>
+                <SelectField
+                  label={template.type !== 'transfer' ? t.common.wallet : side === 'walletId' ? t.transaction.fromWallet : t.transaction.toWallet}
+                  placeholder={t.transaction.chooseWallet}
+                  value={choice(side)}
+                  onChange={(id) => setPicked({ ...picked, [side]: id })}
+                  options={wallets.filter((w) => !w.archived && w.id !== otherWallet).map((w) => ({ value: w.id, label: w.name, color: w.color }))}
+                />
+              </div>
+            )
+          })}
+          <p className="text-xs text-text-muted">{m.walletForNext}</p>
+        </div>
       )}
       <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-[13px] font-semibold">
         <AsyncButton
           icon={<Check className="size-4" aria-hidden="true" />}
           spinnerClassName="size-4"
-          disabled={editing && amount <= 0}
-          onClick={() => record(editing ? amount : undefined)}
+          disabled={!sides.every(choice) || (editing && amount <= 0)}
+          onClick={record}
           className="flex min-h-11 items-center justify-center gap-1 rounded-full bg-primary text-on-primary disabled:opacity-50"
         >
           {m.record}

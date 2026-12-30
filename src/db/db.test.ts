@@ -52,7 +52,7 @@ describe('budget alerts end-to-end', () => {
 
     await restoreTransactions(removed)
     expect((await db.budgets.get('b'))?.alerted80).toBe(true)
-    expect((await budgetsWithSpend(period))[0].spent).toBe(90_000)
+    expect((await budgetsWithSpend(period, todayKey()))[0].spent).toBe(90_000)
   })
 
   it('carries autoRepeat budgets into a new period', async () => {
@@ -221,7 +221,7 @@ describe('backup & restore (acceptance: backup → delete all → restore)', () 
     expect(file.data.settings.some((r: { key: string }) => r.key === 'pushClientId')).toBe(false)
     expect(file.data.settings.some((r: { key: string }) => r.key === 'biometricCredentialId')).toBe(false)
 
-    const before = computeBalances(await db.wallets.toArray(), await db.transactions.toArray())
+    const before = computeBalances(await db.wallets.toArray(), await db.transactions.toArray(), todayKey())
     await deleteAllData()
     expect(await db.transactions.count()).toBe(0)
     expect((await db.settings.get('pushClientId'))?.value).toBe('device-a') // this device stays registered
@@ -229,7 +229,7 @@ describe('backup & restore (acceptance: backup → delete all → restore)', () 
 
     await restoreBackup(file, 'replace')
     expect(await db.transactions.count()).toBe(2)
-    expect(computeBalances(await db.wallets.toArray(), await db.transactions.toArray())).toEqual(before)
+    expect(computeBalances(await db.wallets.toArray(), await db.transactions.toArray(), todayKey())).toEqual(before)
     expect((await db.settings.get('monthStartDay'))?.value).toBe(25)
     expect((await db.settings.get('pushClientId'))?.value).toBe('device-a')
   })

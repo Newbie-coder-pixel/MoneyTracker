@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo } from 'react'
+import { useToday } from '../hooks/useToday'
 import { computeBalances, totalBalance, totalCreditDebt } from '../lib/balance'
-import { addDays, todayKey } from '../lib/dates'
+import { addDays } from '../lib/dates'
 import { db } from './schema'
 import type { Category, CategoryKind, Transaction, Wallet } from './types'
 
@@ -27,24 +28,25 @@ export function useWalletMap(): Map<string, Wallet> {
 }
 
 /**
- * Balances for every wallet, recomputed from all transactions (FR-3.3). A full scan
+ * Today's balance of every wallet, recomputed from all transactions (FR-3.3). A full scan
  * is fine at the PRD's 10k-transaction target (a few ms).
  */
 export function useBalances() {
+  const today = useToday()
   const data = useLiveQuery(async () => {
     const [wallets, txs] = await Promise.all([db.wallets.toArray(), db.transactions.toArray()])
     return { wallets: wallets.sort(byOrder), txs }
   })
   return useMemo(() => {
     if (!data) return undefined
-    const balances = computeBalances(data.wallets, data.txs)
+    const balances = computeBalances(data.wallets, data.txs, today)
     return {
       wallets: data.wallets,
       balances,
       total: totalBalance(data.wallets, balances),
       creditDebt: totalCreditDebt(data.wallets, balances),
     }
-  }, [data])
+  }, [data, today])
 }
 
 /**
@@ -52,8 +54,9 @@ export function useBalances() {
  * first, then by manual order (FR-1.4).
  */
 export function useCategoriesByUsage(kind: CategoryKind): Category[] | undefined {
+  const today = useToday()
   return useLiveQuery(async () => {
-    const since = addDays(todayKey(), -30)
+    const since = addDays(today, -30)
     const [categories, recent] = await Promise.all([
       db.categories.where('kind').equals(kind).toArray(),
       db.transactions.where('date').aboveOrEqual(since).toArray(),
@@ -64,7 +67,7 @@ export function useCategoriesByUsage(kind: CategoryKind): Category[] | undefined
     return categories
       .filter((c) => !c.archived)
       .sort((a, b) => isOther(a) - isOther(b) || (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) || byOrder(a, b))
-  }, [kind])
+  }, [kind, today])
 }
 
 export function useTransaction(id: string | null): Transaction | null | undefined {

@@ -1,9 +1,10 @@
-import { onManualTransactionSaved } from '../db/events'
+import { onManualTransactionSaved, onTransactionsChanged } from '../db/events'
 import { db } from '../db/schema'
 import { getSettings, setSetting } from '../db/settings'
 import { getLang, t } from '../i18n'
-import { upcomingBills } from '../lib/bills'
+import { dueDatesForPush } from '../lib/bills'
 import { todayKey } from '../lib/dates'
+import { serial } from '../lib/serial'
 import { isIOS, isStandalone } from './install-prompt'
 import { notificationStatus } from './notifications'
 
@@ -39,10 +40,7 @@ async function dueDates(): Promise<{ date: string; kind: 'bill' | 'credit' }[]> 
     db.transactions.toArray(),
   ])
   const handled = new Set(occurrences.filter((o) => o.status !== 'pending').map((o) => `${o.recurringId}:${o.date}`))
-  return upcomingBills({ recurring, handled, cards: wallets, txs }, todayKey(), DUE_HORIZON_DAYS).map((b) => ({
-    date: b.date,
-    kind: b.kind === 'credit' ? 'credit' : 'bill',
-  }))
+  return dueDatesForPush({ recurring, handled, cards: wallets, txs }, todayKey(), DUE_HORIZON_DAYS)
 }
 
 export type EnableResult =
@@ -144,11 +142,12 @@ export async function pushUpdate(): Promise<void> {
 }
 
 /**
- * On every open (and after restore / delete-all): make sure the browser's
- * subscription matches the one the server knows, re-registering if it changed or
- * vanished (FR-8.11); then refresh due dates.
+ * On every open, on a new day in an app left open, and after restore / delete-all: make
+ * sure the browser's subscription matches the one the server knows, re-registering if it
+ * changed or vanished (FR-8.11); then refresh due dates. One at a time: a slow network
+ * must not lead to two registrations.
  */
-export async function syncPushOnOpen(): Promise<void> {
+export const syncPushOnOpen = serial(async (): Promise<void> => {
   try {
     void flushLogged()
     const settings = await getSettings()
@@ -165,7 +164,7 @@ export async function syncPushOnOpen(): Promise<void> {
   } catch (e) {
     console.error('Push sync failed', e)
   }
-}
+})
 
 export async function sendTestPush(): Promise<boolean> {
   const settings = await getSettings()
@@ -202,15 +201,13 @@ async function flushLogged(date?: string): Promise<void> {
   }
 }
 
-// Card payments and edits change due dates; send them, debounced, after saves.
+// Card payments, edits, deletions and adjustments change due dates; send them, debounced.
 let updateTimer: number | undefined
 export function schedulePushUpdate(): void {
   window.clearTimeout(updateTimer)
   updateTimer = window.setTimeout(() => void pushUpdate().catch(() => undefined), 3000)
 }
 
-onManualTransactionSaved(() => {
-  markLoggedToday()
-  schedulePushUpdate()
-})
+onManualTransactionSaved(markLoggedToday)
+onTransactionsChanged(schedulePushUpdate)
 window.addEventListener('online', () => void flushLogged())

@@ -12,14 +12,14 @@ import { useLocked } from '../features/security/lockState'
 import { PinLockScreen } from '../features/security/PinLockScreen'
 import { TransactionSheet } from '../features/transactions/TransactionSheet'
 import { UpdateBanner } from '../pwa/UpdateBanner'
-import { runStartupTasks } from './startup'
+import { runStartupTasks, watchDay } from './startup'
 
 /** How often an open app re-checks due reminders (the daily one becomes due at a set time). */
 const REMINDER_REFRESH_MS = 5 * 60 * 1000
 
 /**
- * Wraps every route: startup tasks, then PIN lock (FR-10.2) → onboarding (FR-10.4)
- * → the app with its transaction sheet (?add= / ?edit=) and toasts.
+ * Wraps every route: startup tasks (and a watch for the next day), then PIN lock (FR-10.2)
+ * → onboarding (FR-10.4) → the app with its transaction sheet (?add= / ?edit=) and toasts.
  */
 export function RootLayout() {
   const [ready, setReady] = useState(false)
@@ -29,10 +29,16 @@ export function RootLayout() {
 
   useEffect(() => {
     let cancelled = false
-    runStartupTasks().finally(() => !cancelled && setReady(true))
+    let stopWatching: (() => void) | undefined
+    void runStartupTasks().finally(() => {
+      if (cancelled) return
+      stopWatching = watchDay()
+      setReady(true)
+    })
     const timer = setInterval(() => void refreshReminders(), REMINDER_REFRESH_MS)
     return () => {
       cancelled = true
+      stopWatching?.()
       clearInterval(timer)
     }
   }, [])
