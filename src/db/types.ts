@@ -29,6 +29,9 @@ export interface Wallet {
 
 export type CategoryKind = 'expense' | 'income'
 
+/** The built-in "Biaya Admin" category, where the fee of a transfer goes (FR-1.5). */
+export const ADMIN_FEE_CATEGORY_ID = 'cat-admin-fee'
+
 export interface Category {
   id: string
   name: string
@@ -180,6 +183,8 @@ export interface Settings {
   lastWalletId?: string
   /** Set after the user has seen the "install to home screen" hint. */
   installHintDismissed?: boolean
+  /** The snapshot saved for the last restore or delete-all that went through (db/snapshots.ts). */
+  lastSnapshotId?: number
 }
 
 export type SettingKey = keyof Settings

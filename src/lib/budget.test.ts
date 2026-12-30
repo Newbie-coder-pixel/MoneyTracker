@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Budget } from '../db/types'
-import { budgetLevel, budgetPercent, carryOverBudgets, evaluateThresholds, perDayAllowance } from './budget'
+import { budgetLevel, budgetPercent, budgetsForNewPeriod, evaluateThresholds, perDayAllowance } from './budget'
 
 describe('budgetLevel', () => {
   it('uses the 80% / 100% bands', () => {
@@ -43,16 +43,31 @@ describe('perDayAllowance', () => {
   })
 })
 
-describe('carryOverBudgets', () => {
+describe('budgetsForNewPeriod', () => {
+  const budget = (period: string, amount: number): Budget => ({ id: period, categoryId: 'food', period, amount, autoRepeat: true, alerted80: false, alerted100: false })
+  const budgets = [budget('2026-07', 1), budget('2026-09', 2), budget('2026-12', 3)]
+  const amounts = (period: string, current = '2026-12') => budgetsForNewPeriod(budgets, period, current, () => 'new').map((b) => b.amount)
+
   it('copies autoRepeat budgets with fresh flags', () => {
     const prev: Budget[] = [
       { id: 'a', categoryId: 'food', period: '2026-09', amount: 1, autoRepeat: true, alerted80: true, alerted100: true },
       { id: 'b', categoryId: 'fun', period: '2026-09', amount: 2, autoRepeat: false, alerted80: false, alerted100: false },
     ]
-    const next = carryOverBudgets(prev, '2026-10', () => 'new')
-    expect(next).toEqual([
+    expect(budgetsForNewPeriod(prev, '2026-10', '2026-10', () => 'new')).toEqual([
       { id: 'new', categoryId: 'food', period: '2026-10', amount: 1, autoRepeat: true, alerted80: false, alerted100: false },
     ])
+  })
+
+  it('starts an empty period with the budgets of the latest one before it', () => {
+    expect(amounts('2026-11')).toEqual([2])
+    expect(amounts('2026-08')).toEqual([1])
+    expect(amounts('2026-06')).toEqual([])
+  })
+
+  it('leaves a period that has budgets, or that has not begun, alone', () => {
+    expect(amounts('2026-12')).toEqual([])
+    expect(amounts('2027-01')).toEqual([])
+    expect(amounts('2027-01', '2027-01')).toEqual([3])
   })
 })
 

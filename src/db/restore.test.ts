@@ -1,0 +1,433 @@
+import 'fake-indexeddb/auto'
+import type { Table } from 'dexie'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BACKUP_TABLES, checkBackup, type BackupFile } from '../lib/backup'
+import { computeBalances } from '../lib/balance'
+import type { OpeningChoices } from '../lib/merge'
+import { totalsOf } from '../lib/totals'
+import { exportBackup, readAllData } from './backup'
+import { setBudget } from './budgets'
+import { processRecurring } from './recurring'
+import { applyRestore, deleteAllData, planRestore, type RestoreMode, type RestorePreview, type RestoreSource } from './restore'
+import { db, SCHEMA_VERSION } from './schema'
+import { CASH_WALLET_ID, ensureSeeded } from './seed'
+import { getSettings, setSetting } from './settings'
+import { DataChangedError, listSnapshots, loadSnapshot } from './snapshots'
+import { saveTransaction } from './transactions'
+import { TOTAL_BUDGET_ID, type Recurring, type Transaction, type Wallet } from './types'
+
+const TODAY = '2026-12-30'
+const setToday = (date: string) => vi.setSystemTime(new Date(`${date}T10:00:00`))
+
+const bca: Wallet = {
+  id: 'bca',
+  name: 'BCA',
+  type: 'bank',
+  color: '#2563eb',
+  icon: 'landmark',
+  initialBalance: 5_000_000,
+  initialDate: '2026-01-01',
+  includeInTotal: true,
+  archived: false,
+  order: 1,
+  createdAt: 1,
+}
+const kos: Recurring = {
+  id: 'kos',
+  name: 'Kos',
+  template: { type: 'expense', amount: 1_500_000, categoryId: 'cat-housing', walletId: 'bca', note: '' },
+  frequency: 'monthly',
+  interval: 1,
+  dayOfMonth: 1,
+  startDate: '2026-08-01',
+  mode: 'confirm',
+  paused: false,
+  lastProcessedDate: TODAY,
+  createdAt: 1,
+}
+const tx = (over: Partial<Transaction>): Transaction => ({
+  id: 'tx',
+  type: 'expense',
+  amount: 25_000,
+  categoryId: 'cat-food',
+  walletId: 'bca',
+  date: '2026-12-10',
+  time: '12:00',
+  note: '',
+  createdAt: 1,
+  updatedAt: 1,
+  ...over,
+})
+
+/** A backup of what is on the phone now, as it comes back from the file. */
+const backup = async (): Promise<BackupFile> => JSON.parse(JSON.stringify(await exportBackup())).file
+const previewOf = async (source: RestoreSource, mode: RestoreMode, choices: OpeningChoices = {}, today = TODAY): Promise<RestorePreview> =>
+  planRestore(await readAllData(), source.data, mode, choices, today).preview
+const restore = async (source: RestoreSource, mode: RestoreMode, choices?: OpeningChoices, today?: string) => {
+  const preview = await previewOf(source, mode, choices, today)
+  await applyRestore(source, preview)
+  return preview
+}
+const pin = async () => [(await db.settings.get('pinHash'))?.value, (await db.settings.get('pinSalt'))?.value]
+/** Every row on the phone, to see that nothing changed. */
+const everything = async () => Object.fromEntries(await Promise.all(db.tables.map(async (table) => [table.name, await table.toArray()] as const)))
+const balances = async (today = TODAY) => Object.fromEntries(computeBalances(await db.wallets.toArray(), await db.transactions.toArray(), today))
+const startAfresh = async () => {
+  await Promise.all(db.tables.map((table) => table.clear()))
+  await ensureSeeded()
+  await setSetting('onboarded', true)
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  setToday(TODAY)
+  await startAfresh()
+  await db.wallets.add(bca)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('the PIN', () => {
+  it('never goes into a backup, and a restore keeps the one of this phone', async () => {
+    await setSetting('pinHash', 'old')
+    await setSetting('pinSalt', 'old')
+    const file = await backup()
+    expect(file.data.settings.map((row) => row.key)).not.toContain('pinHash')
+
+    await setSetting('pinHash', 'new')
+    await setSetting('pinSalt', 'new')
+    // As the version before this one wrote it.
+    file.data.settings.push({ key: 'pinHash', value: 'old' }, { key: 'pinSalt', value: 'old' })
+    await restore(file, 'replace')
+    expect(await pin()).toEqual(['new', 'new'])
+
+    await setSetting('pinHash', undefined)
+    await setSetting('pinSalt', undefined)
+    await restore(file, 'replace')
+    expect(await pin()).toEqual([undefined, undefined])
+    await db.transactions.add(tx({}))
+    await restore(file, 'merge')
+    expect(await pin()).toEqual([undefined, undefined])
+  })
+
+  it.each([true, false])('is removed by "Hapus semua data" (earlier versions too: %s)', async (snapshotsToo) => {
+    await setSetting('pinHash', 'new')
+    await setSetting('pinSalt', 'new')
+    await setSetting('biometricCredentialId', 'finger')
+    await setSetting('pushClientId', 'this-phone')
+    await deleteAllData({ snapshotsToo })
+    expect(await pin()).toEqual([undefined, undefined])
+    // Biometric unlock goes with the PIN; the push registration belongs to the phone.
+    expect(await getSettings()).toMatchObject({ onboarded: false, pushClientId: 'this-phone' })
+    expect(await db.settings.get('biometricCredentialId')).toBeUndefined()
+  })
+})
+
+describe('merge', () => {
+  it('asks which opening balance is right, and saves nothing without an answer', async () => {
+    await db.transactions.add(tx({ id: 'theirs', amount: 100_000 }))
+    const file = await backup()
+    await db.transactions.clear()
+    await db.wallets.update('bca', { initialBalance: 4_000_000, initialDate: '2026-02-01' })
+    await db.transactions.add(tx({ id: 'mine', amount: 30_000 }))
+
+    const open = await previewOf(file, 'merge')
+    expect(open.after).toBeUndefined()
+    expect(open.questions).toEqual([
+      {
+        id: 'bca',
+        name: 'BCA',
+        phone: { initialBalance: 4_000_000, initialDate: '2026-02-01' },
+        backup: { initialBalance: 5_000_000, initialDate: '2026-01-01' },
+        result: { phone: 3_870_000, backup: 4_870_000 },
+      },
+    ])
+    const before = await everything()
+    await expect(applyRestore(file, open)).rejects.toThrow(DataChangedError)
+    expect(await everything()).toEqual(before)
+
+    await restore(file, 'merge', { bca: 'phone' })
+    expect(await db.wallets.get('bca')).toMatchObject({ initialBalance: 4_000_000, initialDate: '2026-02-01' })
+    expect((await balances()).bca).toBe(3_870_000)
+    // The same file again only asks the same question; this time the backup is right.
+    await restore(file, 'merge', { bca: 'backup' })
+    expect(await db.wallets.get('bca')).toEqual(bca)
+    expect((await balances()).bca).toBe(4_870_000)
+  })
+
+  it('keeps one admin fee when the transfer was edited here since the backup', async () => {
+    const draft = { type: 'transfer', amount: 100_000, walletId: 'bca', toWalletId: CASH_WALLET_ID, date: '2026-12-10', time: '10:00', note: '' } as const
+    const { id } = await saveTransaction({ ...draft, adminFee: 2_500 })
+    const file = await backup()
+    await saveTransaction({ ...draft, adminFee: 6_500 }, id)
+
+    await restore(file, 'merge')
+    expect((await db.transactions.where('linkedId').equals(id).toArray()).map((fee) => fee.amount)).toEqual([6_500])
+  })
+
+  it('does not add a scheduled transaction this phone recorded itself', async () => {
+    const recorded = { recurringId: 'kos', occurrenceDate: '2026-12-01', date: '2026-12-01', amount: 1_500_000 }
+    await db.transactions.add(tx({ ...recorded, id: 'other-phone' }))
+    const file = await backup()
+    await db.transactions.clear()
+    await db.transactions.add(tx({ ...recorded, id: 'this-phone' }))
+
+    await restore(file, 'merge')
+    expect((await db.transactions.toArray()).map((t) => t.id)).toEqual(['this-phone'])
+  })
+
+  it('closes a waiting bill that the backup has as done, so it cannot be recorded twice', async () => {
+    await db.recurring.add(kos)
+    const occurrence = { id: 'occ', recurringId: 'kos', date: '2026-12-01', createdAt: 1, updatedAt: 1 }
+    await db.transactions.add(tx({ id: 'paid', recurringId: 'kos', occurrenceDate: '2026-12-01', date: '2026-12-01', amount: 1_500_000 }))
+    await db.recurringOccurrences.add({ ...occurrence, status: 'done', transactionId: 'paid' })
+    const file = await backup()
+    await db.transactions.clear()
+    await db.recurringOccurrences.clear()
+    await db.recurringOccurrences.add({ ...occurrence, id: 'waiting', status: 'pending' })
+
+    await restore(file, 'merge')
+    expect(await db.recurringOccurrences.toArray()).toMatchObject([{ status: 'done', transactionId: 'paid' }])
+    expect(await db.transactions.count()).toBe(1)
+  })
+
+  it('does not count as a backup of this phone', async () => {
+    await setSetting('lastBackupAt', 1)
+    await db.transactions.add(tx({}))
+    const file = await backup()
+    await db.settings.delete('lastBackupAt')
+    await db.transactions.clear()
+    await restore(file, 'merge')
+    expect(await db.transactions.count()).toBe(1)
+    expect(await db.settings.get('lastBackupAt')).toBeUndefined()
+  })
+})
+
+/** Two phones that went their own way from the same start, with something of every kind to merge. */
+async function otherPhone(): Promise<BackupFile> {
+  await db.wallets.add({ ...bca, id: 'gopay', name: 'GoPay', type: 'ewallet', initialBalance: 200_000, order: 2 })
+  await db.recurring.bulkAdd([kos, { ...kos, id: 'wifi', name: 'WiFi', template: { ...kos.template, amount: 350_000 }, mode: 'auto', startDate: '2026-10-05', dayOfMonth: 5, lastProcessedDate: '2026-10-20' }])
+  await db.transactions.bulkAdd([
+    tx({ id: 'both' }),
+    tx({ id: 'theirs', amount: 60_000, walletId: 'gopay' }),
+    tx({ id: 'move', type: 'transfer', amount: 100_000, categoryId: undefined, toWalletId: 'gopay' }),
+    tx({ id: 'move-fee', amount: 2_500, categoryId: 'cat-admin-fee', linkedId: 'move' }),
+  ])
+  await db.budgets.add({ id: 'food-10', categoryId: 'cat-food', period: '2026-10', amount: 900_000, autoRepeat: true, alerted80: false, alerted100: false })
+  const file = await backup()
+  await startAfresh()
+  await db.wallets.add({ ...bca, initialBalance: 4_000_000 })
+  await db.recurring.add(kos)
+  await db.transactions.bulkAdd([tx({ id: 'both' }), tx({ id: 'mine', amount: 10_000 }), tx({ id: 'later', amount: 5_000, date: '2027-01-02' })])
+  return file
+}
+
+describe.each([
+  ['replace', {}],
+  ['merge', { bca: 'backup' }],
+] as [RestoreMode, OpeningChoices][])('the preview of a %s', (mode, choices) => {
+  it('equals the result exactly', async () => {
+    const file = await otherPhone()
+    const now = totalsOf(await readAllData(), TODAY)
+    const { now: shownNow, after } = await restore(file, mode, choices)
+    expect(shownNow).toEqual(now)
+    // WiFi was last handled on 20 October: 5 November and 5 December are recorded with the restore.
+    expect(after).toMatchObject({ caughtUp: 2, nothingNew: false })
+    expect(totalsOf(await readAllData(), TODAY)).toEqual(after?.totals)
+    expect(await balances()).toEqual(Object.fromEntries(after!.wallets.map((w) => [w.id, w.after])))
+    expect(await db.transactions.count()).toBe(mode === 'merge' ? 8 : 6)
+    // Nothing is left for the daily tasks that would change the numbers after all.
+    expect(await processRecurring()).toEqual({ created: 0, pending: 0 })
+    expect(totalsOf(await readAllData(), TODAY)).toEqual(after?.totals)
+  })
+
+  it('is refused when the data or the date has changed since', async () => {
+    const file = await otherPhone()
+    const preview = await previewOf(file, mode, choices)
+    await db.transactions.add(tx({ id: 'just-now', amount: 7_000 }))
+    let before = await everything()
+    await expect(applyRestore(file, preview)).rejects.toThrow(DataChangedError)
+    expect(await everything()).toEqual(before)
+
+    const fresh = await previewOf(file, mode, choices)
+    setToday('2026-12-31')
+    before = await everything()
+    await expect(applyRestore(file, fresh)).rejects.toThrow(DataChangedError)
+    expect(await everything()).toEqual(before)
+    // With the new day's numbers it goes through.
+    await restore(file, mode, choices, '2026-12-31')
+    expect(await db.wallets.get('gopay')).toBeDefined()
+  })
+})
+
+it('merging the same file a second time changes nothing', async () => {
+  const file = await otherPhone()
+  await restore(file, 'merge', { bca: 'backup' })
+  const before = await readAllData()
+  const again = await previewOf(file, 'merge', {})
+  expect(again.questions).toEqual([])
+  expect(again.after).toMatchObject({ caughtUp: 0, nothingNew: true })
+  await applyRestore(file, again)
+  expect(await readAllData()).toEqual(before)
+})
+
+describe('a failure in the middle', () => {
+  /** Runs something that fails as soon as it writes to `table`. */
+  const failing = async (table: Table, run: () => Promise<unknown>) => {
+    const broken = () => {
+      throw new Error('Storage is full')
+    }
+    table.hook('creating', broken)
+    try {
+      await expect(run()).rejects.toThrow('Storage is full')
+    } finally {
+      table.hook('creating').unsubscribe(broken)
+    }
+  }
+
+  it.each(['replace', 'merge'] as RestoreMode[])('leaves everything as it was (%s)', async (mode) => {
+    await db.recurring.add(kos)
+    await db.transactions.add(tx({ id: 'theirs' }))
+    await db.recurringOccurrences.add({ id: 'occ', recurringId: 'kos', date: '2026-12-01', status: 'skipped', createdAt: 1, updatedAt: 1 })
+    const file = await backup()
+    await startAfresh()
+    await setSetting('pinHash', 'mine')
+    await db.wallets.add(bca)
+    await db.transactions.add(tx({ id: 'mine' }))
+    const before = await everything()
+
+    // By then the wallets, categories, transactions, budgets and schedules have been written.
+    await failing(db.recurringOccurrences, () => restore(file, mode))
+    expect(await everything()).toEqual(before)
+    // And the very same restore works once the cause is gone.
+    await restore(file, mode)
+    expect((await db.transactions.toArray()).map((t) => t.id)).toEqual(mode === 'merge' ? ['mine', 'theirs'] : ['theirs'])
+  })
+
+  it('leaves everything as it was when an earlier version is restored', async () => {
+    await db.transactions.add(tx({ id: 'earlier' }))
+    await db.reminders.add({ id: 'r', kind: 'bill', refId: 'x', title: '', body: '', dueAt: 1, status: 'done', createdAt: 1 })
+    await deleteAllData({ snapshotsToo: false })
+    await db.transactions.add(tx({ id: 'mine', walletId: CASH_WALLET_ID }))
+    const [{ id }] = await listSnapshots()
+    const source = { data: await loadSnapshot(id), snapshotId: id }
+    const before = await everything()
+
+    await failing(db.reminders, () => restore(source, 'version'))
+    expect(await everything()).toEqual(before)
+    await restore(source, 'version')
+    expect((await db.transactions.toArray()).map((t) => t.id)).toEqual(['earlier'])
+  })
+
+  it('leaves everything as it was when deleting all data fails', async () => {
+    await db.transactions.add(tx({}))
+    const before = await everything()
+    await failing(db.wallets, () => deleteAllData({ snapshotsToo: false }))
+    expect(await everything()).toEqual(before)
+  })
+})
+
+describe('an old backup', () => {
+  /** A phone last used on 20 August, with rent on the 1st and savings on the 31st. */
+  async function august(): Promise<BackupFile> {
+    setToday('2026-08-20')
+    await db.wallets.update(CASH_WALLET_ID, { initialDate: '2026-01-01' })
+    await db.recurring.bulkAdd([
+      { ...kos, mode: 'auto', lastProcessedDate: undefined },
+      { ...kos, id: 'nabung', name: 'Nabung', mode: 'auto', template: { type: 'transfer', amount: 200_000, walletId: 'bca', toWalletId: CASH_WALLET_ID, note: '' }, dayOfMonth: 31, lastProcessedDate: undefined },
+    ])
+    await processRecurring()
+    const file = await backup()
+    setToday(TODAY)
+    await startAfresh()
+    return file
+  }
+
+  it.each(['replace', 'merge'] as RestoreMode[])('gets every missed month once, as the preview says (%s)', async (mode) => {
+    const file = await august()
+    expect(file.data.transactions.map((t) => t.date)).toEqual(['2026-08-01'])
+
+    // A phone that was just set up has its own Cash wallet, opened today.
+    const { after } = await restore(file, mode, { [CASH_WALLET_ID]: 'backup' })
+    expect(after?.caughtUp).toBe(8)
+    const dates = async (id: string) => (await db.transactions.where('recurringId').equals(id).sortBy('date')).map((t) => t.date)
+    expect(await dates('kos')).toEqual(['2026-08-01', '2026-09-01', '2026-10-01', '2026-11-01', '2026-12-01'])
+    // Days that a month doesn't have fall on its last one; 31 December hasn't come yet.
+    expect(await dates('nabung')).toEqual(['2026-08-31', '2026-09-30', '2026-10-31', '2026-11-30'])
+    expect(await balances()).toEqual({ bca: 5_000_000 - 5 * 1_500_000 - 4 * 200_000, [CASH_WALLET_ID]: 800_000 })
+    expect(totalsOf(await readAllData(), TODAY)).toEqual(after?.totals)
+
+    // Opening the app again, today and tomorrow.
+    expect(await processRecurring()).toEqual({ created: 0, pending: 0 })
+    setToday('2026-12-31')
+    expect(await processRecurring()).toEqual({ created: 1, pending: 0 })
+    expect(await dates('nabung')).toEqual(['2026-08-31', '2026-09-30', '2026-10-31', '2026-11-30', '2026-12-31'])
+  })
+
+  it('repeats its budgets in the periods that began since', async () => {
+    setToday('2026-08-20')
+    await setBudget({ key: '2026-08', start: '2026-08-01', end: '2026-08-31' }, 'cat-food', 900_000)
+    const file = await backup()
+    setToday(TODAY)
+    const { after } = await restore(file, 'replace')
+    expect((await db.budgets.toArray()).map((b) => b.period).sort()).toEqual(['2026-08', '2026-12'])
+    expect(after?.totals.budgets).toBe(2)
+  })
+
+  it('gets "Biaya Admin" back when it was deleted but a transfer fee still uses it', async () => {
+    await saveTransaction({ type: 'transfer', amount: 100_000, walletId: 'bca', toWalletId: CASH_WALLET_ID, date: '2026-12-10', time: '10:00', note: '', adminFee: 2_500 })
+    await db.categories.delete('cat-admin-fee')
+    const file = await backup()
+    const { after } = await restore(file, 'replace')
+    expect(await db.categories.get('cat-admin-fee')).toMatchObject({ name: 'Biaya Admin', kind: 'expense' })
+    expect(await db.categories.count()).toBe(after?.totals.categories)
+  })
+})
+
+it('backup, delete all, restore: the wallets, balances, budgets and schedules are identical', async () => {
+  await db.wallets.bulkAdd([
+    { ...bca, id: 'old', name: 'Lama', initialBalance: 0, archived: true, order: 3 },
+    { ...bca, id: 'later', name: 'Nanti', initialBalance: 700_000, initialDate: '2027-06-01', order: 4 },
+    { ...bca, id: 'card', name: 'Kartu', type: 'credit', initialBalance: -250_000, creditLimit: 5_000_000, statementDay: 25, dueDay: 31, order: 5 },
+  ])
+  await db.recurring.bulkAdd([kos, { ...kos, id: 'archived', template: { ...kos.template, walletId: 'old' }, mode: 'auto', paused: true, endDate: '2027-08-01', maxCount: 12 }])
+  await db.recurringOccurrences.add({ id: 'occ', recurringId: 'kos', date: '2026-12-01', status: 'done', transactionId: 'rent', createdAt: 1, updatedAt: 1 })
+  await db.transactions.bulkAdd([
+    tx({ id: 'rent', amount: 1_500_000, recurringId: 'kos', occurrenceDate: '2026-12-01', date: '2026-12-01' }),
+    tx({ id: 'orphan', recurringId: 'a-deleted-schedule', occurrenceDate: '2026-11-03', date: '2026-11-03' }),
+    tx({ id: 'salary', type: 'income', categoryId: 'cat-salary', amount: 8_000_000 }),
+    tx({ id: 'back', type: 'refund', amount: 5_000 }),
+    tx({ id: 'fix', type: 'adjustment', categoryId: undefined, amount: -12_345 }),
+    tx({ id: 'scheduled', date: '2027-01-15' }),
+  ])
+  await saveTransaction({ type: 'transfer', amount: 100_000, walletId: 'bca', toWalletId: 'card', date: '2026-12-10', time: '10:00', note: '', adminFee: 2_500 })
+  await setSetting('monthStartDay', 25)
+  await setBudget({ key: '2026-12', start: '2026-12-25', end: '2027-01-24' }, TOTAL_BUDGET_ID, 6_000_000)
+  await setBudget({ key: '2026-12', start: '2026-12-25', end: '2027-01-24' }, 'cat-food', 900_000)
+  const saved = async () => ({ wallets: await db.wallets.toArray(), budgets: await db.budgets.toArray(), recurring: await db.recurring.toArray(), occurrences: await db.recurringOccurrences.toArray(), transactions: await db.transactions.toArray(), balances: await balances() })
+  const before = await saved()
+
+  const file = await backup()
+  await deleteAllData({ snapshotsToo: true })
+  expect(await db.transactions.count()).toBe(0)
+  expect((await getSettings()).onboarded).toBe(false)
+  await restore(file, 'replace')
+  expect(await saved()).toEqual(before)
+  expect(await getSettings()).toMatchObject({ monthStartDay: 25, onboarded: true })
+})
+
+it('leaves no table out of a backup', () => {
+  expect([...BACKUP_TABLES].sort()).toEqual(db.tables.map((table) => table.name).sort())
+})
+
+it('names the broken row instead of making a backup that cannot be restored', async () => {
+  await db.transactions.add(tx({ walletId: 'gone' }))
+  expect(await exportBackup()).toMatchObject({ ok: false, broken: { table: 'transactions', field: 'missingWallet', row: { id: 'tx' } } })
+  expect(await db.settings.get('lastBackupAt')).toBeUndefined()
+  await db.transactions.delete('tx')
+  const file = await backup()
+  expect(checkBackup(file, SCHEMA_VERSION).ok).toBe(true)
+  expect((await getSettings()).lastBackupAt).toBe(Date.now())
+})

@@ -16,6 +16,7 @@ import { todayKey } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
 import { isIOS, isStandalone } from '../../pwa/install-prompt'
 import { enablePush } from '../../pwa/push'
+import { EarlierVersions } from '../backup/EarlierVersions'
 import { RestorePanel } from '../backup/RestorePanel'
 import { choiceToSetting, type PaydayChoice } from '../settings/payday'
 import { PaydayPicker } from '../settings/PaydayPicker'
@@ -77,6 +78,7 @@ export function Onboarding() {
           <h1 className="text-[1.75rem] leading-9 font-bold tracking-tight">{m.restoreTitle}</h1>
           <p className="text-text-muted">{m.restoreHint}</p>
           <RestorePanel allowMerge={false} onRestored={() => void finish()} />
+          <EarlierVersions hideEmpty onRestored={() => void finish()} />
         </div>
       )}
       {step === 'payday' && <PaydayStep onNext={() => setStep('wallets')} />}

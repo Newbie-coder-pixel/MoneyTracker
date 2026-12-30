@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { carryOverBudgets, evaluateThresholds } from '../lib/budget'
+import { budgetsForNewPeriod, evaluateThresholds } from '../lib/budget'
 import { todayKey } from '../lib/dates'
 import { monthPeriodOf, periodConfig, type Period } from '../lib/period'
 import { categorySpent, flowTotals } from '../lib/stats'
@@ -32,18 +32,10 @@ export function transactionsInPeriod(period: Period) {
   return db.transactions.where('date').between(period.start, period.end, true, true).toArray()
 }
 
-/**
- * If a period has no budgets yet, copy autoRepeat budgets from the latest earlier
- * period that has any (PRD §6.2). No-op for future periods.
- */
+/** Gives a period without budgets the repeating ones of the period before it (`budgetsForNewPeriod`). */
 export async function ensureBudgetsForPeriod(periodKey: string, currentKey: string): Promise<void> {
-  if (periodKey > currentKey) return
   await db.transaction('rw', db.budgets, async () => {
-    if ((await db.budgets.where('period').equals(periodKey).count()) > 0) return
-    const latest = await db.budgets.where('period').below(periodKey).reverse().first()
-    if (!latest) return
-    const previous = await db.budgets.where('period').equals(latest.period).toArray()
-    const copies = carryOverBudgets(previous, periodKey, newId)
+    const copies = budgetsForNewPeriod(await db.budgets.toArray(), periodKey, currentKey, newId)
     if (copies.length) await db.budgets.bulkAdd(copies)
   })
 }

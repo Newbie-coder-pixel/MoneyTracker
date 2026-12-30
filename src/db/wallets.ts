@@ -1,10 +1,11 @@
 import { computeBalances } from '../lib/balance'
 import { formatDayShort, todayKey } from '../lib/dates'
 import { isActiveSchedule } from '../lib/recurring'
+import { walletProblem, type WalletUse } from '../lib/validation'
 import { t } from '../i18n'
 import { newId } from './ids'
 import { db } from './schema'
-import type { DateKey, Transaction, TransactionType, Wallet } from './types'
+import type { DateKey, Transaction, Wallet } from './types'
 
 export type WalletDraft = Omit<Wallet, 'id' | 'createdAt' | 'archived' | 'order'>
 
@@ -61,17 +62,9 @@ export async function archiveBlocker(id: string, today = todayKey()): Promise<st
   return null
 }
 
-/**
- * Why nothing new can be recorded in these wallets, or null: the source or a transfer's
- * destination is archived (FR-3.8) or gone, or both are the same.
- */
-export async function walletBlocker({ type, walletId, toWalletId = '' }: { type: TransactionType; walletId: string; toWalletId?: string }): Promise<string | null> {
-  if (type === 'transfer' && walletId === toWalletId) return t().validation.sameWallet
-  for (const wallet of await db.wallets.bulkGet(type === 'transfer' ? [walletId, toWalletId] : [walletId])) {
-    if (!wallet) return t().errors.walletNotFound
-    if (wallet.archived) return t().errors.walletArchived(wallet.name)
-  }
-  return null
+/** Why nothing new can be recorded in these wallets right now, or null (`walletProblem`). */
+export async function walletBlocker(use: WalletUse): Promise<string | null> {
+  return walletProblem(use, await db.wallets.toArray())
 }
 
 /**

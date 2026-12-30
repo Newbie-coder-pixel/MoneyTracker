@@ -1,6 +1,6 @@
 import { db } from './schema'
 
-const SNAPSHOT_DB = 'money-tracker-premigration'
+export const PREMIGRATION_DB = 'money-tracker-premigration'
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -30,7 +30,7 @@ export async function snapshotBeforeMigration(): Promise<boolean> {
     raw.close()
   }
 
-  const open = indexedDB.open(SNAPSHOT_DB, 1)
+  const open = indexedDB.open(PREMIGRATION_DB, 1)
   open.onupgradeneeded = () => open.result.createObjectStore('snapshots')
   const target = await request(open)
   try {

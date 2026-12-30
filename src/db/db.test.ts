@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { BackupFile } from '../lib/backup'
 import { monthPeriodOf } from '../lib/period'
 import { todayKey } from '../lib/dates'
 import { budgetsWithSpend, checkBudgets } from './budgets'
@@ -114,6 +115,11 @@ describe('recurring catch-up (acceptance: app unopened for 3 months)', () => {
     expect(await db.recurringOccurrences.count()).toBe(3)
   })
 
+  it('handles a schedule that is behind next to one that is up to date', async () => {
+    await db.recurring.bulkAdd([kos('auto'), { ...kos('auto'), id: 'done', lastProcessedDate: '2026-10-05' }])
+    expect(await processRecurring('2026-10-05')).toEqual({ created: 3, pending: 0 })
+  })
+
   it('confirm mode creates pending occurrences only', async () => {
     await db.recurring.add(kos('confirm'))
     expect(await processRecurring('2026-10-05')).toEqual({ created: 0, pending: 3 })
@@ -222,20 +228,28 @@ describe('category rules (FR-2.5, FR-2.6)', () => {
 })
 
 describe('backup & restore (acceptance: backup → delete all → restore)', () => {
+  /** As on the screen: what the preview says is what gets saved. */
+  const restoreBackup = async (file: BackupFile, mode: 'replace' | 'merge') => {
+    const { readAllData } = await import('./backup')
+    const { applyRestore, planRestore } = await import('./restore')
+    await applyRestore(file, planRestore(await readAllData(), file.data, mode, {}, todayKey()).preview)
+  }
+
   it('restores identical data and balances', async () => {
-    const { exportBackup, restoreBackup, deleteAllData } = await import('./backup')
+    const { exportBackup } = await import('./backup')
+    const { deleteAllData } = await import('./restore')
     const { computeBalances } = await import('../lib/balance')
     await expense(25_000)
     await expense(10_000, '2026-01-15')
     await setSetting('monthStartDay', 25)
     await setSetting('pushClientId', 'device-a')
     await setSetting('biometricCredentialId', 'cred-a')
-    const file = JSON.parse(JSON.stringify(await exportBackup()))
+    const { file } = JSON.parse(JSON.stringify(await exportBackup()))
     expect(file.data.settings.some((r: { key: string }) => r.key === 'pushClientId')).toBe(false)
     expect(file.data.settings.some((r: { key: string }) => r.key === 'biometricCredentialId')).toBe(false)
 
     const before = computeBalances(await db.wallets.toArray(), await db.transactions.toArray(), todayKey())
-    await deleteAllData()
+    await deleteAllData({ snapshotsToo: false })
     expect(await db.transactions.count()).toBe(0)
     expect((await db.settings.get('pushClientId'))?.value).toBe('device-a') // this device stays registered
     expect(await db.settings.get('biometricCredentialId')).toBeUndefined() // the PIN is gone, so biometric unlock is too
@@ -248,9 +262,9 @@ describe('backup & restore (acceptance: backup → delete all → restore)', () 
   })
 
   it.each(['replace', 'merge'] as const)('restores a wallet with an opening date in the future as it is (%s)', async (mode) => {
-    const { exportBackup, restoreBackup } = await import('./backup')
+    const { exportBackup } = await import('./backup')
     const { checkBackup } = await import('../lib/backup')
-    const file = JSON.parse(JSON.stringify(await exportBackup()))
+    const { file } = JSON.parse(JSON.stringify(await exportBackup()))
     file.data.wallets.push({ ...file.data.wallets[0], id: 'tabungan', name: 'Tabungan', initialBalance: 700_000, initialDate: '2999-01-01' })
     expect(checkBackup(file, file.schemaVersion).ok).toBe(true)
     await restoreBackup(file, mode)
@@ -258,14 +272,14 @@ describe('backup & restore (acceptance: backup → delete all → restore)', () 
   })
 
   it('merge skips existing ids and colliding budgets', async () => {
-    const { exportBackup, restoreBackup } = await import('./backup')
+    const { exportBackup } = await import('./backup')
     await expense(1)
     await db.budgets.add({ id: 'b1', categoryId: 'cat-food', period: '2026-09', amount: 5, autoRepeat: true, alerted80: false, alerted100: false })
-    const file = JSON.parse(JSON.stringify(await exportBackup()))
+    const { file } = JSON.parse(JSON.stringify(await exportBackup()))
     file.data.budgets.push({ id: 'b2', categoryId: 'cat-food', period: '2026-09', amount: 9, autoRepeat: true, alerted80: false, alerted100: false })
     file.data.transactions.push({ ...file.data.transactions[0], id: 'new-one' })
     await restoreBackup(file, 'merge')
     expect(await db.transactions.count()).toBe(2)
-    expect(await db.budgets.count()).toBe(1)
+    expect(await db.budgets.where('period').equals('2026-09').toArray()).toMatchObject([{ id: 'b1', amount: 5 }])
   })
 })

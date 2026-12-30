@@ -1,4 +1,4 @@
-import type { TransactionType } from '../db/types'
+import type { TransactionType, Wallet } from '../db/types'
 import { t } from '../i18n'
 import { formatRupiah, MAX_AMOUNT } from './money'
 
@@ -30,5 +30,26 @@ export function validateTransaction(input: TransactionInput): string | null {
     if (input.toWalletId === input.walletId) return m.sameWallet
   }
   if ((input.note ?? '').length > NOTE_MAX) return m.noteMax(NOTE_MAX)
+  return null
+}
+
+/** The wallets something is recorded in. */
+export interface WalletUse {
+  type: TransactionType
+  walletId: string
+  toWalletId?: string
+}
+
+/**
+ * Why nothing new can be recorded in these wallets, or null: the source or a transfer's
+ * destination is archived (FR-3.8) or gone, or both are the same.
+ */
+export function walletProblem({ type, walletId, toWalletId }: WalletUse, wallets: Wallet[]): string | null {
+  if (type === 'transfer' && walletId === toWalletId) return t().validation.sameWallet
+  for (const id of type === 'transfer' ? [walletId, toWalletId] : [walletId]) {
+    const wallet = wallets.find((w) => w.id === id)
+    if (!wallet) return t().errors.walletNotFound
+    if (wallet.archived) return t().errors.walletArchived(wallet.name)
+  }
   return null
 }

@@ -1,32 +1,26 @@
-import { Bell, Check, ChevronRight, DatabaseBackup, FingerprintPattern, HardDrive, KeyRound, Languages, Monitor, Moon, Shapes, Sun, TriangleAlert, Wallet, type LucideIcon } from 'lucide-react'
+import { Bell, Check, ChevronRight, DatabaseBackup, FingerprintPattern, HardDrive, KeyRound, Languages, Monitor, Moon, Shapes, Sun, Wallet, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
 import { PageLoading } from '../../components/PageLoading'
-import { inputClass } from '../../components/Pickers'
 import { SaveBar } from '../../components/SaveBar'
 import { Sheet } from '../../components/Sheet'
 import { Spinner } from '../../components/Spinner'
 import { showToast } from '../../components/toast'
-import { SKIP_UNSAVED_GUARD } from '../../components/unsavedGuard'
 import { usePendingPath } from '../../components/usePendingPath'
-import { deleteAllData } from '../../db/backup'
-import { checkBudgets } from '../../db/budgets'
 import { savePayday } from '../../db/payday'
 import { setSetting, useSettings } from '../../db/settings'
 import type { Settings } from '../../db/types'
 import { useTheme } from '../../hooks/useTheme'
-import { todayKey } from '../../lib/dates'
 import { hashPin, newSalt, PIN_MIN, verifyPin } from '../../lib/pin'
 import { storageStatus, type StorageFacts } from '../../lib/storage'
 import type { ThemePreference } from '../../lib/theme'
-import { syncPushOnOpen } from '../../pwa/push'
 import { readStorageFacts, requestPersistentStorage } from '../../pwa/storage'
-import { refreshReminders } from '../reminders/refresh'
 import { isBiometricAvailable, registerBiometric } from '../security/biometric'
 import { unlock } from '../security/lockState'
 import { PinPad } from '../security/PinPad'
+import { DeleteAllData } from './DeleteAllData'
 import { choiceFromSettings, choiceToSetting, samePayday, type PaydayChoice } from './payday'
 import { PaydayPicker } from './PaydayPicker'
 import { applyLanguage } from './applyLanguage'
@@ -44,10 +38,7 @@ const THEME_OPTIONS: { value: ThemePreference; icon: LucideIcon }[] = [
 export function SettingsPage() {
   const { preference, setPreference } = useTheme()
   const settings = useSettings()
-  const navigate = useNavigate()
   const [pinFlow, setPinFlow] = useState<'set' | 'change' | 'remove' | null>(null)
-  const [confirmText, setConfirmText] = useState('')
-  const [deleting, setDeleting] = useState(false)
   const [biometricAvailable, setBiometricAvailable] = useState(false)
   const [storage, setStorage] = useState<StorageFacts | null>(null)
   // Edits wait here until "Simpan perubahan"; null = unchanged, show the stored value.
@@ -100,16 +91,6 @@ export function SettingsPage() {
     discard()
     // Read at call time, so after a language switch the toast is in the new language.
     showToast(messages().common.changesSaved)
-  }
-
-  const deleteAll = async () => {
-    await deleteAllData()
-    await checkBudgets([todayKey()])
-    await refreshReminders()
-    void syncPushOnOpen()
-    showToast(m.allDeleted)
-    // Everything is gone, so unsaved edits here don't matter any more.
-    navigate('/', { replace: true, state: SKIP_UNSAVED_GUARD })
   }
 
   const toggleBiometric = async (enable: boolean) => {
@@ -284,36 +265,7 @@ export function SettingsPage() {
           <NavRow to="/pengingat" icon={Bell} label={m.remindersRow} hint={t.reminders.dailyAt(settings.dailyReminderTime)} />
         </Section>
 
-        <section className="space-y-3 rounded-xl border border-expense/30 bg-surface p-4">
-          <h2 className="flex items-center gap-2 font-semibold text-expense">
-            <TriangleAlert className="size-5" aria-hidden="true" /> {m.danger}
-          </h2>
-          <p className="text-sm text-text-muted">{m.dangerHint}</p>
-          {deleting ? (
-            <>
-              <label className="block text-sm">
-                {rich(m.typeToConfirm, { word: <b>{m.confirmWord}</b> })}
-                <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoCapitalize="characters" className={inputClass} />
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setDeleting(false)} className="min-h-12 rounded-full border border-border font-semibold">
-                  {t.common.cancel}
-                </button>
-                <AsyncButton
-                  disabled={confirmText.trim() !== m.confirmWord}
-                  onClick={deleteAll}
-                  className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-expense font-semibold text-on-expense disabled:opacity-40"
-                >
-                  {m.deleteAll}
-                </AsyncButton>
-              </div>
-            </>
-          ) : (
-            <button type="button" onClick={() => setDeleting(true)} className="min-h-12 w-full rounded-full border border-expense/30 font-semibold text-expense">
-              {m.deleteAllData}
-            </button>
-          )}
-        </section>
+        <DeleteAllData />
 
         <p className="text-center text-xs text-text-muted">{m.version(__APP_VERSION__)}</p>
       </main>

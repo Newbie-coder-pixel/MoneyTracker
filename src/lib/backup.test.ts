@@ -2,40 +2,160 @@ import { describe, expect, it } from 'vitest'
 import { backupAgeDays, checkBackup } from './backup'
 
 const wallet = { id: 'w1', name: 'Tunai', type: 'cash', initialBalance: 0, initialDate: '2026-01-01', archived: false }
+const category = { id: 'c1', name: 'Makan', kind: 'expense' }
 const tx = { id: 't1', type: 'expense', amount: 25_000, categoryId: 'c1', walletId: 'w1', date: '2026-10-15', time: '11:13', note: '' }
-const empty = { wallets: [], categories: [], transactions: [], budgets: [], recurring: [], recurringOccurrences: [], reminders: [], settings: [] }
+const transfer = { ...tx, id: 't2', type: 'transfer', categoryId: undefined, toWalletId: 'w2' }
+const budget = { id: 'b1', categoryId: 'c1', period: '2026-10', amount: 100_000, autoRepeat: true, alerted80: false, alerted100: false }
+const schedule = {
+  id: 'r1',
+  name: 'Kos',
+  template: { type: 'expense', amount: 1_500_000, categoryId: 'c1', walletId: 'w1', note: '' },
+  frequency: 'monthly',
+  interval: 1,
+  dayOfMonth: 31,
+  startDate: '2026-08-31',
+  mode: 'auto',
+  paused: false,
+}
+const occurrence = { id: 'o1', recurringId: 'r1', date: '2026-08-31', status: 'done', transactionId: 't1' }
+
+const empty = { wallets: [wallet], categories: [category], transactions: [], budgets: [], recurring: [], recurringOccurrences: [], reminders: [], settings: [] }
 const file = (data: Record<string, unknown>) => ({ app: 'money-tracker', schemaVersion: 1, exportedAt: '', data: { ...empty, ...data } })
+const check = (data: Record<string, unknown>) => checkBackup(file(data), 1)
+/** What is wrong according to the message, e.g. "tanggal"; null when the file is fine. */
+const problem = (data: Record<string, unknown>) => {
+  const result = check(data)
+  return result.ok ? null : /\((.+)\)/.exec(result.error)?.[1]
+}
 
 describe('checkBackup', () => {
   it('validates app id, schema version and tables', () => {
-    expect(checkBackup(file({ wallets: [wallet], transactions: [tx, { ...tx, id: 't2' }] }), 1)).toMatchObject({ ok: true, counts: { transactions: 2 } })
+    expect(check({ transactions: [tx, { ...tx, id: 't2' }] })).toMatchObject({ ok: true, file: { data: { transactions: { length: 2 } } } })
     expect(checkBackup({ ...file({}), app: 'other' }, 1).ok).toBe(false)
     expect(checkBackup({ ...file({}), schemaVersion: 2 }, 1)).toMatchObject({ ok: false, error: expect.stringContaining('lebih baru') })
-    expect(checkBackup(file({ budgets: undefined }), 1).ok).toBe(false)
+    expect(check({ budgets: undefined }).ok).toBe(false)
+    expect(checkBackup(null, 1).ok).toBe(false)
   })
 
   it('rejects a row the calculations would choke on, naming table, row and field', () => {
-    expect(checkBackup(file({ transactions: [tx, { ...tx, amount: '25000' }] }), 1)).toEqual({
+    expect(check({ transactions: [tx, { ...tx, id: 't2', amount: '25000' }] })).toMatchObject({
       ok: false,
       error: 'Backup rusak: transaksi baris 2 tidak valid (nominal). Data kamu tidak diubah.',
+      broken: { table: 'transactions', index: 1, field: 'amount', row: { id: 't2' } },
     })
-    expect(checkBackup(file({ transactions: [{ ...tx, amount: 0 }] }), 1).ok).toBe(false)
-    expect(checkBackup(file({ transactions: [{ ...tx, amount: 1.5 }] }), 1).ok).toBe(false)
-    expect(checkBackup(file({ transactions: [{ ...tx, date: '15/10/2026' }] }), 1)).toMatchObject({ error: expect.stringContaining('(tanggal)') })
-    expect(checkBackup(file({ transactions: [{ ...tx, type: 'gift' }] }), 1)).toMatchObject({ error: expect.stringContaining('(jenis)') })
-    expect(checkBackup(file({ transactions: [1] }), 1)).toMatchObject({ error: expect.stringContaining('(isi)') })
-    expect(checkBackup(file({ wallets: [{ ...wallet, initialBalance: null }] }), 1)).toMatchObject({ error: expect.stringContaining('dompet baris 1') })
-    expect(checkBackup(file({ budgets: [{ id: 'b', categoryId: '__total__', period: '2026-10-01', amount: 1 }] }), 1)).toMatchObject({
-      error: expect.stringContaining('(periode)'),
-    })
-    expect(checkBackup(file({ recurring: [{ id: 'r', template: { amount: 1, walletId: '' }, startDate: '2026-01-01' }] }), 1)).toMatchObject({
-      error: expect.stringContaining('(dompet)'),
-    })
-    expect(checkBackup(file({ settings: [{ value: 1 }] }), 1).ok).toBe(false)
+    expect(problem({ transactions: [{ ...tx, amount: 0 }] })).toBe('nominal')
+    expect(problem({ transactions: [{ ...tx, amount: 1.5 }] })).toBe('nominal')
+    expect(problem({ transactions: [{ ...tx, date: '15/10/2026' }] })).toBe('tanggal')
+    expect(problem({ transactions: [{ ...tx, type: 'gift' }] })).toBe('jenis')
+    expect(problem({ transactions: [1] })).toBe('isi')
+    expect(check({ wallets: [{ ...wallet, initialBalance: null }] })).toMatchObject({ error: expect.stringContaining('dompet baris 1') })
+    expect(problem({ budgets: [{ ...budget, period: '2026-10-01' }] })).toBe('periode')
+    expect(problem({ recurring: [{ ...schedule, template: { amount: 1, walletId: '' } }] })).toBe('dompet')
+    // An amount beside the template is no use to a schedule: it would record nothing but NaN.
+    const { type, categoryId, walletId } = schedule.template
+    expect(problem({ recurring: [{ ...schedule, amount: 1, template: { type, categoryId, walletId } }] })).toBe('nominal')
+    expect(problem({ settings: [{ value: 1 }] })).toBe('key')
   })
 
   it('accepts signed adjustments and optional fields left out', () => {
-    expect(checkBackup(file({ transactions: [{ ...tx, type: 'adjustment', amount: -5_000, categoryId: undefined }] }), 1).ok).toBe(true)
+    expect(problem({ transactions: [{ ...tx, type: 'adjustment', amount: -5_000, categoryId: undefined }] })).toBeNull()
+    // The difference between two balances can be larger than the largest amount of a form.
+    expect(problem({ transactions: [{ ...tx, type: 'adjustment', amount: 1_500_000_000_000, categoryId: undefined }] })).toBeNull()
+    expect(problem({ transactions: [{ ...tx, amount: 1_500_000_000_000 }] })).toBe('nominal')
+  })
+
+  it('knows the calendar and the clock', () => {
+    const dated = (date: string) => problem({ transactions: [{ ...tx, date }] })
+    expect(dated('2026-02-28')).toBeNull()
+    expect(dated('2026-02-29')).toBe('tanggal')
+    expect(dated('2028-02-29')).toBeNull()
+    expect(dated('2026-04-31')).toBe('tanggal')
+    expect(dated('2026-13-01')).toBe('tanggal')
+    expect(dated('2026-00-10')).toBe('tanggal')
+    expect(dated('12026-10-10')).toBe('tanggal')
+    // A year typed too short is a mistake, but it is a date and the app stored it.
+    expect(dated('0202-10-15')).toBeNull()
+    expect(problem({ transactions: [{ ...tx, time: '24:00' }] })).toBe('jam')
+    expect(problem({ transactions: [{ ...tx, time: '23:59' }] })).toBeNull()
+    expect(problem({ wallets: [{ ...wallet, initialDate: '2026-02-30' }] })).toBe('tanggal awal')
+    expect(problem({ budgets: [{ ...budget, period: '2026-13' }] })).toBe('periode')
+    expect(problem({ recurring: [{ ...schedule, startDate: '2026-06-31' }] })).toBe('tanggal mulai')
+    expect(problem({ recurring: [{ ...schedule, endDate: '2026-06-31' }] })).toBe('tanggal selesai')
+    expect(problem({ recurringOccurrences: [{ ...occurrence, date: '2026-06-31' }] })).toBe('tanggal')
+  })
+
+  it('accepts only the values the app knows', () => {
+    expect(problem({ wallets: [{ ...wallet, type: 'gold' }] })).toBe('jenis')
+    expect(problem({ categories: [{ ...category, kind: 'transfer' }] })).toBe('jenis')
+    expect(problem({ recurring: [{ ...schedule, frequency: 'hourly' }] })).toBe('frekuensi')
+    expect(problem({ recurring: [{ ...schedule, frequency: undefined }] })).toBe('frekuensi')
+    expect(problem({ recurring: [{ ...schedule, interval: 0 }] })).toBe('jarak pengulangan')
+    expect(problem({ recurring: [{ ...schedule, dayOfMonth: 32 }] })).toBe('hari jadwal')
+    expect(problem({ recurring: [{ ...schedule, mode: 'maybe' }] })).toBe('cara mencatat')
+    expect(problem({ recurring: [{ ...schedule, template: { ...schedule.template, type: 'refund' } }] })).toBe('jenis')
+    expect(problem({ recurringOccurrences: [{ ...occurrence, status: 'later' }] })).toBe('status')
+    expect(problem({ reminders: [{ id: 'm1', kind: 'party', status: 'active' }] })).toBe('jenis')
+    expect(problem({ reminders: [{ id: 'm1', kind: 'daily', status: 'later' }] })).toBe('status')
+  })
+
+  it('accepts only settings that make sense', () => {
+    const setting = (key: string, value: unknown) => problem({ settings: [{ key, value }] })
+    for (const [key, good, bad] of [
+      ['monthStartDay', 31, 32],
+      ['paydayWeekend', 'before', 'monday'],
+      ['periodOverrides', { '2026-12': '2026-11-27' }, { '2026-12': '2026-11-31' }],
+      ['dailyReminderTime', '21:00', '25:00'],
+      ['hideBalance', true, 'yes'],
+      ['onboarded', true, 1],
+      ['lastBackupAt', 1_700_000_000_000, 'yesterday'],
+      ['lastWalletId', 'w1', 5],
+    ] as const) {
+      expect(setting(key, good), key).toBeNull()
+      expect(setting(key, bad), key).toBe('nilai')
+    }
+    // A setting this version doesn't know is no reason to refuse the file.
+    expect(setting('theme', 'dark')).toBeNull()
+    // These stay on the phone they were made on, so what an old backup says about them doesn't matter.
+    expect(setting('pinHash', 5)).toBeNull()
+    expect(setting('pushEnabled', 'yes')).toBeNull()
+  })
+
+  it('refuses ids that are there twice', () => {
+    expect(check({ transactions: [tx, { ...tx }] })).toMatchObject({ error: expect.stringContaining('transaksi baris 2 tidak valid (ganda)') })
+    expect(problem({ wallets: [wallet, { ...wallet, name: 'Lain' }] })).toBe('ganda')
+    expect(problem({ settings: [{ key: 'hideBalance', value: true }, { key: 'hideBalance', value: false }] })).toBe('ganda')
+    // The database allows one budget per category and month, and one occurrence per schedule and date.
+    expect(problem({ budgets: [budget, { ...budget, id: 'b2' }] })).toBe('ganda')
+    expect(problem({ recurringOccurrences: [occurrence, { ...occurrence, id: 'o2' }] })).toBe('ganda')
+  })
+
+  it('refuses a wallet or category that is not in the file', () => {
+    expect(problem({ transactions: [{ ...tx, walletId: 'gone' }] })).toBe('dompetnya tidak ada')
+    expect(problem({ transactions: [transfer] })).toBe('dompet tujuannya tidak ada')
+    expect(problem({ transactions: [{ ...transfer, toWalletId: undefined }] })).toBe('dompet tujuannya tidak ada')
+    expect(problem({ wallets: [wallet, { ...wallet, id: 'w2' }], transactions: [transfer] })).toBeNull()
+    expect(problem({ transactions: [{ ...tx, categoryId: 'gone' }] })).toBe('kategorinya tidak ada')
+    expect(problem({ budgets: [{ ...budget, categoryId: 'gone' }] })).toBe('kategorinya tidak ada')
+    expect(problem({ budgets: [{ ...budget, categoryId: '__total__' }] })).toBeNull()
+    expect(problem({ recurring: [{ ...schedule, template: { ...schedule.template, walletId: 'gone' } }] })).toBe('dompetnya tidak ada')
+    expect(problem({ recurring: [{ ...schedule, template: { ...schedule.template, categoryId: 'gone' } }] })).toBe('kategorinya tidak ada')
+    expect(problem({ recurring: [{ ...schedule, template: { ...schedule.template, type: 'transfer', toWalletId: 'gone' } }] })).toBe('dompet tujuannya tidak ada')
+  })
+
+  it('accepts what the app itself can leave behind', () => {
+    // A deleted schedule: its transactions and handled dates stay.
+    expect(problem({ transactions: [{ ...tx, recurringId: 'deleted', occurrenceDate: '2026-10-15' }], recurringOccurrences: [{ ...occurrence, recurringId: 'deleted' }] })).toBeNull()
+    // An opening date that hasn't come yet, from an older version.
+    expect(problem({ wallets: [{ ...wallet, initialDate: '2999-01-01' }] })).toBeNull()
+    // A schedule on an archived wallet.
+    expect(problem({ wallets: [{ ...wallet, archived: true }], recurring: [schedule] })).toBeNull()
+    // The last used wallet can be deleted, and so can a transaction an occurrence points at.
+    expect(problem({ settings: [{ key: 'lastWalletId', value: 'deleted' }], recurring: [schedule], recurringOccurrences: [occurrence] })).toBeNull()
+    // Two transactions for the same date of a schedule, from a merge by an older version.
+    const generated = { ...tx, recurringId: 'r1', occurrenceDate: '2026-08-31' }
+    expect(problem({ transactions: [generated, { ...generated, id: 't2' }] })).toBeNull()
+    // "Biaya Admin" can be deleted while unused; later transfer fees are still filed there.
+    expect(problem({ transactions: [{ ...tx, categoryId: 'cat-admin-fee', linkedId: 'gone' }] })).toBeNull()
   })
 })
 

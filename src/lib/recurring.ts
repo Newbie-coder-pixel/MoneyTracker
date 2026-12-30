@@ -1,6 +1,7 @@
-import type { DateKey, Recurring } from '../db/types'
+import type { DateKey, Recurring, RecurringOccurrence, Transaction, Wallet } from '../db/types'
 import { t } from '../i18n'
 import { addDays, addMonthsClamped, isoWeekday, maxKey, parseDateKey } from './dates'
+import { walletProblem } from './validation'
 
 export type Schedule = Pick<
   Recurring,
@@ -74,6 +75,76 @@ export function dueDates(r: Schedule & Pick<Recurring, 'lastProcessedDate'>, tod
   const from = r.lastProcessedDate ? addDays(r.lastProcessedDate, 1) : r.startDate
   if (from > today) return []
   return occurrencesBetween(r, from, today)
+}
+
+/** What makes an occurrence unique: a schedule has at most one per date. */
+export const occurrenceKey = (recurringId: string, date: DateKey) => `${recurringId}|${date}`
+
+/** Whether the catch-up still has days to handle for a schedule. */
+export const isBehind = (r: Pick<Recurring, 'lastProcessedDate'>, today: DateKey) => !r.lastProcessedDate || r.lastProcessedDate < today
+
+/** Generated transactions get a fixed early time so they sort below what the user logs that day. */
+const GENERATED_TIME = '00:00'
+
+export function transactionFromTemplate(r: Recurring, date: DateKey, amount: number, id: string, now: number): Transaction {
+  const t = r.template
+  return {
+    id,
+    type: t.type,
+    amount,
+    categoryId: t.type === 'transfer' ? undefined : t.categoryId,
+    walletId: t.walletId,
+    toWalletId: t.type === 'transfer' ? t.toWalletId : undefined,
+    date,
+    time: GENERATED_TIME,
+    note: t.note || r.name,
+    recurringId: r.id,
+    occurrenceDate: date,
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+/** The rows a catch-up adds, and the schedules it brings up to date. */
+export interface CatchUp {
+  transactions: Transaction[]
+  occurrences: RecurringOccurrence[]
+  schedules: Recurring[]
+}
+
+/**
+ * Everything the schedules still have to do up to today (FR-7.4): one occurrence per missed
+ * date, with its transaction in "Otomatis" mode. A date that already has an occurrence
+ * (pending, done or skipped) is left alone. Nothing is recorded in an archived wallet: those
+ * wait for another wallet, also in "Otomatis" mode. The daily run and the restore preview both
+ * use this, so what a preview says is what gets recorded.
+ */
+export function catchUp(
+  data: { recurring: Recurring[]; recurringOccurrences: RecurringOccurrence[]; wallets: Wallet[] },
+  today: DateKey,
+  newId: () => string,
+  now = Date.now(),
+): CatchUp {
+  const handled = new Set(data.recurringOccurrences.map((o) => occurrenceKey(o.recurringId, o.date)))
+  const result: CatchUp = { transactions: [], occurrences: [], schedules: [] }
+  for (const r of data.recurring) {
+    if (!isBehind(r, today)) continue
+    const records = r.mode === 'auto' && !walletProblem(r.template, data.wallets)
+    // Paused schedules skip the dates they were paused for instead of catching up later (FR-7.6).
+    for (const date of r.paused ? [] : dueDates(r, today)) {
+      if (handled.has(occurrenceKey(r.id, date))) continue
+      const occurrence: RecurringOccurrence = { id: newId(), recurringId: r.id, date, status: 'pending', createdAt: now, updatedAt: now }
+      if (records) {
+        const tx = transactionFromTemplate(r, date, r.template.amount, newId(), now)
+        result.transactions.push(tx)
+        occurrence.status = 'done'
+        occurrence.transactionId = tx.id
+      }
+      result.occurrences.push(occurrence)
+    }
+    result.schedules.push({ ...r, lastProcessedDate: today })
+  }
+  return result
 }
 
 /** Next occurrence on/after `from`, or null when the schedule has ended. */

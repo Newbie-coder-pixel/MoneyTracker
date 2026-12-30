@@ -1,83 +1,31 @@
-import Dexie from 'dexie'
 import { addDays, todayKey } from '../lib/dates'
-import { dueDates } from '../lib/recurring'
+import { catchUp, isBehind, transactionFromTemplate } from '../lib/recurring'
 import { serial } from '../lib/serial'
 import { ValidationError } from '../lib/validation'
 import { checkBudgets } from './budgets'
 import { newId } from './ids'
 import { db } from './schema'
-import type { DateKey, Recurring, RecurringOccurrence, Transaction } from './types'
+import type { DateKey, Recurring } from './types'
 import { walletBlocker } from './wallets'
 
-/** Generated transactions get a fixed early time so they sort below what the user logs that day. */
-const GENERATED_TIME = '00:00'
-
-function transactionFromTemplate(r: Recurring, date: DateKey, amount: number, now: number): Transaction {
-  const t = r.template
-  return {
-    id: newId(),
-    type: t.type,
-    amount,
-    categoryId: t.type === 'transfer' ? undefined : t.categoryId,
-    walletId: t.walletId,
-    toWalletId: t.type === 'transfer' ? t.toWalletId : undefined,
-    date,
-    time: GENERATED_TIME,
-    note: t.note || r.name,
-    recurringId: r.id,
-    occurrenceDate: date,
-    createdAt: now,
-    updatedAt: now,
-  }
-}
-
 /**
- * Catch-up on app open and on every new day (FR-7.4): creates every occurrence since the
- * last run. Runs one at a time in this tab, and the unique [recurringId+date] index makes it
- * safe to run twice (two tabs): any existing occurrence — pending, done or skipped — is left
- * alone. Nothing is recorded in an archived wallet: those wait for another wallet, also in
- * "Otomatis" mode.
+ * Catch-up on app open and on every new day (FR-7.4): records every date since the last run
+ * (`catchUp`). All in one transaction: two tabs take turns, a restore can't come in between, and
+ * a run that fails leaves nothing half done.
  */
 export const processRecurring = serial(async (today: DateKey = todayKey()): Promise<{ created: number; pending: number }> => {
-  const schedules = await db.recurring.toArray()
-  const touchedDates: DateKey[] = []
-  let created = 0
-  let pending = 0
-
-  for (const r of schedules) {
-    // Paused schedules skip the dates they were paused for instead of catching up later (FR-7.6).
-    const dates = r.paused ? [] : dueDates(r, today)
-    for (const date of dates) {
-      try {
-        await db.transaction('rw', db.recurringOccurrences, db.transactions, db.wallets, async () => {
-          const exists = await db.recurringOccurrences.where('[recurringId+date]').equals([r.id, date]).count()
-          if (exists) return
-          const now = Date.now()
-          const occurrence: RecurringOccurrence = { id: newId(), recurringId: r.id, date, status: 'pending', createdAt: now, updatedAt: now }
-          if (r.mode === 'auto' && !(await walletBlocker(r.template))) {
-            const tx = transactionFromTemplate(r, date, r.template.amount, now)
-            await db.transactions.add(tx)
-            occurrence.status = 'done'
-            occurrence.transactionId = tx.id
-            touchedDates.push(date)
-            created++
-          } else {
-            pending++
-          }
-          await db.recurringOccurrences.add(occurrence)
-        })
-      } catch (e) {
-        // Another tab won the race for this occurrence.
-        if (!(e instanceof Dexie.ConstraintError)) throw e
-      }
-    }
-    if (!r.lastProcessedDate || r.lastProcessedDate < today) {
-      await db.recurring.update(r.id, { lastProcessedDate: today })
-    }
-  }
-
-  if (touchedDates.length) await checkBudgets(touchedDates)
-  return { created, pending }
+  // Every start of the app comes here, mostly with nothing left to do: don't read the whole history for that.
+  if (!(await db.recurring.toArray()).some((r) => isBehind(r, today))) return { created: 0, pending: 0 }
+  const { transactions, occurrences } = await db.transaction('rw', db.recurring, db.recurringOccurrences, db.transactions, db.wallets, async () => {
+    const [recurring, recurringOccurrences, wallets] = await Promise.all([db.recurring.toArray(), db.recurringOccurrences.toArray(), db.wallets.toArray()])
+    const missed = catchUp({ recurring, recurringOccurrences, wallets }, today, newId)
+    await db.transactions.bulkAdd(missed.transactions)
+    await db.recurringOccurrences.bulkAdd(missed.occurrences)
+    await db.recurring.bulkPut(missed.schedules)
+    return missed
+  })
+  if (transactions.length) await checkBudgets(transactions.map((tx) => tx.date))
+  return { created: transactions.length, pending: occurrences.length - transactions.length }
 })
 
 export interface ConfirmChanges {
@@ -105,7 +53,7 @@ export async function confirmOccurrence(occurrenceId: string, { amount, walletId
     if (blocker) throw new ValidationError(blocker)
     if (walletId || toWalletId) await db.recurring.update(r.id, { template })
     const now = Date.now()
-    const tx = transactionFromTemplate({ ...r, template }, occ.date, amount ?? template.amount, now)
+    const tx = transactionFromTemplate({ ...r, template }, occ.date, amount ?? template.amount, newId(), now)
     await db.transactions.add(tx)
     await db.recurringOccurrences.update(occ.id, { status: 'done', transactionId: tx.id, amountOverride: amount, updatedAt: now })
     date = occ.date

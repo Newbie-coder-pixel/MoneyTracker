@@ -15,6 +15,13 @@ export function toTimeKey(date: Date): TimeKey {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+/** `YYYY-MM-DD` of a day that exists: not 30 February, not month 13. */
+export function isDateKey(value: unknown): value is DateKey {
+  if (typeof value !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(value)) return false
+  const { year, month, day } = parseDateKey(value)
+  return day >= 1 && day <= daysInMonth(year, month)
+}
+
 export function makeDateKey(year: number, month1: number, day: number): DateKey {
   return `${year}-${pad(month1)}-${pad(day)}`
 }

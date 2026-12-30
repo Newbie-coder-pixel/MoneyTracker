@@ -47,9 +47,12 @@ export function evaluateThresholds(budget: Pick<Budget, 'amount' | 'alerted80' |
   return { alerted80: over80, alerted100: over100, fire }
 }
 
-/** Budgets for a new period, copied from the previous one where autoRepeat is on (PRD §6.2). */
-export function carryOverBudgets(previous: Budget[], period: string, newId: () => string): Budget[] {
-  return previous
-    .filter((b) => b.autoRepeat)
-    .map((b) => ({ ...b, id: newId(), period, alerted80: false, alerted100: false }))
+/**
+ * What a period that has no budgets yet starts with: the autoRepeat budgets of the latest
+ * earlier period that has any (PRD §6.2). Nothing for a future period.
+ */
+export function budgetsForNewPeriod(budgets: Budget[], period: string, currentPeriod: string, newId: () => string): Budget[] {
+  if (period > currentPeriod || budgets.some((b) => b.period === period)) return []
+  const latest = budgets.reduce((key, b) => (b.period < period && b.period > key ? b.period : key), '')
+  return budgets.filter((b) => b.period === latest && b.autoRepeat).map((b) => ({ ...b, id: newId(), period, alerted80: false, alerted100: false }))
 }

@@ -6,10 +6,8 @@ import { emitManualTransactionSaved, emitTransactionsChanged } from './events'
 import { newId } from './ids'
 import { db } from './schema'
 import { setSetting } from './settings'
-import type { DateKey, TimeKey, Transaction, TransactionType } from './types'
+import { ADMIN_FEE_CATEGORY_ID, type DateKey, type TimeKey, type Transaction, type TransactionType } from './types'
 import { walletBlocker } from './wallets'
-
-export const ADMIN_FEE_CATEGORY_ID = 'cat-admin-fee'
 
 export interface TransactionDraft {
   type: Exclude<TransactionType, 'adjustment'>
