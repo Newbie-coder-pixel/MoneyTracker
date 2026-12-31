@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '../db/types'
-import { filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups } from './filter'
+import { filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, narrowedBy } from './filter'
 
 const tx = (over: Partial<Transaction>): Transaction => ({
   id: Math.random().toString(),
@@ -39,6 +39,17 @@ describe('filterTransactions', () => {
     expect(filterTransactions(txs, { type: 'income' }, name)).toHaveLength(1)
     expect(filterTransactions(txs, { from: '2026-09-27' }, name)).toHaveLength(3)
     expect(filterTransactions(txs, { min: 15_000, max: 250_000 }, name)).toHaveLength(2)
+  })
+})
+
+describe('narrowedBy', () => {
+  it('names every filter besides the period and the wallet', () => {
+    expect(narrowedBy({ from: '2026-12-01', to: '2026-12-31', walletId: 'bca' })).toEqual([])
+    expect(narrowedBy({ q: 'kopi' })).toEqual(['q'])
+    expect(narrowedBy({ type: 'expense', categoryIds: ['food', 'fun'] })).toEqual(['type', 'cat'])
+    expect(narrowedBy({ min: 0 })).toEqual(['amount'])
+    expect(narrowedBy({ q: 'kopi', type: 'income', categoryIds: ['food'], min: 1, max: 5 })).toEqual(['q', 'type', 'cat', 'amount'])
+    expect(narrowedBy({ categoryIds: [] })).toEqual([])
   })
 })
 

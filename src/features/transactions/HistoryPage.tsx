@@ -7,8 +7,9 @@ import { AsyncButton } from '../../components/AsyncButton'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorNote } from '../../components/ErrorNote'
 import { PageLoading } from '../../components/PageLoading'
-import { DateInput, inputClass } from '../../components/Pickers'
+import { AmountProblem, DateInput, inputClass } from '../../components/Pickers'
 import { Sheet } from '../../components/Sheet'
+import { useAmountText } from '../../components/useAmountText'
 import { useCategories, useCategoryMap, useWalletMap, useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { setPeriodStart } from '../../db/payday'
@@ -18,16 +19,17 @@ import type { TransactionType } from '../../db/types'
 import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
 import { eachDay, formatDayLong, formatDayShort } from '../../lib/dates'
-import { advancedFilterCount, filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, type TxFilter } from '../../lib/filter'
-import { formatNumber, formatRupiah, formatSignedRupiah, parseAmountInput } from '../../lib/money'
+import { advancedFilterCount, filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, narrowedBy, type TxFilter } from '../../lib/filter'
+import { formatNumber, formatRupiah, formatSignedRupiah } from '../../lib/money'
 import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, scheduledStart, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { summarizeRange, type RangeSummary } from '../../lib/periodSummary'
-import { dateProblem } from '../../lib/validation'
+import { amountProblem, dateProblem } from '../../lib/validation'
 import { sumFlows } from '../../lib/stats'
 import { computeBalances, totalBalance } from '../../lib/balance'
 import { summaryText, type SummaryText } from './summaryText'
 import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
+import { exportPath } from '../backup/exportLink'
 import { ALL_TIME, balanceRange, PERIOD_PARAM, resolveScope, scopeRange, type HistoryScope } from './historyScope'
 import { TransactionRow } from './TransactionRow'
 import { useTransactionSheet } from './useTransactionSheet'
@@ -59,7 +61,6 @@ export function HistoryPage() {
   const periodParam = params.get(PERIOD_PARAM)
   const scope = useMemo(() => resolveScope(periodParam, filter, rule, today), [periodParam, filter, rule, today])
   const range = useMemo(() => scopeRange(scope), [scope])
-  const { from: rangeFrom, to: rangeTo } = range
 
   const all = useLiveQuery(() => db.transactions.toArray())
   const results = useMemo(() => {
@@ -123,9 +124,6 @@ export function HistoryPage() {
   const totals = useMemo(() => sumFlows(results ?? [], today), [results, today])
 
   const advanced = advancedFilterCount(filter)
-  const exportParams = new URLSearchParams()
-  if (rangeFrom) exportParams.set('from', rangeFrom)
-  if (rangeTo) exportParams.set('to', rangeTo)
 
   return (
     <>
@@ -133,7 +131,7 @@ export function HistoryPage() {
         title={t.nav.history}
         eyebrow={results ? t.history.records(results.length) : undefined}
         actions={
-          <Link to={`/lainnya/backup?${exportParams}`} aria-label={t.history.exportCsv} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
+          <Link to={exportPath({ ...range, walletId: filter.walletId, narrowed: narrowedBy(filter) })} aria-label={t.history.export} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Download className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </Link>
         }
@@ -148,7 +146,7 @@ export function HistoryPage() {
               value={search}
               onChange={(e) => onSearch(e.target.value)}
               placeholder={t.history.searchPlaceholder}
-              className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none"
+              className="min-w-0 flex-1 bg-transparent py-3 outline-none"
             />
           </label>
           <button
@@ -484,26 +482,8 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
         options={[{ value: '', label: t.common.allWallets }, ...wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: w.archived ? t.common.archivedTag : undefined }))]}
       />
       <div className="grid grid-cols-2 gap-2">
-        <label className="label-caps">
-          {t.history.minAmount}
-          <input
-            inputMode="numeric"
-            value={draft.min !== undefined ? formatNumber(draft.min) : ''}
-            onChange={(e) => setDraft({ ...draft, min: e.target.value ? parseAmountInput(e.target.value) : undefined })}
-            placeholder="0"
-            className={field}
-          />
-        </label>
-        <label className="label-caps">
-          {t.history.maxAmount}
-          <input
-            inputMode="numeric"
-            value={draft.max !== undefined ? formatNumber(draft.max) : ''}
-            onChange={(e) => setDraft({ ...draft, max: e.target.value ? parseAmountInput(e.target.value) : undefined })}
-            placeholder={t.history.noLimit}
-            className={field}
-          />
-        </label>
+        <LimitField label={t.history.minAmount} value={draft.min} onChange={(min) => setDraft({ ...draft, min })} placeholder="0" className={field} />
+        <LimitField label={t.history.maxAmount} value={draft.max} onChange={(max) => setDraft({ ...draft, max })} placeholder={t.history.noLimit} className={field} />
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="grid grid-cols-2 gap-2">
@@ -520,7 +500,7 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
         <button
           type="button"
           onClick={() => {
-            const problem = dateProblem(draft.from, draft.to)
+            const problem = dateProblem(draft.from, draft.to) ?? amountProblem(draft.min, draft.max)
             if (problem) return setError(problem)
             onApply(draft)
             onClose()
@@ -531,5 +511,17 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
         </button>
       </div>
     </div>
+  )
+}
+
+/** The lowest or highest amount to show; empty is no limit. */
+function LimitField({ label, value, onChange, placeholder, className }: { label: string; value?: number; onChange: (limit: number | undefined) => void; placeholder: string; className: string }) {
+  const { input, problem, problemId } = useAmountText(value ?? 0, (n) => onChange(n === 0 ? undefined : n))
+  return (
+    <label className="label-caps">
+      {label}
+      <input {...input} placeholder={placeholder} className={className} />
+      <AmountProblem id={problemId}>{problem}</AmountProblem>
+    </label>
   )
 }

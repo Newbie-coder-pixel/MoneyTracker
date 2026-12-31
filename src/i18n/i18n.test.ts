@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatDayLong, formatRelativeDay } from '../lib/dates'
-import { formatCompact, formatRupiah, parseAmountInput } from '../lib/money'
+import { formatCompact, formatRupiah } from '../lib/money'
 import { getLang, getLocale, setLang, t } from './index'
 import { isLang, LANGS } from './lang'
 import { en } from './messages/en'
@@ -76,11 +76,6 @@ describe('switching the language', () => {
     setLang('id')
     expect(formatRupiah(25_000)).toBe('Rp 25.000')
     expect(formatRelativeDay('2026-12-07', '2026-12-07')).toBe('Hari ini')
-  })
-
-  it('reads amounts typed in either format', () => {
-    expect(parseAmountInput('25.000')).toBe(25_000)
-    expect(parseAmountInput('25,000')).toBe(25_000)
   })
 
   it('ignores an unknown language', () => {

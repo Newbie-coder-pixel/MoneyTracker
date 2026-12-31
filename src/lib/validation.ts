@@ -1,7 +1,7 @@
 import type { DateKey, Recurring, TransactionType, Wallet } from '../db/types'
 import { t } from '../i18n'
 import { isDateKey, parseDateKey } from './dates'
-import { formatRupiah, MAX_AMOUNT } from './money'
+import { formatNumber, formatRupiah, MAX_AMOUNT } from './money'
 
 export interface TransactionInput {
   type: TransactionType
@@ -22,6 +22,9 @@ export const MAX_DATE: DateKey = '2100-12-31'
 
 /** Input the user can correct; its message is shown on the form. */
 export class ValidationError extends Error {}
+
+/** What is wrong when one of these amounts from a form is not one (NaN, see `parseAmount`), or null. One that isn't there is fine. */
+export const amountProblem = (...amounts: (number | undefined)[]): string | null => (amounts.some(Number.isNaN) ? t().validation.amountWhole(formatNumber(25_000)) : null)
 
 /** What is wrong with these dates from a form, or null (FR-1.8). One that isn't there is fine. */
 export function dateProblem(...dates: (DateKey | undefined)[]): string | null {
@@ -45,6 +48,7 @@ export function scheduleProblem({ startDate, endDate, interval, maxCount }: Pick
     (isCount(interval, MAX_INTERVAL) ? null : m.wholeInterval(MAX_INTERVAL)) ??
     dateProblem(startDate) ??
     (endDate === '' ? m.endDateMissing : dateProblem(endDate)) ??
+    (endDate && endDate < startDate ? m.endBeforeStart : null) ??
     (maxCount === undefined || isCount(maxCount, MAX_TIMES) ? null : m.wholeTimes(MAX_TIMES))
   )
 }
@@ -52,6 +56,8 @@ export function scheduleProblem({ startDate, endDate, interval, maxCount }: Pick
 /** Returns an error message in the current language, or null when valid (FR-1.2, FR-1.8). */
 export function validateTransaction(input: TransactionInput): string | null {
   const m = t().validation
+  const notAnAmount = amountProblem(input.amount)
+  if (notAnAmount) return notAnAmount
   if (input.type !== 'adjustment') {
     if (!Number.isInteger(input.amount) || input.amount <= 0) return m.amountPositive
     if (input.amount > MAX_AMOUNT) return m.amountMax(formatRupiah(MAX_AMOUNT))

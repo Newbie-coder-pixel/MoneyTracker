@@ -45,14 +45,17 @@ test('the CSV export', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await page.goto('/lainnya/backup')
+  await page.getByRole('radio', { name: /CSV/ }).check()
+  await button(page, /^Periode/).click()
+  await page.getByRole('option', { name: 'Pilih tanggal' }).click()
   await page.getByLabel('Dari', { exact: true }).fill('0202-12-04')
-  await button(page, 'Unduh CSV (1 transaksi)').click()
+  await button(page, 'Buat tabel CSV').click()
   await expect(refused(page)).toBeVisible()
+  await expect(button(page, 'Unduh')).toHaveCount(0)
   await page.getByLabel('Dari', { exact: true }).fill('2026-01-01')
-  const download = page.waitForEvent('download')
-  await button(page, 'Unduh CSV (1 transaksi)').click()
-  expect((await download).suggestedFilename()).toContain('2026-01-01')
   await expect(refused(page)).toHaveCount(0)
+  await button(page, 'Buat tabel CSV').click()
+  await expect(button(page, 'Unduh')).toBeVisible()
 })
 
 test('a wallet', async ({ page }) => {
@@ -106,6 +109,10 @@ test('a schedule, which also needs whole numbers and the date it ends on', async
   await page.getByLabel('Tanggal berakhir').fill('0202-12-04')
   await button(page, 'Simpan jadwal').click()
   await expect(refused(page)).toBeVisible()
+  // It would never have recorded anything.
+  await page.getByLabel('Tanggal berakhir').fill('2026-11-30')
+  await button(page, 'Simpan jadwal').click()
+  await expect(page.getByRole('alert')).toHaveText('Tanggal berakhir tidak boleh sebelum tanggal mulai.')
   await page.getByLabel('Tanggal berakhir').fill('2027-12-04')
   await button(page, 'Simpan jadwal').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Transaksi Rutin' })).toBeVisible()

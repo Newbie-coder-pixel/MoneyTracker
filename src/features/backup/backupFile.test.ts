@@ -8,8 +8,9 @@ import { getSettings, setSetting } from '../../db/settings'
 import type { Recurring, Transaction } from '../../db/types'
 import { backupFileName, isOutdated, type BackupFile } from '../../lib/backup'
 import { fromBase64Url, toBase64Url } from '../../lib/base64'
-import { CannotOpenError } from '../../lib/protectedBackup'
-import { downloadBackup, openBackupFile, prepareBackup, readBackupFile, type PreparedBackup } from './backupFile'
+import { transactionsToCsv } from '../../lib/csv'
+import { CannotOpenError, strongPassword } from '../../lib/protectedBackup'
+import { downloadBackup, openBackupFile, opensWith, prepareBackup, readBackupFile, type PreparedBackup } from './backupFile'
 
 vi.mock('../../components/download', () => ({ downloadFile: vi.fn() }))
 
@@ -81,6 +82,13 @@ describe('prepareBackup', () => {
     await expect(prepared(PASSWORD)).rejects.toThrow('good backup')
   })
 
+  it('starts a protected file with lines that can be read, so it is clear in any other app that it is locked', async () => {
+    const lines = (await (await prepared(PASSWORD)).file.text()).split('\n')
+    expect(lines.slice(0, 4).join('\n')).toContain('Backup ini terkunci dengan password. Buka di Money Tracker, di bagian Pulihkan.')
+    expect(lines.slice(0, 4).join('\n')).toContain('This backup is locked with a password.')
+    expect(lines.findIndex((line) => line.includes('"content"'))).toBeGreaterThan(4)
+  })
+
   it('never stores the password or counts as a backup by itself', async () => {
     const before = await everything()
     await prepared(PASSWORD)
@@ -109,7 +117,40 @@ describe('downloadBackup', () => {
   })
 })
 
+describe('opensWith ("Coba buka file ini")', () => {
+  it('says whether a password opens the file, and changes nothing', async () => {
+    const { file } = await prepared(PASSWORD)
+    const before = await everything()
+    expect(await opensWith(file, PASSWORD)).toBe(true)
+    for (const wrong of ['kucing oren 78', `${PASSWORD} `, '']) expect(await opensWith(file, wrong), wrong).toBe(false)
+    expect(await everything()).toEqual(before)
+  })
+
+  it('opens a file that was made with a generated password', async () => {
+    const password = strongPassword()
+    const { file } = await prepared(password)
+    expect(await opensWith(file, password)).toBe(true)
+    // The dashes are part of it.
+    expect(await opensWith(file, password.replaceAll('-', ''))).toBe(false)
+  })
+})
+
 describe('reading a file', () => {
+  it('says why a table or a report of the app itself cannot be restored', async () => {
+    const problem = async (content: string, name: string, type = '') => {
+      const read = await readBackupFile(new File([content], name, { type }))
+      return read.kind === 'error' && read.error
+    }
+    const csv = transactionsToCsv([tx], () => 'Makan', () => 'Cash')
+    for (const [name, type] of [['money-tracker-transaksi-2026-12-31 0815.csv', 'text/csv'], ['TABEL.CSV', ''], ['unduhan', 'text/csv'], ['tabel.txt', 'text/plain']]) expect(await problem(csv, name, type), name).toMatch(/^Ini tabel CSV, bukan backup\./)
+    for (const [name, type] of [['money-tracker-laporan-2026-12-31 0815.pdf', 'application/pdf'], ['laporan.json', 'application/json']]) expect(await problem('%PDF-1.3\n%âãÏÓ', name, type), name).toMatch(/^Ini laporan PDF, bukan backup\./)
+    // Anything else stays what it was.
+    for (const name of ['foto.jpg', 'backup.json', '']) expect(await problem('halo', name), name).toBe('File tidak bisa dibaca. Pastikan ini file backup .json dari Money Tracker.')
+    // What counts is what is in the file.
+    const { file } = await prepared(null)
+    expect(await readBackupFile(new File([file], 'backup.csv', { type: 'text/csv' }))).toMatchObject({ kind: 'backup' })
+  })
+
   it('reads the date of the backup inside the encryption, whatever it says outside', async () => {
     const json = { ...(await jsonOf(await prepared(PASSWORD))), exportedAt: '2020-01-01T00:00:00.000Z', schemaVersion: 99, data: {} }
     const check = await openBackupFile(await locked(json), PASSWORD)

@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
-import type { BackupFile } from './backup'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import withoutNote from '../../e2e/fixtures/backup-2026-12-31-locked.json'
+import { setLang } from '../i18n'
+import { checkBackup, type BackupFile } from './backup'
 import { fromBase64Url, toBase64Url } from './base64'
-import { CannotOpenError, checkProtected, ITERATIONS, MAX_ITERATIONS, openProtected, passwordProblem, protectBackup } from './protectedBackup'
+import { CannotOpenError, checkProtected, ITERATIONS, MAX_ITERATIONS, openProtected, passwordProblem, protectBackup, strongPassword } from './protectedBackup'
+
+afterEach(() => {
+  setLang('id')
+  vi.restoreAllMocks()
+})
 
 const PASSWORD = 'kucing oren 77'
 const backup = {
@@ -26,11 +33,27 @@ describe('a protected backup', () => {
     expect(await open(await saved())).toEqual(backup)
   })
 
-  it('has nothing outside the encryption but what is needed to open it', async () => {
+  it('has nothing outside the encryption but a note and what is needed to open it', async () => {
     const json = await saved()
-    expect(Object.keys(json).sort()).toEqual(['app', 'content', 'iterations', 'iv', 'protected', 'salt'])
+    expect(Object.keys(json).sort()).toEqual(['app', 'content', 'iterations', 'iv', 'note', 'protected', 'salt'])
     const text = JSON.stringify(json)
     for (const secret of ['Tabungan', 'Rahasia', '5123456', '2026-12-30', 'exportedAt', 'schemaVersion', PASSWORD, 'kucing']) expect(text).not.toContain(secret)
+  })
+
+  it('starts with a note in both languages for whoever opens it in another app, whatever language this one is in', async () => {
+    const note = ['Backup ini terkunci dengan password. Buka di Money Tracker, di bagian Pulihkan.', 'This backup is locked with a password. Open it in Money Tracker, under Restore (Pulihkan).']
+    for (const lang of ['en', 'id'] as const) {
+      setLang(lang)
+      const json = await saved()
+      expect(Object.keys(json)[0]).toBe('note')
+      expect(json.note).toEqual(note)
+    }
+  })
+
+  it('opens the same without that note, as in files that were made before there was one', async () => {
+    // A real file of the version before, with made-up data.
+    expect(withoutNote).not.toHaveProperty('note')
+    expect(checkBackup(await open(withoutNote), 1)).toMatchObject({ ok: true, file: { data: { transactions: [{ amount: 20_000, note: 'Kopi contoh' }] } } })
   })
 
   it('gets a new salt and IV every time, and a key that takes long to guess', async () => {
@@ -102,5 +125,34 @@ describe('passwordProblem', () => {
     expect(passwordProblem('🐈🐈🐈🐈', '🐈🐈🐈🐈')).toBe('Password minimal 8 karakter.')
     expect(passwordProblem('12345678', '12345678 ')).toBe('Kedua password tidak sama.')
     expect(passwordProblem('kaféku12'.normalize('NFC'), 'kaféku12'.normalize('NFD'))).toBeNull()
+  })
+})
+
+describe('strongPassword', () => {
+  it('is long enough, in groups, and has no two letters that look alike', () => {
+    const made = Array.from({ length: 400 }, strongPassword)
+    for (const password of made) expect(password).toMatch(/^([a-z]{4}-){5}[a-z]{4}$/)
+    expect(new Set(made).size).toBe(made.length)
+    const used = new Set(made.join('').replaceAll('-', ''))
+    expect(24 * Math.log2(used.size)).toBeGreaterThanOrEqual(100)
+    for (const pair of ['il', 'gq', 'uv']) expect([...pair].filter((letter) => used.has(letter)).length, pair).toBeLessThan(2)
+    // Lowercase letters only: nothing to mistake for a digit, and on a phone no second keyboard for each of them.
+    expect(used.has('o')).toBe(false)
+    expect(passwordProblem(made[0], made[0])).toBeNull()
+  })
+
+  it('comes from the random numbers of the browser, and no letter comes up more often than another', () => {
+    const weak = vi.spyOn(Math, 'random')
+    let byte = 0
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation((bytes) => {
+      ;(bytes as Uint8Array)[0] = byte++ % 256
+      return bytes
+    })
+    // Every byte twice is enough for 21 passwords, with each of the 21 letters in them just as often: the four bytes that don't divide evenly are thrown away.
+    const letters = Array.from({ length: 21 }, strongPassword).join('').replaceAll('-', '')
+    expect(byte).toBe(2 * 256 - 4)
+    const times = [...new Set(letters)].map((letter) => letters.split(letter).length - 1)
+    expect(times).toEqual(Array(21).fill(24))
+    expect(weak).not.toHaveBeenCalled()
   })
 })

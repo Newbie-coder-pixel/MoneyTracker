@@ -148,6 +148,11 @@
   color: var(--on-primary);
 }
 
+/* Hides what is typed in a plain text field: a new backup password (PasswordForms.tsx says why). */
+@utility hidden-text {
+  -webkit-text-security: disc;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
@@ -239,6 +244,11 @@ h2 {
 }
 
 @layer base {
+  /* An iPhone zooms the page when a field with text smaller than 16 px is tapped, and stays zoomed in. Never give one a smaller text size. */
+  input {
+    font-size: 1rem;
+  }
+
   /* Everything tappable answers the finger: a quick press-in, colours fade. */
   :where(button, a, [role='button'], summary, select) {
     transition:

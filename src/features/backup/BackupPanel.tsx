@@ -1,9 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, FileLock, FileText, Share2 } from 'lucide-react'
+import { FileLock, FileText } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { AsyncButton } from '../../components/AsyncButton'
 import { ErrorNote } from '../../components/ErrorNote'
-import { canShareFile, shareFile } from '../../components/share'
+import { shareFile } from '../../components/share'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
 import { exportBackup, markBackedUp, readAllData } from '../../db/backup'
@@ -14,7 +14,9 @@ import { formatDateTime } from '../../lib/dates'
 import { downloadBackup, prepareBackup, type PreparedBackup } from './backupFile'
 import { brokenRowPath } from './brokenRow'
 import { BrokenRowNote, type Broken } from './BrokenRowNote'
-import { NewPasswordForm } from './PasswordForms'
+import { forgetPassword } from './generatedPassword'
+import { MadeFile, SendButton } from './MadeFile'
+import { NewPasswordForm, TryFile } from './PasswordForms'
 
 type Step = { name: 'start'; broken?: Broken } | { name: 'password'; backup: BackupFile; fileName: string } | { name: 'ready'; prepared: PreparedBackup }
 
@@ -36,7 +38,7 @@ export function BackupPanel() {
     // Broken data comes to light now, not after thinking of a password.
     const check = await exportBackup()
     if (!check.ok) return stop(check.broken)
-    // The file has its name from now on too: a password manager may save the password before the form is sent.
+    // The file has its name from now on too: it is of the moment the data was read, however long the password takes.
     setStep({ name: 'password', backup: check.file, fileName: backupFileName(check.file, settings?.lastBackupAt, settings?.unconfirmedBackup) })
   }
 
@@ -62,7 +64,7 @@ export function BackupPanel() {
           {step.broken && <BrokenRowNote broken={step.broken} />}
         </>
       )}
-      {step.name === 'password' && <NewPasswordForm fileName={step.fileName} onChoose={(password) => prepare(step.backup, step.fileName, password)} onCancel={() => setStep({ name: 'start' })} />}
+      {step.name === 'password' && <NewPasswordForm onChoose={(password) => prepare(step.backup, step.fileName, password)} onCancel={() => setStep({ name: 'start' })} />}
       {step.name === 'ready' && <ReadyFile prepared={step.prepared} onDone={() => setStep({ name: 'start' })} onMakeNew={askPassword} />}
       {error && <ErrorNote>{error}</ErrorNote>}
     </>
@@ -87,9 +89,6 @@ function UnconfirmedFile({ exportedAt }: { exportedAt: string }) {
   )
 }
 
-/** The password form is longer than what comes after it, so the page may be scrolled down past the start of that. */
-const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
-
 /** Shares the file, or downloads it where a browser doesn't share it. It counts once it is shared, or once the user says it is saved (FR-9.4). */
 function ReadyFile({ prepared, onDone, onMakeNew }: { prepared: PreparedBackup; onDone: () => void; onMakeNew: () => Promise<void> }) {
   const { file, backup, isProtected } = prepared
@@ -101,11 +100,13 @@ function ReadyFile({ prepared, onDone, onMakeNew }: { prepared: PreparedBackup; 
   const m = t.backup
 
   const count = async (message: string) => {
+    forgetPassword()
     await counted(backup, message)
     onDone()
   }
   const download = async () => {
     await downloadBackup(prepared)
+    forgetPassword()
     setDownloaded(true)
   }
   const cancel = async () => {
@@ -120,16 +121,14 @@ function ReadyFile({ prepared, onDone, onMakeNew }: { prepared: PreparedBackup; 
     await download()
   }
 
-  const Icon = isProtected ? FileLock : FileText
   return (
-    <div ref={bringIntoView} className="scroll-mt-[calc(5rem+env(safe-area-inset-top))] space-y-3 text-sm">
-      <div className="flex items-start gap-3 rounded-xl border border-border bg-surface-muted p-3">
-        <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-        <p className="min-w-0">
-          <span className="block font-semibold break-words">{file.name}</span>
-          <span className="block text-xs text-text-muted">{(isProtected ? m.madeWithPassword : m.madeWithoutPassword)(formatDateTime(backup.exportedAt))}</span>
-        </p>
-      </div>
+    <MadeFile file={file} icon={isProtected ? FileLock : FileText} detail={(isProtected ? m.madeWithPassword : m.madeWithoutPassword)(formatDateTime(backup.exportedAt))}>
+      {isProtected && (
+        <>
+          <p>{m.lockedFile}</p>
+          <TryFile file={file} />
+        </>
+      )}
       {outdated && (
         <>
           <WarningNote>{m.olderThanData}</WarningNote>
@@ -150,15 +149,7 @@ function ReadyFile({ prepared, onDone, onMakeNew }: { prepared: PreparedBackup; 
       ) : (
         <>
           {!isProtected && <WarningNote>{m.anyoneCanRead}</WarningNote>}
-          {canShareFile(file) ? (
-            <AsyncButton icon={<Share2 className="size-5" aria-hidden="true" />} onClick={share} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-semibold text-on-primary">
-              {m.share}
-            </AsyncButton>
-          ) : (
-            <AsyncButton icon={<Download className="size-5" aria-hidden="true" />} onClick={download} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-semibold text-on-primary">
-              {m.download}
-            </AsyncButton>
-          )}
+          <SendButton file={file} onShare={share} onDownload={download} />
         </>
       )}
       <div className={downloaded ? 'grid grid-cols-[auto_1fr] gap-2' : 'grid'}>
@@ -171,6 +162,6 @@ function ReadyFile({ prepared, onDone, onMakeNew }: { prepared: PreparedBackup; 
           </button>
         )}
       </div>
-    </div>
+    </MadeFile>
   )
 }

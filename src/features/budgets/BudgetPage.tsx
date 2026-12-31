@@ -305,7 +305,7 @@ function BudgetForm({
         <AmountInput value={amount} onChange={setAmount} />
       </Field>
       <AsyncButton
-        disabled={!categoryId || amount <= 0}
+        disabled={!categoryId || !(amount > 0)}
         onClick={async () => {
           const alerts = await setBudget(period, categoryId, amount)
           showToast(t.budget.saved)

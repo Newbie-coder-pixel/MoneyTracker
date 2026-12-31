@@ -8,7 +8,8 @@ import { allMessages, t } from '../i18n'
  * defaults; anything the user typed is shown as written.
  */
 export function displayNote(tx: Pick<Transaction, 'type' | 'note' | 'linkedId'>): string {
-  if (!tx.note) return tx.note
+  // A restored backup may have rows without a note.
+  if (!tx.note) return ''
   if (tx.linkedId && allMessages().some((m) => m.transaction.adminFeeNote === tx.note)) return t().transaction.adminFeeNote
   if (tx.type === 'adjustment' && allMessages().some((m) => m.transaction.adjustmentNote === tx.note)) return t().transaction.adjustmentNote
   return tx.note

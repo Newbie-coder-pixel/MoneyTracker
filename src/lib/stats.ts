@@ -11,7 +11,10 @@ export interface StatFilter {
   walletId?: string
 }
 
-const inRange = (tx: StatTx, period: Period) => tx.date >= period.start && tx.date <= period.end
+/** Only its dates matter here. */
+type Range = Pick<Period, 'start' | 'end'>
+
+const inRange = (tx: StatTx, period: Range) => tx.date >= period.start && tx.date <= period.end
 const matches = (tx: StatTx, filter: StatFilter) => !filter.walletId || tx.walletId === filter.walletId
 
 /*
@@ -49,11 +52,11 @@ export function sumFlows(txs: Iterable<FlowTx>, today: DateKey): { income: numbe
   return { income, expense: clampedTotal(net) }
 }
 
-const select = (txs: StatTx[], period: Period, today: DateKey, filter: StatFilter) =>
+const select = (txs: StatTx[], period: Range, today: DateKey, filter: StatFilter) =>
   txs.filter((tx) => inRange(tx, period) && !isScheduled(tx, today) && matches(tx, filter))
 
 /** Net expense per category (the rows add up to `flowTotals().expense`). Sorted largest first. */
-export function expenseByCategory(txs: StatTx[], period: Period, today: DateKey, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
+export function expenseByCategory(txs: StatTx[], period: Range, today: DateKey, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
   const net = new Map<string, number>()
   for (const tx of select(txs, period, today, filter)) addNet(net, tx)
   return [...net]
@@ -61,6 +64,9 @@ export function expenseByCategory(txs: StatTx[], period: Period, today: DateKey,
     .filter((row) => row.amount > 0)
     .sort((a, b) => b.amount - a.amount)
 }
+
+/** A category's share of all spending, in whole percents. */
+export const percentOf = (amount: number, total: number): number => Math.round((amount / total) * 100)
 
 export function incomeByCategory(txs: StatTx[], period: Period, today: DateKey, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
   const totals = new Map<string, number>()

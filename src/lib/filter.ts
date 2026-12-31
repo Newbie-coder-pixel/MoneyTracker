@@ -51,6 +51,16 @@ export function filterToParams(filter: TxFilter, base = new URLSearchParams()): 
   return params
 }
 
+/** The filters that show only some of the transactions of a period and wallet, by their URL name (both amounts as one). */
+export const NARROWINGS = ['q', 'type', 'cat', 'amount'] as const
+export type Narrowing = (typeof NARROWINGS)[number]
+
+/** Which of those are on. Balances and exported files can't follow them. */
+export function narrowedBy(f: TxFilter): Narrowing[] {
+  const on: Record<Narrowing, boolean> = { q: !!f.q, type: !!f.type, cat: !!f.categoryIds?.length, amount: f.min !== undefined || f.max !== undefined }
+  return NARROWINGS.filter((name) => on[name])
+}
+
 /** Count of active filters other than search and type chips (for the filter button badge). */
 export function advancedFilterCount(f: TxFilter): number {
   return [f.categoryIds?.length || undefined, f.walletId, f.from, f.to, f.min, f.max].filter((v) => v !== undefined).length
@@ -78,6 +88,9 @@ export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName
     return true
   })
 }
+
+/** The order of a ledger, for the files that leave the app (FR-9.3, FR-9.8). */
+export const oldestFirst = (a: Transaction, b: Transaction): number => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.createdAt - b.createdAt
 
 export interface DayGroup {
   date: DateKey

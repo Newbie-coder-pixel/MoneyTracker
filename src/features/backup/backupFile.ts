@@ -1,7 +1,7 @@
 import { downloadFile } from '../../components/download'
 import { SCHEMA_VERSION } from '../../db/schema'
 import { setSetting } from '../../db/settings'
-import { t } from '../../i18n'
+import { allMessages, t } from '../../i18n'
 import { checkBackup, type BackupCheck, type BackupFile } from '../../lib/backup'
 import { checkProtected, openProtected, protectBackup, type ProtectedContent } from '../../lib/protectedBackup'
 
@@ -16,12 +16,21 @@ export interface PreparedBackup {
 /** What a picked file turned out to be. A protected one needs its password before anything can be checked. */
 export type FileContent = { kind: 'backup'; file: BackupFile } | { kind: 'protected'; content: ProtectedContent } | { kind: 'error'; error: string }
 
-export async function readBackupFile(file: Blob): Promise<FileContent> {
+/** Why a file that is no backup at all can't be restored. The app makes other files too, which look like one in a list of downloads. */
+function whyNoBackup(text: string, { name = '', type }: Blob & { name?: string }): string {
+  const m = t().backup
+  if (text.startsWith('%PDF-')) return m.pdfNotBackup
+  const isTable = type === 'text/csv' || /\.csv$/i.test(name) || allMessages().some(({ csv }) => text.startsWith(csv.header.join(';')))
+  return isTable ? m.csvNotBackup : m.unreadable
+}
+
+export async function readBackupFile(file: Blob & { name?: string }): Promise<FileContent> {
+  const text = await file.text()
   let json: unknown
   try {
-    json = JSON.parse(await file.text())
+    json = JSON.parse(text)
   } catch {
-    return { kind: 'error', error: t().backup.unreadable }
+    return { kind: 'error', error: whyNoBackup(text, file) }
   }
   const locked = checkProtected(json)
   if (locked) return locked.ok ? { kind: 'protected', content: locked.content } : { kind: 'error', error: locked.error }
@@ -34,14 +43,22 @@ export async function openBackupFile(content: ProtectedContent, password: string
   return checkBackup(await openProtected(content, password), SCHEMA_VERSION)
 }
 
+/** Whether this password opens a protected file, tried the way a restore does it. Changes nothing. */
+export async function opensWith(file: Blob, password: string): Promise<boolean> {
+  const read = await readBackupFile(file)
+  if (read.kind !== 'protected') return false
+  return openBackupFile(read.content, password).then((check) => check.ok, () => false)
+}
+
 /**
  * Makes the file of a backup that was checked (FR-9.1), with a password unless it is null
  * (FR-9.7). Such a file is opened again right away, the way a restore does it: that it can't be
- * opened would otherwise only show once it is needed.
+ * opened would otherwise only show once it is needed. It is written on several lines, because
+ * its note has to be readable in any app that shows it as text.
  */
 export async function prepareBackup(backup: BackupFile, fileName: string, password: string | null): Promise<PreparedBackup> {
-  const content = password === null ? backup : await protectBackup(backup, password)
-  const file = new File([JSON.stringify(content)], fileName, { type: 'application/json' })
+  const text = password === null ? JSON.stringify(backup) : JSON.stringify(await protectBackup(backup, password), null, 2)
+  const file = new File([text], fileName, { type: 'application/json' })
   if (password !== null) {
     const again = await readBackupFile(file)
     if (again.kind !== 'protected' || !(await openBackupFile(again.content, password)).ok) throw new Error('The file does not have a good backup in it')

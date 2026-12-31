@@ -2,10 +2,10 @@ import { Check } from 'lucide-react'
 import { createElement, useState, type ComponentProps, type ReactNode } from 'react'
 import { useT } from '../i18n/useT'
 import { PICKER_COLORS } from '../lib/palette'
-import { formatNumber, parseAmountInput } from '../lib/money'
 import { MAX_DATE, MIN_DATE } from '../lib/validation'
 import { ICONS } from './icons'
 import { Spinner } from './Spinner'
+import { useAmountText } from './useAmountText'
 import { useAsyncAction } from './useAsyncAction'
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -28,40 +28,45 @@ export function DateInput(props: ComponentProps<'input'>) {
   return <input type="date" min={MIN_DATE} max={MAX_DATE} {...props} />
 }
 
-/** Rupiah input that shows grouping while typing ("25.000"); negative allowed when `signed`. */
+/** Below an amount field: why what is in it is not an amount. */
+export function AmountProblem({ id, children }: { id: string; children: string | null }) {
+  return (
+    children && (
+      <span id={id} role="alert" className="mt-1.5 block text-[13px] font-normal tracking-normal text-expense normal-case">
+        {children}
+      </span>
+    )
+  )
+}
+
+/** Rupiah input that shows grouping while typing ("25.000"); negative allowed when `signed`. NaN while it is not an amount (`useAmountText`). */
 export function AmountInput({ value, onChange, signed = false, id }: { value: number; onChange: (n: number) => void; signed?: boolean; id?: string }) {
   const t = useT()
   const [negative, setNegative] = useState(value < 0)
+  const { input, problem, problemId } = useAmountText(value, (n) => onChange(negative ? -n : n))
   return (
-    <div className="mt-1.5 flex gap-2">
-      {signed && (
-        <button
-          type="button"
-          onClick={() => {
-            setNegative(!negative)
-            onChange(-value)
-          }}
-          aria-label={negative ? t.controls.makePositive : t.controls.makeNegative}
-          className="min-h-12 w-12 rounded-xl border border-border bg-surface-muted text-lg font-bold"
-        >
-          {negative ? '−' : '+'}
-        </button>
-      )}
-      <div className="flex min-h-12 flex-1 items-center rounded-xl border border-border bg-surface px-4 focus-within:border-text">
-        <span className="mr-2 text-text-muted">Rp</span>
-        <input
-          id={id}
-          inputMode="numeric"
-          value={value ? formatNumber(Math.abs(value)) : ''}
-          placeholder="0"
-          onChange={(e) => {
-            const n = parseAmountInput(e.target.value)
-            onChange(negative ? -n : n)
-          }}
-          className="min-w-0 flex-1 bg-transparent py-3 text-lg font-semibold tabular-nums outline-none"
-        />
+    <>
+      <div className="mt-1.5 flex gap-2">
+        {signed && (
+          <button
+            type="button"
+            onClick={() => {
+              setNegative(!negative)
+              onChange(-value)
+            }}
+            aria-label={negative ? t.controls.makePositive : t.controls.makeNegative}
+            className="min-h-12 w-12 rounded-xl border border-border bg-surface-muted text-lg font-bold"
+          >
+            {negative ? '−' : '+'}
+          </button>
+        )}
+        <div className="flex min-h-12 flex-1 items-center rounded-xl border border-border bg-surface px-4 focus-within:border-text">
+          <span className="mr-2 text-text-muted">Rp</span>
+          <input id={id} placeholder="0" {...input} className="min-w-0 flex-1 bg-transparent py-3 text-lg font-semibold tabular-nums outline-none" />
+        </div>
       </div>
-    </div>
+      <AmountProblem id={problemId}>{problem}</AmountProblem>
+    </>
   )
 }
 

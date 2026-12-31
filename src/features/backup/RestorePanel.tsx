@@ -13,6 +13,9 @@ import { openBackupFile, readBackupFile, type FileContent } from './backupFile'
 import { OpenPasswordForm } from './PasswordForms'
 import { RestoreReview } from './RestoreReview'
 
+/** Only a .json file can be restored. The other two can be picked as well, because a phone greys out the rest and nobody would learn why. */
+const PICKABLE = '.json,application/json,.csv,text/csv,.pdf,application/pdf'
+
 /** The picked file and its name. Another one takes its place, also while this one is being opened. */
 type Picked = FileContent & { name: string }
 
@@ -50,7 +53,7 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
 
   return (
     <div className="space-y-3">
-      <input ref={input} type="file" accept=".json,application/json" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} aria-label={m.pickFile} />
+      <input ref={input} type="file" accept={PICKABLE} className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} aria-label={m.pickFile} />
       <button
         type="button"
         disabled={reading}

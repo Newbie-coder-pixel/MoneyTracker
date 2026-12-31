@@ -1,6 +1,6 @@
 import { toTimeKey, todayKey } from '../lib/dates'
 import { t } from '../i18n'
-import { validateTransaction, ValidationError } from '../lib/validation'
+import { amountProblem, validateTransaction, ValidationError } from '../lib/validation'
 import { checkBudgets, type BudgetAlert } from './budgets'
 import { emitManualTransactionSaved, emitTransactionsChanged } from './events'
 import { newId } from './ids'
@@ -32,7 +32,7 @@ export interface SaveResult {
  * A new one can't go into an archived wallet (FR-3.8); an old one there can still be corrected.
  */
 export async function saveTransaction(draft: TransactionDraft, existingId?: string): Promise<SaveResult> {
-  const error = validateTransaction(draft) ?? (existingId ? null : await walletBlocker(draft))
+  const error = validateTransaction(draft) ?? amountProblem(draft.adminFee) ?? (existingId ? null : await walletBlocker(draft))
   if (error) throw new ValidationError(error)
 
   const now = Date.now()

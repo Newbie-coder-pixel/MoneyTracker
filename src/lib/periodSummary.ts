@@ -26,7 +26,7 @@ export interface RangeSummary {
  * Wallets in scope: one wallet when filtered, otherwise the same set as Saldo total
  * on Beranda (included in total, not archived).
  */
-function scope(wallets: SummaryWallet[], walletId?: string): SummaryWallet[] {
+export function walletsInScope<W extends SummaryWallet>(wallets: W[], walletId?: string): W[] {
   return walletId ? wallets.filter((w) => w.id === walletId) : wallets.filter((w) => w.includeInTotal && !w.archived)
 }
 
@@ -48,7 +48,7 @@ export function summarizeRange(
   today: DateKey,
   walletId?: string,
 ): RangeSummary {
-  const inScope = scope(wallets, walletId)
+  const inScope = walletsInScope(wallets, walletId)
   const opening = balanceAsOf(inScope, txs, addDays(range.start, -1), today)
   const closing = balanceAsOf(inScope, txs, range.end, today)
 

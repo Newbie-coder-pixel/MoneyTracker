@@ -23,6 +23,7 @@ import {
 } from '../../lib/period'
 import { SelectField } from '../../components/SelectField'
 import { useT } from '../../i18n/useT'
+import { exportPath } from '../backup/exportLink'
 import { MonthlyView } from './MonthlyView'
 import { WeeklyView } from './WeeklyView'
 
@@ -86,15 +87,13 @@ export default function StatsPage() {
   const totalBudget = data?.budgets.find((b) => b.period === monthOfWeek.key && b.categoryId === TOTAL_BUDGET_ID)
   const dailyTarget = totalBudget ? Math.round(totalBudget.amount / periodLength(monthOfWeek)) : null
 
-  const exportParams = new URLSearchParams({ from: period.start, to: period.end })
-
   return (
     <>
       <AppHeader
         title={t.stats.title}
         eyebrow={t.stats.eyebrow}
         actions={
-          <Link to={`/lainnya/backup?${exportParams}`} aria-label={t.stats.exportPeriod} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
+          <Link to={exportPath({ from: period.start, to: period.end, walletId })} aria-label={t.stats.exportPeriod} className="grid size-11 shrink-0 place-items-center rounded-full glass active:bg-surface-muted">
             <Download className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </Link>
         }

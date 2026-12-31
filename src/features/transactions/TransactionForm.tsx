@@ -4,9 +4,10 @@ import { AmountKeypad } from '../../components/AmountKeypad'
 import { AsyncButton } from '../../components/AsyncButton'
 import { iconFor } from '../../components/icons'
 import { IconBadge } from '../../components/IconBadge'
-import { ColorPicker, DateInput, IconPicker, inputClass } from '../../components/Pickers'
+import { AmountProblem, ColorPicker, DateInput, IconPicker, inputClass } from '../../components/Pickers'
 import { OptionSheet } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
+import { useAmountText } from '../../components/useAmountText'
 import { WarningNote } from '../../components/WarningNote'
 import { deleteCategory, findCategoryByName, findOrCreateCategory, isOtherCategory } from '../../db/categories'
 import { useBalances, useCategoriesByUsage } from '../../db/hooks'
@@ -15,7 +16,7 @@ import type { Transaction, Wallet } from '../../db/types'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { balanceWarnings } from '../../lib/balance'
 import { formatDayShort, formatDayShortYear, formatRelativeDay, toDateKey, toTimeKey } from '../../lib/dates'
-import { addCapped, formatNumber, formatRupiah, parseAmountInput } from '../../lib/money'
+import { addCapped, formatNumber, formatRupiah } from '../../lib/money'
 import { PICKER_COLORS } from '../../lib/palette'
 import { isScheduled } from '../../lib/scheduled'
 import { NOTE_MAX, ValidationError } from '../../lib/validation'
@@ -77,6 +78,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   const [time, setTime] = useDefaulted(toTimeKey(startedAt), existing?.time)
   const [note, setNote] = useState(existing?.note ?? '')
   const [adminFee, setAdminFee] = useState(existingFee?.amount ?? 0)
+  const fee = useAmountText(adminFee, setAdminFee)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [step, setStep] = useState<Step>(firstStep(initialKind, !!existing))
@@ -411,14 +413,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                     />
                     <div className={ROW}>
                       <span className={ROW_LABEL}>{m.adminFee}</span>
-                      <input
-                        inputMode="numeric"
-                        value={adminFee ? formatNumber(adminFee) : ''}
-                        onChange={(e) => setAdminFee(parseAmountInput(e.target.value))}
-                        aria-label={m.adminFee}
-                        placeholder={msg.common.optional}
-                        className="min-w-0 flex-1 bg-transparent py-3 text-[15px] font-semibold outline-none placeholder:font-normal"
-                      />
+                      <input {...fee.input} aria-label={m.adminFee} placeholder={msg.common.optional} className="min-w-0 flex-1 bg-transparent py-3 font-semibold outline-none placeholder:font-normal" />
                       <button
                         type="button"
                         onClick={() => {
@@ -431,6 +426,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                         <ArrowDownUp className="size-4" aria-hidden="true" /> {m.swapWallets}
                       </button>
                     </div>
+                    <AmountProblem id={fee.problemId}>{fee.problem}</AmountProblem>
                   </>
                 ) : (
                   <>
@@ -483,7 +479,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                     onChange={(e) => setNote(e.target.value)}
                     maxLength={NOTE_MAX}
                     placeholder={msg.common.optional}
-                    className="min-w-0 flex-1 bg-transparent py-3 text-[15px] outline-none"
+                    className="min-w-0 flex-1 bg-transparent py-3 outline-none"
                   />
                 </label>
               </div>

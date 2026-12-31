@@ -271,7 +271,8 @@ function AdjustForm({ wallet, balance, onDone }: { wallet: Wallet; balance: numb
   // Credit cards: the user enters the real debt (positive).
   const [actual, setActual] = useState(isCredit ? -balance : balance)
   const target = isCredit ? -Math.abs(actual) : actual
-  const delta = adjustmentFor(balance, target)
+  // 0 as long as what is typed is not an amount: there is nothing to save then.
+  const delta = adjustmentFor(balance, target) || 0
   const m = useT().wallets
 
   return (

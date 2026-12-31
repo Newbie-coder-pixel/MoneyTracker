@@ -144,7 +144,7 @@ export const id = {
 
   history: {
     records: (n: number) => `${n} catatan`,
-    exportCsv: 'Export CSV',
+    export: 'Simpan transaksi ini sebagai CSV atau PDF',
     search: 'Cari transaksi',
     searchPlaceholder: 'Cari catatan atau kategori…',
     filter: 'Filter',
@@ -240,6 +240,7 @@ export const id = {
   },
 
   validation: {
+    amountWhole: (example: string) => `Tulis nominal sebagai angka bulat tanpa desimal, misalnya ${example}.`,
     amountPositive: 'Nominal harus lebih dari 0',
     amountMax: (max: string) => `Nominal maksimal ${max}`,
     chooseWallet: 'Pilih dompet',
@@ -251,6 +252,7 @@ export const id = {
     wholeInterval: (max: number) => `Isi "Setiap" dengan angka bulat dari 1 sampai ${max}, tanpa koma atau titik.`,
     wholeTimes: (max: number) => `Isi jumlah kalinya dengan angka bulat dari 1 sampai ${max}, tanpa koma atau titik.`,
     endDateMissing: 'Isi tanggal berakhirnya, atau pilih "Tidak pernah".',
+    endBeforeStart: 'Tanggal berakhir tidak boleh sebelum tanggal mulai.',
   },
 
   errors: {
@@ -276,7 +278,7 @@ export const id = {
   stats: {
     title: 'Statistik',
     eyebrow: 'Laporan',
-    exportPeriod: 'Export CSV periode ini',
+    exportPeriod: 'Simpan transaksi periode ini sebagai CSV atau PDF',
     view: 'Tampilan',
     weekly: 'Mingguan',
     monthly: 'Bulanan',
@@ -529,7 +531,6 @@ export const id = {
     title: 'Backup & Ekspor',
     intro: 'Data hanya tersimpan di HP ini, tanpa akun atau cloud. Backup rutin agar data tidak hilang saat ganti HP atau cache terhapus.',
     notPersisted: ' Browser belum menjamin penyimpanan permanen, jadi backup makin penting.',
-    backup: 'Backup',
     last: (date: string) => `Terakhir: ${date}`,
     never: 'Belum pernah backup.',
     backupNow: 'Backup sekarang (.json)',
@@ -540,6 +541,15 @@ export const id = {
     showPassword: 'Tampilkan password',
     hidePassword: 'Sembunyikan password',
     forgottenPassword: 'Password yang lupa tidak bisa dipulihkan. Tanpa password itu, file ini tidak bisa dibuka lagi.',
+    strongPassword: 'Buat password kuat',
+    generatedPassword: 'Password untuk file ini',
+    generatedHint: 'Simpan sekarang, misalnya di aplikasi password atau catatan. Tanda hubungnya ikut diketik.',
+    copy: 'Salin',
+    copied: 'Password disalin',
+    notCopied: 'Browser ini tidak mau menyalin. Tekan lama password di atas, lalu salin.',
+    anotherPassword: 'Buat yang lain',
+    typeMyself: 'Ketik password sendiri',
+    passwordSaved: 'Password sudah saya simpan',
     makeProtected: 'Buat file dengan password',
     withoutPassword: 'Tanpa password',
     passwordShort: (n: number) => `Password minimal ${n} karakter.`,
@@ -549,6 +559,14 @@ export const id = {
     madeWithPassword: (date: string) => `Dibuat ${date} • dengan password`,
     madeWithoutPassword: (date: string) => `Dibuat ${date} • tanpa password`,
     anyoneCanRead: 'File ini tanpa password: siapa pun yang memegangnya bisa membaca semua transaksimu.',
+    lockedFile: 'Backup ini terkunci dengan password. Di WhatsApp atau editor teks isinya hanya terlihat acak. Buka di Money Tracker, di bagian Pulihkan.',
+    // The first lines of a locked file, in every language (lib/protectedBackup.ts).
+    noteInFile: 'Backup ini terkunci dengan password. Buka di Money Tracker, di bagian Pulihkan.',
+    tryFile: 'Coba buka file ini',
+    tryPassword: 'Ketik password-nya lagi',
+    tryOpen: 'Coba buka',
+    tryOpens: 'Berhasil. File ini terbuka dengan password itu.',
+    tryFails: 'File ini tidak terbuka dengan password itu. Cek lagi password yang kamu simpan. Kalau tidak ketemu, ketuk "Batal" lalu buat file baru.',
     olderThanData: 'Datamu berubah setelah file ini dibuat, jadi isi file ini lebih lama dari data sekarang.',
     makeNew: 'Buat file baru',
     share: 'Bagikan',
@@ -561,13 +579,29 @@ export const id = {
     unconfirmed: (date: string) => `File backup dari ${date} sudah diunduh, tetapi belum dihitung. Kalau filenya ada di tempat aman (Drive, email, laptop), ketuk "Sudah tersimpan".`,
     counted: 'Backup dicatat',
     restoreTitle: 'Pulihkan',
-    csv: 'Ekspor CSV',
-    csvHint: 'Untuk diolah di Excel atau Google Sheets.',
+    // "Simpan data": a backup, or the transactions as a table or a report (FR-9.3, FR-9.8).
+    saveData: 'Simpan data',
+    fileKind: 'Jenis file',
+    kinds: { json: 'Backup lengkap (JSON)', csv: 'Tabel (CSV)', pdf: 'Laporan (PDF)' },
+    kindHints: {
+      json: 'Semua data. Hanya file ini yang bisa memulihkan aplikasi.',
+      csv: 'Transaksi untuk Excel atau Google Sheets. Tidak bisa dipulihkan.',
+      pdf: 'Untuk dibaca, dicetak, atau dibagikan. Tidak bisa dipulihkan. Emoji tidak ikut.',
+    },
+    periods: { current: 'Periode ini', previous: 'Periode sebelumnya', all: 'Semua waktu', custom: 'Pilih tanggal' },
     from: 'Dari',
     to: 'Sampai',
-    downloadCsv: (n: number) => `Unduh CSV (${n} transaksi)`,
+    included: (n: number, scheduled: number) => `${n} transaksi masuk ke file ini${scheduled ? `, ${scheduled} di antaranya terjadwal` : ''}.`,
     noTxInRange: 'Tidak ada transaksi di rentang ini',
-    csvFileName: (from: string, to: string) => `money-tracker-transaksi-${from}_${to}.csv`,
+    notFollowed: (filters: string) => `Filter ${filters} di Riwayat tidak dipakai di sini. File ini berisi semua transaksi dari periode dan dompet yang dipilih di atas.`,
+    filters: { q: 'pencarian', type: 'jenis', cat: 'kategori', amount: 'nominal' },
+    exportNotProtected: 'File ini tidak dilindungi password: siapa pun yang memegangnya bisa membacanya.',
+    makeExport: { csv: 'Buat tabel CSV', pdf: 'Buat laporan PDF' },
+    exportName: { csv: 'transaksi', pdf: 'laporan' },
+    exportFailed: 'File gagal dibuat, dan pilihanmu tidak berubah. Coba lagi. Kalau tetap gagal, tutup aplikasi ini lalu buka lagi.',
+    exportShared: 'File sudah dibagikan',
+    exportRefused: 'Browser ini tidak mau membagikan file ini, jadi filenya diunduh.',
+    exportDownloaded: 'Cek apakah filenya ada di folder unduhan.',
     // Beranda banner.
     lastAgo: (days: number) => `Backup terakhir ${days} hari lalu`,
     neverBackedUp: 'Data belum pernah di-backup',
@@ -645,6 +679,8 @@ export const id = {
     versionButton: 'Pulihkan versi ini',
     versionGone: 'Versi ini sudah tidak ada.',
     unreadable: 'File tidak bisa dibaca. Pastikan ini file backup .json dari Money Tracker.',
+    csvNotBackup: 'Ini tabel CSV, bukan backup. Isinya hanya daftar transaksi, tanpa saldo awal, budget, jadwal rutin, dan pengaturan, jadi aplikasi tidak bisa dipulihkan dari file ini. Pilih file backup .json dari Money Tracker.',
+    pdfNotBackup: 'Ini laporan PDF, bukan backup. Isinya hanya untuk dibaca atau dicetak, jadi aplikasi tidak bisa dipulihkan dari file ini. Pilih file backup .json dari Money Tracker.',
     // A file with a password.
     protectedFile: (name: string) => `${name} dilindungi password.`,
     filePassword: 'Password file backup',
@@ -713,6 +749,32 @@ export const id = {
 
   csv: {
     header: ['tanggal', 'jam', 'jenis', 'kategori', 'dompet', 'dompet tujuan', 'nominal', 'catatan'],
+  },
+
+  /** The PDF report (lib/report.ts, features/backup/reportPdf.ts). */
+  report: {
+    title: 'Laporan keuangan',
+    period: 'Periode',
+    madeAt: 'Dibuat',
+    summary: 'Ringkasan',
+    /** Under the closing balance of a period that isn't over yet. */
+    untilToday: (date: string) => `Sampai hari ini, ${date}`,
+    transferIn: 'Transfer masuk',
+    transferOut: 'Transfer keluar',
+    walletsOpened: 'Saldo awal dompet',
+    refundsAbove: 'Refund melebihi pengeluaran',
+    refundsAboveHint: 'Refund yang lebih besar dari pengeluaran di kategorinya selama periode ini',
+    outsideTotal: 'Dompet di luar total',
+    outsideTotalHint: 'Perubahan saldo di dompet yang diarsipkan atau tidak ikut saldo total',
+    beforeOpening: 'Sebelum saldo awal dompet',
+    beforeOpeningHint: 'Transaksi dari sebelum tanggal saldo awal dompetnya. Saldo awal itu sudah mencakup transaksi ini',
+    share: 'Porsi',
+    balancesOn: (date: string) => `Saldo per dompet hari ini (${date})`,
+    outsideTag: 'di luar total',
+    route: (from: string, to: string) => `${from} ke ${to}`,
+    transactions: (n: number) => `Transaksi (${n})`,
+    scheduledHint: 'Transaksi "Terjadwal" baru dihitung setelah tanggalnya tiba.',
+    page: (n: number, total: number) => `Halaman ${n} dari ${total}`,
   },
 
   ics: {
@@ -944,7 +1006,7 @@ export const id = {
     walletsDesc: 'Cash, e-wallet, bank, kartu kredit',
     categoriesDesc: 'Tambah, ubah, urutkan, arsipkan',
     dataSecurity: 'Data & keamanan',
-    backupDesc: 'File backup JSON dan ekspor CSV',
+    backupDesc: 'Backup JSON, tabel CSV, laporan PDF',
     remindersDesc: 'Notifikasi harian dan jatuh tempo',
     settingsDesc: 'Tanggal gajian, tema, bahasa, PIN',
     localOnly: 'Semua data tersimpan di HP ini, tanpa akun.',

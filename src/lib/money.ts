@@ -4,7 +4,7 @@ import { getLocale, t } from '../i18n'
 export const MAX_AMOUNT = 999_999_999_999
 
 // Digit grouping follows the chosen language: "25.000" in Indonesian, "25,000" in
-// English. Amount inputs keep only the digits (parseAmountInput), so both parse alike.
+// English. What is typed or pasted may be in either (parseAmount).
 const numberFormats = new Map<string, Intl.NumberFormat>()
 function numberFormat(maximumFractionDigits: number): Intl.NumberFormat {
   const key = `${getLocale()}|${maximumFractionDigits}`
@@ -59,9 +59,52 @@ export function addCapped(amount: number, delta: number): number {
   return Math.min(MAX_AMOUNT, amount + delta)
 }
 
-/** Parses user-typed digits ("25.000", "Rp 25000") to an integer; NaN-safe (returns 0). */
-export function parseAmountInput(text: string): number {
-  const digits = text.replace(/\D/g, '')
-  if (!digits) return 0
-  return Math.min(MAX_AMOUNT, Number(digits))
+/**
+ * Digits grouped by three, or not at all, with "Rp" or "IDR" around them; decimals only when they
+ * are zeros, or the "-" of "Rp 25.000,-". No group starts with a 0: "0,500" is a half, not 500.
+ */
+const AMOUNT = /^(?:(?:rp|idr)\.?\s*)?(\d+|[1-9]\d{0,2}([.,\s])\d{3}(?:\2\d{3})*)(?:[.,](?:00?|-))?(?:\s*(?:rp|idr))?$/i
+const WHOLE = /^(?:\d*|[1-9]\d{0,2}([.,\s])\d{3}(?:\1\d{3})*)$/
+/** A minus or plus is dropped: an expense copied from a bank has one, and where the sign matters there is a button for it. */
+const SIGN = /^\s*[-\u2212+]/
+
+const fromDigits = (text: string) => Math.min(MAX_AMOUNT, Number(text.replace(/\D/g, '')))
+
+/**
+ * The amount in a text, 0 when it is empty, or NaN when it isn't a whole amount in Rupiah (FR-1.8).
+ * It reads the notation of both languages, and the "Rp 25.000,00" of a bank. It never guesses:
+ * keeping only the digits once made 2.500.050 of "25.000,50".
+ */
+export function parseAmount(text: string): number {
+  // Copied text may bring invisible characters along.
+  const clean = text.replace(/\p{Cf}/gu, '').replace(SIGN, '').trim()
+  if (!clean) return 0
+  const amount = AMOUNT.exec(clean)
+  return amount ? fromDigits(amount[1]) : NaN
+}
+
+/** What an amount field shows: the text as it was typed, for as long as the amount is still that one, or the amount in the app's own format. */
+export function amountText(amount: number, typed: string | null): string {
+  if (typed !== null && Object.is(parseAmount(typed), Math.abs(amount))) return typed
+  return amount ? formatNumber(Math.abs(amount)) : ''
+}
+
+export interface AmountEdit {
+  /** NaN while the text is not an amount. */
+  amount: number
+  /** What was typed, to be shown as it is until it is finished. Null: show the amount. */
+  typed: string | null
+  /** It was not typed digit by digit, so nothing more is coming that could still make it an amount. */
+  finished: boolean
+}
+
+/** What an amount field becomes of an edit, given what it showed before and after, and the kind and content of the input event. */
+export function editAmount(before: string, after: string, inputType = '', data?: string | null): AmountEdit {
+  const deleted = inputType.startsWith('delete')
+  // Digits that come and go in a whole number: the grouping follows.
+  if ((deleted || /^\d+$/.test(data ?? '')) && WHOLE.test(before)) return { amount: fromDigits(after), typed: null, finished: false }
+  const text = after.replace(SIGN, '')
+  const amount = parseAmount(text)
+  const finished = !deleted && !(inputType === 'insertText' && data?.length === 1)
+  return { amount, typed: finished && !Number.isNaN(amount) ? null : text, finished }
 }

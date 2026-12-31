@@ -3,6 +3,7 @@ import { ArrowRight, BellRing, ChevronLeft, NotebookText, Share, ShieldCheck, Sq
 import { createElement, useState, type ReactNode } from 'react'
 import { AppLogo } from '../../components/AppLogo'
 import { AsyncButton } from '../../components/AsyncButton'
+import { ErrorNote } from '../../components/ErrorNote'
 import { IconBadge } from '../../components/IconBadge'
 import { AmountInput, inputClass } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
@@ -14,6 +15,7 @@ import { saveWallet } from '../../db/wallets'
 import { savePayday } from '../../db/payday'
 import { todayKey } from '../../lib/dates'
 import { formatRupiah } from '../../lib/money'
+import { amountProblem } from '../../lib/validation'
 import { isIOS, isStandalone } from '../../pwa/install-prompt'
 import { enablePush } from '../../pwa/push'
 import { EarlierVersions } from '../backup/EarlierVersions'
@@ -235,11 +237,18 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
   const [ewallet, setEwallet] = useState<OptionalWalletValue>({ on: true, name: 'GoPay', custom: false, balance: 0 })
   const [bank, setBank] = useState<OptionalWalletValue>({ on: true, name: 'BCA', custom: false, balance: 0 })
   const [showErrors, setShowErrors] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const m = useT().onboarding
   const cashValue = cashBalance ?? cash?.initialBalance ?? 0
-  const total = cashValue + (ewallet.on ? ewallet.balance : 0) + (bank.on ? bank.balance : 0)
+  const balances = [cashValue, ewallet.on ? ewallet.balance : 0, bank.on ? bank.balance : 0]
+  // Without the ones that aren't an amount yet (NaN).
+  const total = balances.reduce((sum, balance) => sum + (balance || 0), 0)
 
   const save = async () => {
+    // Nothing is stored before all of them are right.
+    const wrongAmount = amountProblem(...balances)
+    setProblem(wrongAmount)
+    if (wrongAmount) return document.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
     if (missingName(ewallet) || missingName(bank)) {
       setShowErrors(true)
       requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus())
@@ -275,6 +284,7 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
           <span className="label-caps">{m.totalInitial}</span>
           <span className="text-xl font-bold tracking-tight">{formatRupiah(total)}</span>
         </div>
+        {problem && <ErrorNote>{problem}</ErrorNote>}
         <Primary onClick={save}>
           {m.toReminder} <ArrowRight className="size-5" aria-hidden="true" />
         </Primary>

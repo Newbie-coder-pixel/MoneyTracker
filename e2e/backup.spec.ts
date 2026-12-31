@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { addWallet, backUp, button, deleteAll, download, main, makeFile, onboard, pickFile, spend } from './helpers.ts'
+import { addShareMenu, addWallet, allData, backUp, button, deleteAll, download, main, makeFile, onboard, pickFile, setPin, spend, typePassword, typePin } from './helpers.ts'
 
 const PASSWORD = 'kopi café 77'
 const WRONG = 'Password salah, atau filenya rusak. Data di HP ini tidak diubah.'
@@ -8,6 +8,10 @@ const WRONG = 'Password salah, atau filenya rusak. Data di HP ini tidak diubah.'
 const json = (content: object) => ({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(content)) })
 const never = (page: Page) => page.getByText('Belum pernah backup.')
 const password = (page: Page) => page.getByLabel('Password file backup')
+const saved = (page: Page) => page.getByLabel('Password sudah saya simpan')
+/** What a password manager keeps the password of a file under. */
+const account = (page: Page) => page.locator('input[autocomplete="username"]')
+const eye = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 /** Counts what is downloaded from here on. */
 function downloads(page: Page) {
   const names: string[] = []
@@ -18,47 +22,6 @@ function downloads(page: Page) {
 async function openFile(page: Page, typed: string) {
   await password(page).fill(typed)
   await button(page, 'Buka file').click()
-}
-
-/** Every row of every table, without the one setting that says which earlier version is the last. */
-const allData = (page: Page) =>
-  page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve) => {
-      const open = indexedDB.open('money-tracker')
-      open.onsuccess = () => resolve(open.result)
-    })
-    const rows = (table: string) =>
-      new Promise<{ key?: string }[]>((resolve) => {
-        const all = database.transaction(table).objectStore(table).getAll()
-        all.onsuccess = () => resolve(all.result)
-      })
-    const data: Record<string, unknown[]> = {}
-    for (const table of database.objectStoreNames) data[table] = (await rows(table)).filter((row) => row.key !== 'lastSnapshotId')
-    database.close()
-    return data
-  })
-
-/**
- * Gives the browser a share menu like a phone's: it says yes to any file, only opens right after
- * a tap, and ends the way the test wants, with '' for a file that was shared or else with an error.
- */
-async function addShareMenu(page: Page) {
-  const menu = { ends: '', opened: [] as { fields: string[]; name: string; type: string; text: string }[] }
-  await page.exposeFunction('openShareMenu', (shared: (typeof menu.opened)[number]) => {
-    menu.opened.push(shared)
-    return menu.ends
-  })
-  await page.addInitScript(() => {
-    const share = async (data: { files: File[] }) => {
-      if (!navigator.userActivation.isActive) throw new DOMException('Not during a tap', 'NotAllowedError')
-      const [file] = data.files
-      const { openShareMenu } = window as unknown as { openShareMenu: (shared: object) => Promise<string> }
-      const error = await openShareMenu({ fields: Object.keys(data), name: file.name, type: file.type, text: await file.text() })
-      if (error) throw new DOMException('Ended by the test', error)
-    }
-    Object.defineProperties(navigator, { canShare: { value: () => true }, share: { value: share } })
-  })
-  return menu
 }
 
 test('a damaged backup is rejected before anything is restored', async ({ page }) => {
@@ -98,7 +61,7 @@ test('a protected backup gives identical data back after everything was deleted'
 
   // Whoever has the file can't read what is in it.
   const text = await readFile(file, 'utf8')
-  expect(Object.keys(JSON.parse(text)).sort()).toEqual(['app', 'content', 'iterations', 'iv', 'protected', 'salt'])
+  expect(Object.keys(JSON.parse(text)).sort()).toEqual(['app', 'content', 'iterations', 'iv', 'note', 'protected', 'salt'])
   for (const secret of ['BCA', 'Cash', '250000', '20000', 'exportedAt']) expect(text).not.toContain(secret)
 
   await deleteAll(page, 'Ya, hapus semuanya')
@@ -147,73 +110,235 @@ test('a wrong password or a changed file changes nothing', async ({ page }) => {
   expect(await allData(page)).toEqual(before)
 })
 
-test('the password fields are the kind a password manager knows, and can be shown', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-12-30T21:50:30+07:00') })
+test('making a file has no password field that a phone could fill in, and the eye always works', async ({ page }) => {
   await onboard(page, 250_000)
   await page.goto('/lainnya/backup')
   await page.getByRole('button', { name: /Backup sekarang/ }).click()
-  const [first, again] = [page.getByLabel('Password (minimal 8 karakter)'), page.getByLabel('Ulangi password')]
-  for (const field of [first, again]) {
-    await expect(field).toHaveAttribute('type', 'password')
-    await expect(field).toHaveAttribute('autocomplete', 'new-password')
+  const fields = [page.getByLabel('Password (minimal 8 karakter)'), page.getByLabel('Ulangi password')]
+  const nothingToFillIn = () => expect(page.locator('input[type="password"], input[autocomplete="username"], input[autocomplete$="password"]')).toHaveCount(0)
+  await nothingToFillIn()
+  for (const [i, field] of fields.entries()) {
+    await field.fill(`${PASSWORD}${i}`)
+    for (const [name, value] of [['type', 'text'], ['autocomplete', 'off'], ['autocapitalize', 'none'], ['autocorrect', 'off'], ['spellcheck', 'false'], ['writingsuggestions', 'false']]) await expect(field).toHaveAttribute(name, value)
+    // An iPhone puts its text replacements in plain text, but not in the password field where this has to be typed again.
+    const taken = await field.evaluate((el) => ['insertText', 'insertFromPaste', 'insertReplacementText'].map((inputType) => el.dispatchEvent(new InputEvent('beforeinput', { inputType, cancelable: true, bubbles: true }))))
+    expect(taken).toEqual([true, true, false])
   }
-  // Every file is its own entry there, also the second one of a day: otherwise the new password takes the place of the old one.
-  const account = page.locator('input[autocomplete="username"]')
-  await expect(account).toHaveValue(/^Backup 2026-12-30 215\d$/)
-  const moment = (await account.inputValue()).replace('Backup ', '')
-  await page.getByRole('button', { name: 'Tampilkan password' }).first().click()
-  for (const field of [first, again]) await expect(field).toHaveAttribute('type', 'text')
+  const all = async (security: string) => {
+    for (const [i, field] of fields.entries()) {
+      await expect(field).toHaveCSS('-webkit-text-security', security)
+      await expect(field).toHaveValue(`${PASSWORD}${i}`)
+    }
+    await nothingToFillIn()
+  }
+  await all('disc')
+  for (let times = 0; times < 2; times++) {
+    await eye(page, 'Tampilkan password').first().click()
+    await all('none')
+    await eye(page, 'Sembunyikan password').last().click()
+    await all('disc')
+  }
+
+  // The file is ready, and trying it is no password field either.
+  await typePassword(page, PASSWORD)
+  await button(page, 'Coba buka file ini').click()
+  await expect(page.getByLabel('Ketik password-nya lagi')).toHaveCSS('-webkit-text-security', 'disc')
+  await nothingToFillIn()
+})
+
+test('a browser that cannot hide text shows the password', async ({ page }) => {
+  await page.addInitScript(() => {
+    CSS.supports = () => false
+  })
+  await onboard(page, 250_000)
+  await page.goto('/lainnya/backup')
+  await page.getByRole('button', { name: /Backup sekarang/ }).click()
+  for (const label of ['Password (minimal 8 karakter)', 'Ulangi password']) await expect(page.getByLabel(label)).toHaveCSS('-webkit-text-security', 'none')
+  await expect(page.locator('input[type="password"]')).toHaveCount(0)
+  await expect(eye(page, 'Tampilkan password')).toHaveCount(0)
+  await expect(eye(page, 'Sembunyikan password')).toHaveCount(0)
+})
+
+test('a password has to be saved before the file is made, and again after every change', async ({ page }) => {
+  await onboard(page, 250_000)
+  await page.goto('/lainnya/backup')
+  await page.getByRole('button', { name: /Backup sekarang/ }).click()
+  const [first, again, make] = [page.getByLabel('Password (minimal 8 karakter)'), page.getByLabel('Ulangi password'), button(page, 'Buat file dengan password')]
+  /** The file can't be made until the box is ticked, and from then on it can. */
+  const confirm = async () => {
+    await expect(saved(page)).not.toBeChecked()
+    await expect(make).toBeDisabled()
+    await saved(page).check()
+    await expect(make).toBeEnabled()
+  }
+  await confirm()
+  await first.fill('1234567')
+  await confirm()
+  await again.fill('1234567')
+  await confirm()
 
   // Nothing is made from a password that is too short or typed differently the second time.
-  await first.fill('1234567')
-  await again.fill('1234567')
-  await button(page, 'Buat file dengan password').click()
+  await make.click()
   await expect(page.getByText('Password minimal 8 karakter.')).toBeVisible()
   await first.fill(PASSWORD)
   await again.fill(`${PASSWORD} `)
+  await expect(page.getByText('Password minimal 8 karakter.')).toHaveCount(0)
+  await confirm()
   await again.press('Enter')
   await expect(page.getByText('Kedua password tidak sama.')).toBeVisible()
-  // It is the moment in the name of the file as well, however long the password took.
-  await page.clock.runFor('15:00')
-  await again.fill(PASSWORD)
-  await again.press('Enter')
-  await expect(page.getByText(`Dibuat 30 Des 2026, ${moment.slice(-4, -2)}.${moment.slice(-2)} • dengan password`)).toBeVisible()
-  const started = page.waitForEvent('download')
-  await button(page, 'Unduh').click()
-  const file = await started
-  expect(file.suggestedFilename()).toBe(`money-tracker-backup-${moment}.json`)
-  await button(page, 'Batal').click()
-  await expect(button(page, 'Sudah tersimpan')).toHaveCount(0)
 
-  // The name of the file says which password it needs, also to the password manager.
-  const [name, buffer] = [file.suggestedFilename(), await readFile(await file.path())]
-  await pickFile(page, { name, mimeType: 'application/json', buffer })
-  await expect(page.getByText(`${name} dilindungi password.`)).toBeVisible()
-  await expect(account).toHaveValue(`Backup ${moment}`)
-  await expect(password(page)).toHaveAttribute('type', 'password')
-  await expect(password(page)).toHaveAttribute('autocomplete', 'current-password')
-  await page.getByRole('button', { name: 'Tampilkan password' }).click()
-  await expect(password(page)).toHaveAttribute('type', 'text')
+  // The same for a generated one, for another one, and on the way back.
+  await button(page, 'Buat password kuat').click()
+  await expect(first).toHaveCount(0)
+  await confirm()
+  await button(page, 'Buat yang lain').click()
+  await confirm()
+  await button(page, 'Ketik password sendiri').click()
+  await confirm()
+
+  // Without a password there is nothing to save.
+  await saved(page).uncheck()
+  await button(page, 'Tanpa password').click()
+  await expect(button(page, 'Unduh')).toBeVisible()
 })
 
-test('a second file of the same minute has a name and a password entry of its own', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-12-30T21:49:00+07:00') })
-  const downloaded = downloads(page)
+test('a generated password is shown in full, can be copied, opens the file and is stored nowhere', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await onboard(page, 250_000)
   await page.goto('/lainnya/backup')
-  const accounts: string[] = []
+  await page.getByRole('button', { name: /Backup sekarang/ }).click()
+  await button(page, 'Buat password kuat').click()
+  const shown = page.getByLabel('Password untuk file ini')
+  const older = await shown.innerText()
+  await button(page, 'Buat yang lain').click()
+  await expect(shown).not.toHaveText(older)
+  const made = await shown.innerText()
+  expect(made).toMatch(/^([a-z]{4}-){5}[a-z]{4}$/)
+  await button(page, 'Salin').click()
+  await expect(page.getByText('Password disalin')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(made)
+
+  await saved(page).check()
+  await button(page, 'Buat file dengan password').click()
+  // Before it is shared, the screen says what the file itself says as well.
+  await expect(page.getByText('Backup ini terkunci dengan password. Di WhatsApp atau editor teks isinya hanya terlihat acak. Buka di Money Tracker, di bagian Pulihkan.')).toBeVisible()
+  await expect(page.getByText(made)).toHaveCount(0)
+
+  // Trying the file changes nothing.
+  const before = await allData(page)
+  await button(page, 'Coba buka file ini').click()
+  const again = page.getByLabel('Ketik password-nya lagi')
+  await again.fill(older)
+  await button(page, 'Coba buka').click()
+  await expect(page.getByText('File ini tidak terbuka dengan password itu.')).toBeVisible()
+  await again.fill(made)
+  await expect(page.getByText('File ini tidak terbuka dengan password itu.')).toHaveCount(0)
+  await again.press('Enter')
+  await expect(page.getByText('Berhasil. File ini terbuka dengan password itu.')).toBeVisible()
+  expect(await allData(page)).toEqual(before)
+
+  const file = await download(page, 'Unduh')
+  const text = await readFile(file, 'utf8')
+  expect(text.split('\n').slice(0, 4).join('\n')).toContain('Backup ini terkunci dengan password. Buka di Money Tracker, di bagian Pulihkan.')
+  expect(text).not.toContain(made)
+  await button(page, 'Sudah tersimpan').click()
+  await expect(page.getByText('Terakhir:')).toBeVisible()
+  expect(JSON.stringify([await allData(page), await page.evaluate(() => ({ ...localStorage, ...sessionStorage }))])).not.toContain(made)
+
+  await pickFile(page, file)
+  await openFile(page, made)
+  await expect(button(page, 'Ganti data dengan backup')).toBeVisible()
+})
+
+test('saving a generated password takes longer than the lock allows: the same one is there on the way back', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-30T21:50:00+07:00') })
+  await onboard(page, 250_000)
+  await setPin(page, '4321')
+
+  const generate = async () => {
+    await page.getByRole('button', { name: /Backup sekarang/ }).click()
+    await button(page, 'Buat password kuat').click()
+    return page.getByLabel('Password untuk file ini').innerText()
+  }
+  await page.goto('/lainnya/backup')
+  await typePin(page, '4321')
+  const made = await generate()
+  await saved(page).check()
+
+  // Two minutes in the app where the password is saved.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.clock.runFor('02:00')
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'visibilityState')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByRole('button', { name: /Backup sekarang/ })).toHaveCount(0)
+  await typePin(page, '4321')
+  expect(await generate()).toBe(made)
+  await expect(saved(page)).not.toBeChecked()
+
+  // Once a file with it has left the phone, the next file gets another one.
+  await saved(page).check()
+  await button(page, 'Buat file dengan password').click()
+  await download(page, 'Unduh')
+  await button(page, 'Sudah tersimpan').click()
+  await expect(button(page, 'Sudah tersimpan')).toHaveCount(0)
+  expect(await generate()).not.toBe(made)
+})
+
+test('a locked file of the version before, without the note in it, still opens', async ({ page }) => {
+  await onboard(page, 100_000)
+  await page.goto('/lainnya/backup')
+  await pickFile(page, 'e2e/fixtures/backup-2026-12-31-locked.json')
+  // A password manager has it under the date and time in the name of the file.
+  await expect(page.getByText('backup-2026-12-31-locked.json dilindungi password.')).toBeVisible()
+  await openFile(page, 'kucing oren 78')
+  await expect(page.getByText(WRONG)).toBeVisible()
+  await openFile(page, 'kucing oren 77')
+  await expect(page.getByRole('heading', { name: 'Setelahnya', exact: true }).locator('..')).toContainText('Rp 230.0001 transaksi')
+})
+
+test('restoring has a real password field with an entry of its own for every file, and the eye works there too', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-30T21:49:00+07:00') })
+  await onboard(page, 250_000)
+  await page.goto('/lainnya/backup')
+  const files: { name: string; account: string }[] = []
   for (const second of [10, 40]) {
     await page.clock.setSystemTime(new Date(`2026-12-30T21:50:${second}+07:00`))
     await page.getByRole('button', { name: /Backup sekarang/ }).click()
-    accounts.push(await page.locator('input[autocomplete="username"]').inputValue())
-    await button(page, 'Tanpa password').click()
-    await download(page, 'Unduh')
+    // The name is of the moment the data was read, however long the password took.
+    await page.clock.runFor(second === 40 ? '15:00' : '00:01')
+    await typePassword(page, PASSWORD)
+    const started = page.waitForEvent('download')
+    await button(page, 'Unduh').click()
+    const file = await started
     await button(page, 'Sudah tersimpan').click()
     await expect(button(page, 'Sudah tersimpan')).toHaveCount(0)
+    const name = file.suggestedFilename()
+    await pickFile(page, { name, mimeType: 'application/json', buffer: await readFile(await file.path()) })
+    await expect(page.getByText(`${name} dilindungi password.`)).toBeVisible()
+    files.push({ name, account: await account(page).inputValue() })
   }
-  // Otherwise the password of the second would replace the one that the first still needs.
-  expect(downloaded).toEqual(['money-tracker-backup-2026-12-30 2150.json', expect.stringMatching(/^money-tracker-backup-2026-12-30 21504\d\.json$/)])
-  expect(downloaded).toEqual(accounts.map((account) => `money-tracker-backup-${account.replace('Backup ', '')}.json`))
+  // Two files of the same minute: the seconds keep the second one from taking the place of the first.
+  expect(files[0]).toEqual({ name: 'money-tracker-backup-2026-12-30 2150.json', account: 'Backup 2026-12-30 2150' })
+  expect(files[1].name).toMatch(/^money-tracker-backup-2026-12-30 21504\d\.json$/)
+  expect(files[1].name).toBe(`money-tracker-backup-${files[1].account.replace('Backup ', '')}.json`)
+
+  // A field that a phone has filled in may stay hidden whatever its type, so the eye puts another one in its place.
+  await password(page).fill(PASSWORD)
+  for (const [name, type] of [['Tampilkan password', 'text'], ['Sembunyikan password', 'password'], ['Tampilkan password', 'text']]) {
+    await password(page).evaluate((el) => el.setAttribute('data-filled-in', ''))
+    await eye(page, name).click()
+    await expect(password(page)).toHaveAttribute('type', type)
+    await expect(password(page)).toHaveAttribute('autocomplete', 'current-password')
+    await expect(password(page)).not.toHaveAttribute('data-filled-in')
+    await expect(password(page)).toHaveValue(PASSWORD)
+  }
+  await button(page, 'Buka file').click()
+  await expect(button(page, 'Ganti data dengan backup')).toBeVisible()
 })
 
 test('closing the share menu does nothing, and the same file can be shared after all', async ({ page }) => {
@@ -314,9 +439,7 @@ test('a file that is older than the data says so and can be made again', async (
   await spend(other, 20_000)
   await expect(older).toBeVisible()
   await button(page, 'Buat file baru').click()
-  await page.getByLabel('Password (minimal 8 karakter)').fill(PASSWORD)
-  await page.getByLabel('Ulangi password').fill(PASSWORD)
-  await button(page, 'Buat file dengan password').click()
+  await typePassword(page, PASSWORD)
   const file = await download(page, 'Unduh')
   await expect(older).toHaveCount(0)
 

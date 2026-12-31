@@ -20,7 +20,7 @@ import {
   type WeekendRule,
 } from '../db/types'
 import { t as messages, type Messages } from '../i18n'
-import { isDateKey, toDateKey, toTimeKey } from './dates'
+import { fileStamp, isDateKey } from './dates'
 import { MAX_AMOUNT } from './money'
 
 export const BACKUP_APP_ID = 'money-tracker'
@@ -51,15 +51,14 @@ export interface BackupFile {
 /**
  * With the local date and time, so that two files of one day are told apart (FR-9.1). `earlier` is
  * when files that already left the phone were made: after one of the same minute, the seconds are
- * added. The time has no ":", which the Files app of an iPhone refuses. An emergency copy says so
- * in its name too, so it isn't mistaken for a backup later.
+ * added. An emergency copy says so in its name too, so it isn't mistaken for a backup later.
  */
 export function backupFileName({ exportedAt, unchecked }: Pick<BackupFile, 'exportedAt' | 'unchecked'>, ...earlier: (number | string | undefined)[]): string {
   const minuteOf = (moment: number | string) => new Date(moment).setSeconds(0, 0)
   const madeAt = new Date(exportedAt)
   const sameMinute = earlier.some((moment) => moment !== undefined && minuteOf(moment) === minuteOf(exportedAt))
-  const time = toTimeKey(madeAt).replace(':', '') + (sameMinute ? String(madeAt.getSeconds()).padStart(2, '0') : '')
-  return `money-tracker-${unchecked ? messages().backup.asIsFileName : 'backup'}-${toDateKey(madeAt)} ${time}.json`
+  const seconds = sameMinute ? String(madeAt.getSeconds()).padStart(2, '0') : ''
+  return `money-tracker-${unchecked ? messages().backup.asIsFileName : 'backup'}-${fileStamp(madeAt)}${seconds}.json`
 }
 
 /**

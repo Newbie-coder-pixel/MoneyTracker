@@ -5,7 +5,7 @@ import type { Budget, Category } from '../../db/types'
 import { budgetLevel, budgetPercent } from '../../lib/budget'
 import { formatCompact, formatRupiah } from '../../lib/money'
 import type { Period } from '../../lib/period'
-import { foldCategories, OTHER_SLICE } from '../../lib/stats'
+import { foldCategories, OTHER_SLICE, percentOf } from '../../lib/stats'
 import { Card, ChartTooltip } from './chartParts'
 import { reducedMotion } from './motion'
 import { useChartColors } from './useChartColors'
@@ -83,7 +83,7 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
               content={
                 <ChartTooltip
                   title={(_, d) => String(d?.name ?? '')}
-                  rows={(d) => [{ label: `${Math.round((Number(d.amount) / total) * 100)}%`, value: Number(d.amount), color: String(d.color) }]}
+                  rows={(d) => [{ label: `${percentOf(Number(d.amount), total)}%`, value: Number(d.amount), color: String(d.color) }]}
                 />
               }
             />
@@ -102,7 +102,7 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
         {rows.map((row) => {
           const c = categories.get(row.categoryId)
           const budget = budgets?.find((b) => b.categoryId === row.categoryId)
-          const pct = Math.round((row.amount / total) * 100)
+          const pct = percentOf(row.amount, total)
           return (
             <li key={row.categoryId}>
               <button type="button" onClick={() => drill(row.categoryId)} className="w-full py-3 text-left active:bg-surface-muted">

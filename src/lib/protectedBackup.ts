@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { allMessages, t } from '../i18n'
 import { BACKUP_APP_ID, isObject, type BackupFile } from './backup'
 import { fromBase64Url, toBase64Url } from './base64'
 
@@ -12,11 +12,19 @@ export const MAX_ITERATIONS = 5_000_000
 
 export const PASSWORD_MIN = 8
 
+/** Lowercase only, so a phone needs no other keyboard for them, and without the ones that look like another (i, l, o, q, v). */
+const LETTERS = 'abcdefghjkmnprstuwxyz'
+const GROUPS = 6
+const GROUP_SIZE = 4
+
 /**
  * A backup file with a password (FR-9.7). The whole backup is encrypted, the date it was made as
- * well. Outside of that is only what is needed to open it; the last three are base64url.
+ * well. Outside of that is only what is needed to open it (the last three are base64url), after a
+ * note for whoever opens the file in another app. The app doesn't read that note, and files from
+ * before there was one don't have it.
  */
 export interface ProtectedBackup {
+  note: string[]
   app: typeof BACKUP_APP_ID
   protected: typeof FORMAT
   iterations: number
@@ -52,6 +60,21 @@ export function passwordProblem(password: string, again: string): string | null 
   return normalized(password) === normalized(again) ? null : t().backup.passwordsDiffer
 }
 
+/**
+ * A random password: 24 letters from 21, which is about 105 bits. The dashes between the groups
+ * are part of it. Like any other password it is kept nowhere.
+ */
+export function strongPassword(): string {
+  // The bytes above this don't divide evenly over the letters: some would come up more often.
+  const limit = 256 - (256 % LETTERS.length)
+  let letters = ''
+  while (letters.length < GROUPS * GROUP_SIZE) {
+    const [byte] = crypto.getRandomValues(new Uint8Array(1))
+    if (byte < limit) letters += LETTERS[byte % LETTERS.length]
+  }
+  return Array.from({ length: GROUPS }, (_, i) => letters.slice(i * GROUP_SIZE, (i + 1) * GROUP_SIZE)).join('-')
+}
+
 async function keyFrom(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number, use: 'encrypt' | 'decrypt'): Promise<CryptoKey> {
   const typed = await crypto.subtle.importKey('raw', new TextEncoder().encode(normalized(password)), 'PBKDF2', false, ['deriveKey'])
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, typed, { name: 'AES-GCM', length: 256 }, false, [use])
@@ -63,7 +86,8 @@ export async function protectBackup(file: BackupFile, password: string): Promise
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const key = await keyFrom(password, salt, ITERATIONS, 'encrypt')
   const content = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(file)))
-  return { app: BACKUP_APP_ID, protected: FORMAT, iterations: ITERATIONS, salt: toBase64Url(salt), iv: toBase64Url(iv), content: toBase64Url(content) }
+  const note = allMessages().map((m) => m.backup.noteInFile)
+  return { note, app: BACKUP_APP_ID, protected: FORMAT, iterations: ITERATIONS, salt: toBase64Url(salt), iv: toBase64Url(iv), content: toBase64Url(content) }
 }
 
 function bytesOf(text: unknown): Uint8Array<ArrayBuffer> | null {

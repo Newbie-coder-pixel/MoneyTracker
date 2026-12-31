@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_AMOUNT } from './money'
-import { dateProblem, MAX_INTERVAL, MAX_TIMES, NOTE_MAX, parseWhole, scheduleProblem, validateTransaction } from './validation'
+import { amountProblem, dateProblem, MAX_INTERVAL, MAX_TIMES, NOTE_MAX, parseWhole, scheduleProblem, validateTransaction } from './validation'
 
 describe('validateTransaction (FR-1.2, FR-1.8)', () => {
   const expense = { type: 'expense' as const, amount: 25_000, categoryId: 'c', walletId: 'w' }
@@ -16,6 +16,14 @@ describe('validateTransaction (FR-1.2, FR-1.8)', () => {
     expect(validateTransaction({ ...expense, amount: 1.5 })).toBe('Nominal harus lebih dari 0')
     expect(validateTransaction({ ...expense, amount: MAX_AMOUNT })).toBeNull()
     expect(validateTransaction({ ...expense, amount: MAX_AMOUNT + 1 })).toContain('maksimal')
+  })
+
+  it('says what is wrong with a text that is not an amount', () => {
+    const WHOLE = 'Tulis nominal sebagai angka bulat tanpa desimal, misalnya 25.000.'
+    expect(validateTransaction({ ...expense, amount: NaN })).toBe(WHOLE)
+    expect(validateTransaction({ type: 'adjustment', amount: NaN, walletId: 'w' })).toBe(WHOLE)
+    expect(amountProblem(1, undefined, NaN)).toBe(WHOLE)
+    expect(amountProblem(1, undefined, 0, -5)).toBeNull()
   })
 
   it('lets an adjustment be signed', () => {
@@ -72,5 +80,12 @@ describe('scheduleProblem (FR-7.2)', () => {
   it('needs the date of "Pada tanggal"', () => {
     expect(scheduleProblem({ ...monthly, endDate: '' })).toBe('Isi tanggal berakhirnya, atau pilih "Tidak pernah".')
     expect(scheduleProblem({ ...monthly, endDate: '2027-12-01' })).toBeNull()
+  })
+
+  it('does not end before it starts, but may end on its first day', () => {
+    expect(scheduleProblem({ ...monthly, endDate: '2026-11-30' })).toBe('Tanggal berakhir tidak boleh sebelum tanggal mulai.')
+    for (const endDate of ['2026-12-01', '2026-12-02', undefined]) expect(scheduleProblem({ ...monthly, endDate })).toBeNull()
+    // The year of a date comes first: half typed it is before everything.
+    expect(scheduleProblem({ ...monthly, endDate: '0202-12-04' })).toContain('Tahun pada tanggal')
   })
 })

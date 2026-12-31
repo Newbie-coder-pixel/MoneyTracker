@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addWallet, backUp, button, deleteAll, download, main, makeFile, onboard, pickFile, spend } from './helpers.ts'
+import { addWallet, backUp, button, deleteAll, download, main, makeFile, onboard, pickFile, reach, setPin, spend, typePin } from './helpers.ts'
 
 // A real backup of the version before this one, with the PIN 1234 in it as that version still did.
 // On 20 August 2026 it showed Cash Rp 575.000 and BCA Rp 4.897.500. "Kos" (Rp 400.000 from BCA)
@@ -8,11 +8,6 @@ const OLD_BACKUP = 'e2e/fixtures/backup-2026-08-20-with-pin.json'
 
 /** One side of the comparison: "Sekarang" or "Setelahnya". */
 const side = (page: Page, title: string) => page.getByRole('heading', { name: title, exact: true }).locator('..')
-
-async function typePin(page: Page, pin: string) {
-  for (const digit of pin) await button(page, digit).click()
-  await button(page, 'OK').click()
-}
 
 async function setOpeningBalance(page: Page, wallet: string, amount: number) {
   await page.goto(`/lainnya/dompet/${wallet}/ubah`)
@@ -77,12 +72,7 @@ test('replacing shows both totals, asks for the word, and keeps the PIN of this 
   await page.clock.install({ time: new Date('2026-12-30T10:00:00+07:00') })
   await onboard(page, 250_000)
   await spend(page, 20_000)
-  await page.goto('/lainnya/pengaturan')
-  await page.getByRole('button', { name: /Kunci dengan PIN/ }).click()
-  await typePin(page, '4321')
-  await expect(page.getByText('Ulangi PIN baru')).toBeVisible()
-  await typePin(page, '4321')
-  await expect(page.getByText('PIN disimpan')).toBeVisible()
+  await setPin(page, '4321')
 
   await page.getByRole('link', { name: /Backup/ }).click()
   await pickFile(page, OLD_BACKUP)
@@ -259,17 +249,19 @@ for (const width of [320, 360]) {
     await onboard(page, 987_654_321)
     await addWallet(page, 'Tabungan Pendidikan Anak', 123_456_789)
     await spend(page, 20_000)
-    /** The furthest right that anything on the page reaches. */
-    const reach = () => main(page).evaluate((el) => Math.ceil(Math.max(document.documentElement.scrollWidth, ...[...el.querySelectorAll('*')].map((child) => child.getBoundingClientRect().right))))
 
     await page.goto('/lainnya/backup')
     await page.getByRole('button', { name: /Backup sekarang/ }).click()
+    await page.getByLabel('Password sudah saya simpan').check()
     await button(page, 'Buat file dengan password').click()
     await expect(page.getByText('Password minimal 8 karakter.')).toBeVisible()
-    expect(await reach()).toBe(width)
+    expect(await reach(page)).toBe(width)
+    await button(page, 'Buat password kuat').click()
+    await expect(button(page, 'Salin')).toBeVisible()
+    expect(await reach(page)).toBe(width)
     await button(page, 'Tanpa password').click()
     await expect(button(page, 'Unduh')).toBeVisible()
-    expect(await reach()).toBe(width)
+    expect(await reach(page)).toBe(width)
     // The form was longer, so the page was scrolled down; the note about the file must not end up under the header.
     const [header, name, note] = [page.getByRole('banner'), page.getByText(/^money-tracker-backup-/), page.getByText('siapa pun yang memegangnya')]
     const underHeader = async () => (await name.boundingBox())!.y - (await header.boundingBox())!.height
@@ -277,17 +269,18 @@ for (const width of [320, 360]) {
     await expect(note).toBeInViewport({ ratio: 1 })
     const file = await backUp(page, 'kopi susu 77')
     await expect(button(page, 'Unduh lagi')).toBeVisible()
-    expect(await reach()).toBe(width)
+    await button(page, 'Coba buka file ini').click()
+    expect(await reach(page)).toBe(width)
     await setOpeningBalance(page, 'wallet-cash', 987_654_322)
 
     await page.goto('/lainnya/backup')
     await pickFile(page, file)
     await expect(button(page, 'Buka file')).toBeVisible()
-    expect(await reach()).toBe(width)
+    expect(await reach(page)).toBe(width)
     await page.getByLabel('Password file backup').fill('kopi susu 77')
     await button(page, 'Buka file').click()
     await expect(button(page, 'Ganti data dengan backup')).toBeVisible()
-    expect(await reach()).toBe(width)
+    expect(await reach(page)).toBe(width)
     await page.getByRole('radio', { name: /Gabungkan/ }).click()
     await page.getByRole('radio', { name: /Dari backup/ }).click()
     await button(page, 'Gabungkan data').click()
@@ -295,10 +288,10 @@ for (const width of [320, 360]) {
     await page.goto('/lainnya/backup')
     await page.getByRole('button', { name: /Sebelum gabungkan backup/ }).click()
     await expect(button(page, 'Pulihkan versi ini')).toBeVisible()
-    expect(await reach()).toBe(width)
+    expect(await reach(page)).toBe(width)
     await page.goto('/lainnya/pengaturan')
     await button(page, 'Hapus semua data').click()
     await page.getByRole('radio', { name: 'Tidak, simpan di HP ini' }).click()
-    expect(await reach()).toBe(width)
+    expect(await reach(page)).toBe(width)
   })
 }

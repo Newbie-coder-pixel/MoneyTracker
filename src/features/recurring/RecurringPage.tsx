@@ -262,7 +262,7 @@ function PendingCard({
         <AsyncButton
           icon={<Check className="size-4 shrink-0" aria-hidden="true" />}
           spinnerClassName="size-4"
-          disabled={!sides.every(choice) || (editing && amount <= 0)}
+          disabled={!sides.every(choice) || (editing && !(amount > 0))}
           onClick={record}
           className="flex min-h-11 items-center justify-center gap-1 rounded-full bg-primary text-on-primary disabled:opacity-50"
         >

@@ -1,5 +1,6 @@
 import type { Transaction } from '../db/types'
 import { t } from '../i18n'
+import { oldestFirst } from './filter'
 import { displayNote } from './systemNotes'
 
 /**
@@ -39,7 +40,7 @@ export function transactionsToCsv(
   walletName: (id: string) => string | undefined,
 ): string {
   const rows = [...txs]
-    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.createdAt - b.createdAt)
+    .sort(oldestFirst)
     .map((tx) =>
       [
         tx.date,

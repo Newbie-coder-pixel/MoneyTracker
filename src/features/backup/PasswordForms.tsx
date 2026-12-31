@@ -1,21 +1,54 @@
-import { Eye, EyeOff } from 'lucide-react'
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { Copy, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import { AsyncButton } from '../../components/AsyncButton'
 import { ErrorNote } from '../../components/ErrorNote'
 import { Spinner } from '../../components/Spinner'
+import { showToast } from '../../components/toast'
 import { useAsyncAction } from '../../components/useAsyncAction'
 import { WarningNote } from '../../components/WarningNote'
 import { useT } from '../../i18n/useT'
 import { passwordAccount } from '../../lib/backup'
 import { CannotOpenError, PASSWORD_MIN, passwordProblem } from '../../lib/protectedBackup'
+import { opensWith } from './backupFile'
+import { anotherPassword, generatedPassword } from './generatedPassword'
 
-// Real password fields in a real form, so the phone's password manager can offer to save a new
-// password and fill it in later. The app itself keeps a password no longer than its form is open.
+// The app keeps a password no longer than its form is open (a generated one a little longer, see
+// generatedPassword.ts). Making a file and opening one have different fields on purpose:
+// - Making one: plain text that CSS hides. An iPhone fills a real password field with a password
+//   of its own, which nobody has seen, and keeps it hidden whatever the eye button does.
+// - Opening one: a real password field, so the phone can fill in what it has saved.
 
-type FieldProps = ComponentProps<'input'> & { label: string; shown: boolean; onToggle: () => void }
+/** Without this, the text is shown: better read by someone else than never seen by its owner. */
+const CAN_HIDE = CSS.supports('-webkit-text-security', 'disc')
 
-function PasswordField({ label, shown, onToggle, ...input }: FieldProps) {
+const SUBMIT = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-40'
+const SECONDARY = 'flex min-h-12 items-center justify-center gap-2 rounded-full border border-border px-3 font-semibold active:bg-surface-muted'
+
+/**
+ * Keeps an iPhone from putting its text replacements ("omw") in the place of what is typed. It
+ * does that in plain text but not in password fields, so the same password would differ there.
+ */
+function onlyWhatIsTyped(input: HTMLInputElement) {
+  const refuse = (e: InputEvent) => {
+    if (e.inputType === 'insertReplacementText') e.preventDefault()
+  }
+  input.addEventListener('beforeinput', refuse)
+  return () => input.removeEventListener('beforeinput', refuse)
+}
+
+interface FieldProps {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  shown: boolean
+  onToggle: () => void
+}
+
+/** A password with an eye button; `saved` is for one that the phone may fill in. */
+function PasswordField({ label, value, onChange, shown, onToggle, saved = false }: FieldProps & { saved?: boolean }) {
   const id = useId()
   const m = useT().backup
+  const hidden = !shown && (saved || CAN_HIDE)
   return (
     <div>
       <label htmlFor={id} className="label-caps block">
@@ -23,28 +56,32 @@ function PasswordField({ label, shown, onToggle, ...input }: FieldProps) {
       </label>
       <div className="relative mt-1.5">
         <input
+          // A field that was filled in by the phone may stay hidden as plain text too, so the eye makes a new one.
+          key={saved && hidden ? 'hidden' : 'text'}
+          ref={onlyWhatIsTyped}
           id={id}
-          type={shown ? 'text' : 'password'}
+          type={saved && hidden ? 'password' : 'text'}
+          name={saved ? 'password' : undefined}
+          autoComplete={saved ? 'current-password' : 'off'}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          className="min-h-12 w-full rounded-xl border border-border bg-surface pr-12 pl-4 text-base outline-none focus-visible:border-text"
-          {...input}
+          {...{ writingsuggestions: 'false' }}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`min-h-12 w-full rounded-xl border border-border bg-surface pl-4 text-base outline-none focus-visible:border-text ${saved || CAN_HIDE ? 'pr-12' : 'pr-4'} ${!saved && hidden ? 'hidden-text' : ''}`}
         />
-        <button type="button" onClick={onToggle} aria-label={shown ? m.hidePassword : m.showPassword} className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-xl text-text-muted">
-          {shown ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
-        </button>
+        {(saved || CAN_HIDE) && (
+          <button type="button" onClick={onToggle} aria-label={shown ? m.hidePassword : m.showPassword} className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-xl text-text-muted">
+            {shown ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
+          </button>
+        )}
       </div>
     </div>
   )
 }
 
-/**
- * The hidden field is what a password manager keeps the password under. It is different for every
- * file, or the password of the next one would take the place of this one.
- */
-function PasswordForm({ fileName, onSubmit, children }: { fileName: string; onSubmit: () => void; children: ReactNode }) {
-  const account = passwordAccount(fileName)
+function Form({ onSubmit, children }: { onSubmit: () => void; children: ReactNode }) {
   return (
     <form
       onSubmit={(e) => {
@@ -53,52 +90,149 @@ function PasswordForm({ fileName, onSubmit, children }: { fileName: string; onSu
       }}
       className="space-y-3 text-sm"
     >
-      {account && <input type="text" name="username" autoComplete="username" value={account} readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />}
       {children}
     </form>
   )
 }
 
-const SUBMIT = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-semibold text-on-primary disabled:opacity-40'
-
-/** Asks for a new password, typed twice, or none (null). One choice at a time: making the file takes a moment. */
-export function NewPasswordForm({ fileName, onChoose, onCancel }: { fileName: string; onChoose: (password: string | null) => Promise<void>; onCancel: () => void }) {
+/**
+ * Asks for a new password, typed twice or generated, or none (null). The file is only made once
+ * the user says that the password is saved, because nothing else keeps it. One choice at a time:
+ * making the file takes a moment.
+ */
+export function NewPasswordForm({ onChoose, onCancel }: { onChoose: (password: string | null) => Promise<void>; onCancel: () => void }) {
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
+  const [generated, setGenerated] = useState<string | null>(null)
   const [shown, setShown] = useState(false)
+  const [isSaved, setIsSaved] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const { busy, showSpinner, run } = useAsyncAction()
   const t = useT()
   const m = t.backup
 
+  /** Every change goes through here: what was said to be saved is then no longer what the file gets. */
+  const change = <T,>(set: (value: T) => void) => (value: T) => {
+    set(value)
+    setIsSaved(false)
+    setProblem(null)
+  }
+  const setNew = change(setGenerated)
+
   const submit = () => {
-    const wrong = passwordProblem(password, again)
+    const wrong = generated ? null : passwordProblem(password, again)
     setProblem(wrong)
-    if (wrong) return
-    // A password manager only looks at fields that hide what is in them.
-    setShown(false)
-    return onChoose(password)
+    return wrong ? undefined : onChoose(generated ?? password)
   }
 
   return (
-    <PasswordForm fileName={fileName} onSubmit={() => void run(submit)}>
+    <Form onSubmit={() => void run(submit)}>
       <p className="text-text-muted">{m.passwordIntro}</p>
-      <PasswordField label={m.newPassword(PASSWORD_MIN)} name="new-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} shown={shown} onToggle={() => setShown(!shown)} />
-      <PasswordField label={m.repeatPassword} name="repeat-password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} shown={shown} onToggle={() => setShown(!shown)} />
+      {generated ? (
+        <GeneratedPassword password={generated} onAnother={() => setNew(anotherPassword())} onType={() => setNew(null)} />
+      ) : (
+        <>
+          <PasswordField label={m.newPassword(PASSWORD_MIN)} value={password} onChange={change(setPassword)} shown={shown} onToggle={() => setShown(!shown)} />
+          <PasswordField label={m.repeatPassword} value={again} onChange={change(setAgain)} shown={shown} onToggle={() => setShown(!shown)} />
+          <button type="button" onClick={() => setNew(generatedPassword())} className={`w-full ${SECONDARY}`}>
+            <KeyRound className="size-5" aria-hidden="true" /> {m.strongPassword}
+          </button>
+        </>
+      )}
       <WarningNote>{m.forgottenPassword}</WarningNote>
       {problem && <ErrorNote>{problem}</ErrorNote>}
-      <button type="submit" aria-busy={busy || undefined} className={SUBMIT}>
+      <label className="flex min-h-12 items-center gap-3 rounded-xl border border-border px-4 py-2 font-semibold">
+        <input type="checkbox" checked={isSaved} onChange={(e) => setIsSaved(e.target.checked)} className="size-5 shrink-0 accent-primary" /> {m.passwordSaved}
+      </label>
+      <button type="submit" disabled={!isSaved} aria-busy={busy || undefined} className={SUBMIT}>
         {showSpinner && <Spinner />} {m.makeProtected}
       </button>
       <div className="grid grid-cols-[auto_1fr] gap-2">
-        <button type="button" onClick={() => void run(onCancel)} className="min-h-12 rounded-full border border-border px-5 font-semibold active:bg-surface-muted">
+        <button type="button" onClick={() => void run(onCancel)} className={`px-5 ${SECONDARY}`}>
           {t.common.cancel}
         </button>
-        <button type="button" onClick={() => void run(() => onChoose(null))} className="min-h-12 rounded-full border border-border px-3 font-semibold active:bg-surface-muted">
+        <button type="button" onClick={() => void run(() => onChoose(null))} className={SECONDARY}>
           {m.withoutPassword}
         </button>
       </div>
-    </PasswordForm>
+    </Form>
+  )
+}
+
+/** A password of the app itself, in full: the user has to see what is needed to open the file. */
+function GeneratedPassword({ password, onAnother, onType }: { password: string; onAnother: () => void; onType: () => void }) {
+  const id = useId()
+  const [notCopied, setNotCopied] = useState(false)
+  const m = useT().backup
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(password)
+      setNotCopied(false)
+      showToast(m.copied)
+    } catch {
+      setNotCopied(true)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <label htmlFor={id} className="label-caps block">
+          {m.generatedPassword}
+        </label>
+        <output id={id} className="mt-1.5 block rounded-xl border border-border bg-surface-muted px-4 py-3 font-mono text-lg break-words select-all">
+          {password}
+        </output>
+      </div>
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <AsyncButton icon={<Copy className="size-5" aria-hidden="true" />} onClick={copy} className={SECONDARY}>
+          {m.copy}
+        </AsyncButton>
+        <button type="button" onClick={onAnother} className={SECONDARY}>
+          {m.anotherPassword}
+        </button>
+      </div>
+      {notCopied && <ErrorNote>{m.notCopied}</ErrorNote>}
+      <p className="text-text-muted">{m.generatedHint}</p>
+      <button type="button" onClick={onType} className="min-h-11 font-semibold text-accent">
+        {m.typeMyself}
+      </button>
+    </div>
+  )
+}
+
+/** Lets the user find out now whether the password that was saved opens the file (FR-9.7). Changes no data. */
+export function TryFile({ file }: { file: File }) {
+  const [open, setOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [shown, setShown] = useState(false)
+  const [tried, setTried] = useState<{ password: string; opens: boolean } | null>(null)
+  const { busy, showSpinner, run } = useAsyncAction()
+  const m = useT().backup
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={`w-full ${SECONDARY}`}>
+        {m.tryFile}
+      </button>
+    )
+  }
+  // An answer is only about the very password that was tried.
+  const opens = tried?.password === password ? tried.opens : null
+  return (
+    <Form onSubmit={() => void run(async () => setTried({ password, opens: await opensWith(file, password) }))}>
+      <PasswordField label={m.tryPassword} value={password} onChange={setPassword} shown={shown} onToggle={() => setShown(!shown)} />
+      {opens === true && (
+        <p role="status" className="rounded-xl bg-accent-soft px-4 py-3 text-accent">
+          {m.tryOpens}
+        </p>
+      )}
+      {opens === false && <ErrorNote>{m.tryFails}</ErrorNote>}
+      <button type="submit" disabled={!password} aria-busy={busy || undefined} className={`w-full disabled:opacity-50 ${SECONDARY}`}>
+        {showSpinner && <Spinner />} {m.tryOpen}
+      </button>
+    </Form>
   )
 }
 
@@ -109,6 +243,8 @@ export function OpenPasswordForm({ fileName, onOpen }: { fileName: string; onOpe
   const [error, setError] = useState<string | null>(null)
   const { busy, showSpinner, run } = useAsyncAction()
   const m = useT().backup
+  // What a password manager has kept the password under, a different one for every file.
+  const account = passwordAccount(fileName)
 
   const submit = async () => {
     setError(null)
@@ -121,13 +257,14 @@ export function OpenPasswordForm({ fileName, onOpen }: { fileName: string; onOpe
   }
 
   return (
-    <PasswordForm fileName={fileName} onSubmit={() => void run(submit)}>
+    <Form onSubmit={() => void run(submit)}>
+      {account && <input type="text" name="username" autoComplete="username" value={account} readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />}
       <p className="font-medium break-words">{m.protectedFile(fileName)}</p>
-      <PasswordField label={m.filePassword} name="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} shown={shown} onToggle={() => setShown(!shown)} />
+      <PasswordField saved label={m.filePassword} value={password} onChange={setPassword} shown={shown} onToggle={() => setShown(!shown)} />
       {error && <ErrorNote>{error}</ErrorNote>}
       <button type="submit" disabled={!password} aria-busy={busy || undefined} className={SUBMIT}>
         {showSpinner && <Spinner />} {m.openFile}
       </button>
-    </PasswordForm>
+    </Form>
   )
 }

@@ -57,6 +57,13 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      // jsPDF only loads these to draw HTML or SVG, which the report doesn't do (FR-9.8). They would
+      // add 390 kB to what every phone downloads for offline use, so they are not built at all.
+      external: ['html2canvas', 'canvg', 'dompurify'],
+    },
+  },
   define: {
     // Shown in Lainnya; PRD §9 says the version comes from package.json.
     __APP_VERSION__: JSON.stringify(pkg.version),
