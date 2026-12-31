@@ -50,6 +50,18 @@ describe('mergeData', () => {
     expect(mergedTransactions([tx('mine', scheduled)], [{ ...transfer, ...scheduled }, fee])).toEqual(['mine'])
   })
 
+  it('leaves out what was skipped here, with its admin fee, but not what was recorded here and then deleted', () => {
+    const scheduled = { recurringId: 'kos', occurrenceDate: '2026-10-01' }
+    const backup = data({
+      transactions: [tx('move', { ...scheduled, type: 'transfer', toWalletId: 'x' }), tx('fee', { linkedId: 'move' }), tx('next', { ...scheduled, occurrenceDate: '2026-11-01' })],
+      recurringOccurrences: [occurrence('there', 'done', { transactionId: 'move' })],
+    })
+    const merged = (mine: RecurringOccurrence['status']) => mergeData(data({ recurringOccurrences: [occurrence('here', mine)] }), backup, {})
+    expect(ids(merged('skipped').transactions)).toEqual(['next'])
+    expect(merged('skipped').recurringOccurrences).toEqual([occurrence('here', 'skipped')])
+    expect(ids(merged('done').transactions)).toEqual(['move', 'fee', 'next'])
+  })
+
   it('closes a waiting occurrence the way the backup says, and never opens one again', () => {
     const merged = (mine: RecurringOccurrence, theirs: RecurringOccurrence) => mergeData(data({ recurringOccurrences: [mine] }), data({ recurringOccurrences: [theirs] }), {}).recurringOccurrences
     const done = occurrence('there', 'done', { transactionId: 't', amountOverride: 5, updatedAt: 9 })

@@ -4,7 +4,7 @@ import { AmountKeypad } from '../../components/AmountKeypad'
 import { AsyncButton } from '../../components/AsyncButton'
 import { iconFor } from '../../components/icons'
 import { IconBadge } from '../../components/IconBadge'
-import { ColorPicker, IconPicker, inputClass } from '../../components/Pickers'
+import { ColorPicker, DateInput, IconPicker, inputClass } from '../../components/Pickers'
 import { OptionSheet } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
@@ -468,7 +468,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                   <span className="relative flex min-h-12 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1.5 text-[15px] font-semibold">
                     {date === today ? msg.dates.todayWith(formatDayShort(date)) : formatRelativeDay(date, today)}
                     {isScheduled({ date }, today) && <ScheduledTag />}
-                    <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={m.date} className="absolute inset-0 opacity-0" />
+                    <DateInput value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={m.date} className="absolute inset-0 opacity-0" />
                   </span>
                   <span className="relative flex min-h-12 w-16 items-center justify-end text-[15px] font-semibold">
                     {time}

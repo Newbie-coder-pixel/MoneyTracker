@@ -1,7 +1,7 @@
 import { computeBalances } from '../lib/balance'
 import { formatDayShort, todayKey } from '../lib/dates'
 import { isActiveSchedule } from '../lib/recurring'
-import { walletProblem, type WalletUse } from '../lib/validation'
+import { dateProblem, walletProblem, type WalletUse } from '../lib/validation'
 import { t } from '../i18n'
 import { newId } from './ids'
 import { db } from './schema'
@@ -11,6 +11,8 @@ export type WalletDraft = Omit<Wallet, 'id' | 'createdAt' | 'archived' | 'order'
 
 export async function saveWallet(draft: WalletDraft, existingId?: string, today = todayKey()): Promise<string> {
   if (!draft.name.trim()) throw new Error(t().errors.walletNameRequired)
+  const wrongDate = dateProblem(draft.initialDate)
+  if (wrongDate) throw new Error(wrongDate)
   // The opening balance counts from today on, whatever its date (FR-3.2).
   if (draft.initialDate > today) throw new Error(t().errors.futureOpeningDate)
   const clean: WalletDraft = {

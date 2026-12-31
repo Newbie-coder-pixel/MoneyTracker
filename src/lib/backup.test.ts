@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backupAgeDays, checkBackup } from './backup'
+import { backupAgeDays, backupFileName, checkBackup, passwordAccount } from './backup'
 
 const wallet = { id: 'w1', name: 'Tunai', type: 'cash', initialBalance: 0, initialDate: '2026-01-01', archived: false }
 const category = { id: 'c1', name: 'Makan', kind: 'expense' }
@@ -154,7 +154,7 @@ describe('checkBackup', () => {
     // Two transactions for the same date of a schedule, from a merge by an older version.
     const generated = { ...tx, recurringId: 'r1', occurrenceDate: '2026-08-31' }
     expect(problem({ transactions: [generated, { ...generated, id: 't2' }] })).toBeNull()
-    // "Biaya Admin" can be deleted while unused; later transfer fees are still filed there.
+    // Older versions could delete "Biaya Admin" while unused, and still filed later transfer fees there.
     expect(problem({ transactions: [{ ...tx, categoryId: 'cat-admin-fee', linkedId: 'gone' }] })).toBeNull()
   })
 })
@@ -163,5 +163,34 @@ describe('backupAgeDays', () => {
   it('computes backup age', () => {
     expect(backupAgeDays(undefined, undefined, 0)).toBeNull()
     expect(backupAgeDays(0, undefined, 31 * 86_400_000)).toBe(31)
+  })
+})
+
+describe('the name of a backup file and of the entry for its password (FR-9.1, FR-9.7)', () => {
+  // Local time, like the "Dibuat" on the screen.
+  const at = (time: string) => new Date(`2026-12-30T${time}`).toISOString()
+
+  it('have the same moment in them, so two files of one day are told apart', () => {
+    const names = [at('08:05:00'), at('21:50:59')].map((exportedAt) => backupFileName({ exportedAt }))
+    expect(names).toEqual(['money-tracker-backup-2026-12-30 0805.json', 'money-tracker-backup-2026-12-30 2150.json'])
+    expect(names.map(passwordAccount)).toEqual(['Backup 2026-12-30 0805', 'Backup 2026-12-30 2150'])
+  })
+
+  it('are different for two files of the same minute, or one password would take the place of the other', () => {
+    const [first, second] = [at('21:50:10'), at('21:50:45')]
+    const names = [backupFileName({ exportedAt: first }), backupFileName({ exportedAt: second }, Date.parse(first)), backupFileName({ exportedAt: second }, undefined, first)]
+    expect(names).toEqual(['money-tracker-backup-2026-12-30 2150.json', 'money-tracker-backup-2026-12-30 215045.json', 'money-tracker-backup-2026-12-30 215045.json'])
+    expect(names.map(passwordAccount)).toEqual(['Backup 2026-12-30 2150', 'Backup 2026-12-30 215045', 'Backup 2026-12-30 215045'])
+    // Any other minute is told apart without the seconds.
+    for (const earlier of [at('21:49:59'), at('21:51:00'), undefined]) expect(backupFileName({ exportedAt: second }, earlier)).toBe('money-tracker-backup-2026-12-30 2150.json')
+  })
+
+  it('only use characters that the Files app of an iPhone takes, for an emergency copy too', () => {
+    for (const unchecked of [undefined, true] as const) expect(backupFileName({ exportedAt: at('21:50:00'), unchecked })).toMatch(/^[a-zA-Z0-9 -]+\.json$/)
+  })
+
+  it('still belong together when the phone or browser added a number to the name', () => {
+    for (const copy of [' 2', ' (1)', '-1']) expect(passwordAccount(`money-tracker-backup-2026-12-30 2150${copy}.json`)).toBe('Backup 2026-12-30 2150')
+    for (const other of ['backup.json', 'money-tracker-backup-2026-12-30.json']) expect(passwordAccount(other)).toBeUndefined()
   })
 })

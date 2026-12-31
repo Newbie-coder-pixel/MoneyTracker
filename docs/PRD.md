@@ -91,7 +91,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 - **FR-1.5** Transfer mengurangi saldo dompet asal dan menambah dompet tujuan, tidak dihitung sebagai pengeluaran atau pemasukan di chart. Biaya admin transfer (opsional) dicatat sebagai pengeluaran kategori "Biaya Admin".
 - **FR-1.6** Edit dan hapus transaksi. Hapus menampilkan toast "Transaksi dihapus" dengan tombol Urungkan selama 5 detik. Bila akibatnya saldo dompet yang diarsipkan bukan Rp 0, toast itu juga menyebut dompet dan saldonya (FR-3.8).
 - **FR-1.7** Tombol Duplikat untuk mengulang transaksi yang sama hari ini. Bila dompetnya (asal atau tujuan) sudah diarsipkan, duplikat ditolak dengan pesan yang menyebut dompet itu.
-- **FR-1.8** Validasi: nominal > 0 dan maksimum Rp 999.999.999.999; dompet asal ≠ tujuan pada transfer.
+- **FR-1.8** Validasi: nominal > 0 dan maksimum Rp 999.999.999.999; dompet asal ≠ tujuan pada transfer. Tahun pada tanggal di semua form harus antara 2000 dan 2100, sehingga tahun yang salah ketik (misalnya 0202) ditolak.
 
 * **FR-1.9 Refund:** uang kembali (pembatalan pesanan, retur) dicatat sebagai jenis Refund yang wajib memilih kategori pengeluaran asal. Refund mengurangi pengeluaran kategori itu di chart dan budget, bukan menambah pemasukan. Refund menambah saldo dompet tujuannya.
 * **FR-1.10 Transaksi terjadwal:** transaksi bertanggal setelah hari ini boleh disimpan dan tampil di daftar dengan label "Terjadwal", tetapi belum dihitung di saldo, pengeluaran, chart, dan budget sampai tanggalnya tiba. Aturan ini ada di fungsi hitung bersama, sehingga angka Beranda, Riwayat, Statistik, dan Budget selalu sama.
@@ -103,7 +103,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 - **FR-2.3** Kategori default pemasukan: Gaji, Bonus, Freelance & Usaha, Hadiah, Lainnya. Uang kembali tidak dicatat sebagai pemasukan, melainkan Refund (FR-1.9).
 - **FR-2.4** Pengguna bisa menambah, mengganti nama/ikon/warna, mengurutkan ulang, dan mengarsipkan kategori.
 - **FR-2.5** Kategori yang sudah punya transaksi tidak bisa dihapus permanen, hanya diarsipkan (disembunyikan dari form, tetap muncul di riwayat dan chart). Kategori tanpa transaksi boleh dihapus.
-- **FR-2.6** Kategori "Lainnya" tidak bisa dihapus atau diarsipkan.
+- **FR-2.6** Kategori "Lainnya" tidak bisa dihapus atau diarsipkan. Kategori "Biaya Admin" juga tidak bisa dihapus, walau belum punya transaksi, karena biaya transfer selalu dicatat di sana (FR-1.5); mengarsipkannya boleh.
 
 ### 4.3 Dompet dan metode bayar
 
@@ -183,7 +183,7 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
 ### 4.7 Transaksi rutin
 
 - **FR-7.1** Transaksi rutin menyimpan templat transaksi (jenis, nominal, kategori, dompet, catatan) plus jadwal.
-- **FR-7.2** Frekuensi: harian, mingguan (pilih hari), bulanan (pilih tanggal 1–31; tanggal 29–31 jatuh ke hari terakhir bulan bila bulannya lebih pendek), tahunan. Ada tanggal mulai dan tanggal selesai atau jumlah pengulangan opsional.
+- **FR-7.2** Frekuensi: harian, mingguan (pilih hari), bulanan (pilih tanggal 1–31; tanggal 29–31 jatuh ke hari terakhir bulan bila bulannya lebih pendek), tahunan. Jarak pengulangannya ("Setiap … bulan") bilangan bulat dari 1 sampai 99. Ada tanggal mulai, dan bila perlu tanggal selesai atau jumlah pengulangan (bilangan bulat dari 1 sampai 999). Isian yang bukan bilangan bulat, misalnya 1,5, tetap tampil seperti yang diketik dan ditolak dengan pesan saat disimpan; isian tidak pernah dibulatkan atau diubah diam-diam. "Pada tanggal" tanpa tanggal selesai juga ditolak.
 - **FR-7.3** Mode pencatatan: **Otomatis** (langsung dicatat saat jatuh tempo) atau **Minta konfirmasi** (muncul di daftar "Perlu dikonfirmasi" dengan tombol Catat / Ubah nominal / Lewati). Default: Minta konfirmasi. Bila dompet jadwal (asal atau tujuan) sudah diarsipkan, kejadiannya tidak dicatat, juga dalam mode Otomatis: ia menunggu di "Perlu dikonfirmasi" sampai pengguna memilih dompet pengganti, dan jadwalnya memakai dompet itu seterusnya. Ini berlaku juga untuk kejadian yang sudah menunggu saat dompetnya diarsipkan.
 - **FR-7.4** Karena web tidak bisa berjalan di latar belakang dengan andal, pembuatan transaksi rutin dilakukan **saat aplikasi dibuka**, dan saat hari berganti ketika aplikasi masih terbuka (bagian 5.3): aplikasi memeriksa semua jadwal sejak pemeriksaan terakhir dan membuat transaksi yang terlewat (catch-up), tanpa duplikat.
 - **FR-7.5** Transaksi yang dibuat dari jadwal diberi penanda ikon ulang dan tautan ke jadwalnya.
@@ -211,26 +211,35 @@ Reminder mencatat harian wajib muncul sebagai notifikasi di perangkat meskipun a
 
 ### 4.9 Backup, restore, dan export
 
-- **FR-9.1** Backup penuh ke file JSON (semua tabel + versi skema + tanggal backup), nama file `money-tracker-backup-YYYY-MM-DD.json`. PIN dan pengaturan lain yang khusus HP ini tidak ikut. Sebelum file dibuat, datanya melewati pemeriksaan yang sama dengan restore, supaya aplikasi selalu bisa memulihkan backup buatannya sendiri. Bila ada data yang rusak, file tidak dibuat; aplikasi menampilkan data yang mana, apa masalahnya, dan cara membetulkannya. "Simpan apa adanya" tetap bisa mengunduh salinan darurat, dengan nama file yang menyebut bahwa salinan itu mungkin tidak bisa dipulihkan.
+- **FR-9.1** Backup penuh ke file JSON (semua tabel + versi skema + tanggal backup), nama file `money-tracker-backup-YYYY-MM-DD HHmm.json`, misalnya `money-tracker-backup-2026-12-30 2150.json`. Tanggal dan jamnya adalah saat data dibaca, supaya dua file dari hari yang sama bisa dibedakan. Bila file lain dari menit yang sama sudah dibagikan atau diunduh, detiknya ikut ditulis. Namanya tidak memakai tanda yang ditolak aplikasi File di iPhone, seperti titik dua. PIN dan pengaturan lain yang khusus HP ini tidak ikut. Sebelum file dibuat, datanya melewati pemeriksaan yang sama dengan restore, supaya aplikasi selalu bisa memulihkan backup buatannya sendiri. Bila ada data yang rusak, file tidak dibuat; aplikasi menampilkan data yang mana, apa masalahnya, dan cara membetulkannya. "Simpan apa adanya" tetap bisa mengunduh salinan darurat, tanpa password, dengan nama file yang menyebut bahwa salinan itu mungkin tidak bisa dipulihkan. Langkahnya: periksa data → buat file, dengan password atau tanpa (FR-9.7) → bagikan.
+  - Filenya disiapkan dulu, baru tombol "Bagikan" muncul, karena browser hanya membuka menu berbagi tepat setelah ketukan, sedangkan membuat file berpassword butuh waktu.
+  - Bila menu berbagi ditutup, tidak ada yang diunduh dan tidak ada pesan error; file yang sama bisa dibagikan lagi. Bila browser tidak bisa atau menolak membagikan file `.json`, filenya diunduh. Selain itu tidak ada tombol "Unduh", karena menu berbagi di iPhone sudah bisa menyimpan ke aplikasi File.
+  - Bila data berubah setelah file disiapkan, layar menyebut bahwa isi file lebih lama dari data sekarang dan menawarkan membuat file baru.
 - **FR-9.2** Restore dari file JSON dengan dua mode: Ganti semua data, atau Gabungkan. File diperiksa dulu, lalu hasilnya ditampilkan sebelum konfirmasi (rinciannya di bawah).
 - **FR-9.3** Export transaksi ke CSV dengan rentang tanggal pilihan. Kolom: tanggal, jam, jenis, kategori, dompet, dompet tujuan, nominal, catatan. Pemisah titik koma agar rapi di Excel berbahasa Indonesia. File diawali BOM UTF-8 agar emoji dan karakter khusus terbaca benar. Nominal ditulis sebagai angka polos positif (25000, bukan Rp 25.000); arah uang dibaca dari kolom jenis.
-- **FR-9.4** Pengingat backup: jika backup terakhir > 30 hari, tampilkan banner di beranda. Yang dihitung hanya file backup dari FR-9.1; salinan darurat dan versi sebelumnya (FR-9.6) tidak.
+- **FR-9.4** Pengingat backup: jika backup terakhir > 7 hari, tampilkan banner di beranda. Backup baru dihitung setelah filenya berhasil dibagikan, atau setelah diunduh dan pengguna mengetuk "Sudah tersimpan"; waktunya adalah waktu file itu dibuat. Berbagi yang dibatalkan atau gagal, unduhan yang belum dikonfirmasi, salinan darurat, dan versi sebelumnya (FR-9.6) tidak dihitung. Unduhan yang belum dikonfirmasi tetap bisa dikonfirmasi di layar Backup, juga setelah aplikasi terkunci PIN atau dibuka ulang.
 - **FR-9.5** Minta `navigator.storage.persist()` agar browser tidak menghapus data saat penyimpanan penuh.
 - **FR-9.6 Versi sebelumnya:** sebelum restore, kembali ke versi lain, atau hapus semua data (kecuali versi sebelumnya ikut dihapus, FR-10.3), seluruh isi HP ini (tanpa PIN) disimpan dulu di database IndexedDB terpisah. Bila gagal disimpan, proses berhenti dan tidak ada yang diubah. Yang disimpan paling banyak 3 versi terakhir; percobaan yang gagal tidak menggeser versi yang masih berguna. "Pulihkan versi sebelumnya" menampilkan tanggal, jumlah transaksi, dan saldo totalnya, dan mengembalikan data persis seperti waktu itu, juga bila ada data yang tidak lolos pemeriksaan. Layarnya menyebut bahwa versi ini ikut hilang bila data situs dihapus, jadi bukan pengganti file backup.
+- **FR-9.7 Password file backup (opsional):** ditanyakan setiap kali membuat file, diketik dua kali, minimal 8 karakter; "Tanpa password" selalu tersedia, dan setelah itu aplikasi menyebut sekali bahwa siapa pun yang memegang filenya bisa membaca semua transaksi.
+  - Enkripsi memakai Web Crypto: kunci dari PBKDF2 SHA-256 dengan 600.000 iterasi dan salt acak, lalu AES-256-GCM dengan IV baru untuk setiap file. Di luar enkripsi hanya ada yang perlu untuk membukanya (penanda aplikasi, versi format, jumlah iterasi, salt, IV); tanggal backup pun ada di dalam.
+  - Password tidak pernah disimpan atau dicatat aplikasi, dan layarnya memperingatkan bahwa password yang lupa tidak bisa dipulihkan. Kolomnya kolom password biasa dengan tombol lihat, sehingga pengelola password di HP bisa menawarkan untuk menyimpannya. Setiap file tersimpan di sana dengan tanggal dan jam yang sama seperti di nama filenya, misalnya "Backup 2026-12-30 2150", supaya password file lain tidak tertimpa dan yang cocok mudah ditemukan.
+  - Password disamakan ke bentuk Unicode NFC, supaya huruf beraksen dari keyboard lain tetap cocok. Selain itu tidak ada yang diubah, juga spasi di akhir.
+  - Sebelum bisa dibagikan, file dibuka lagi dengan password yang sama dan melewati pemeriksaan FR-9.1.
 
 **Rincian restore (FR-9.2)**
 
+- **Password:** file berpassword (FR-9.7) menampilkan nama filenya dan menanyakan password dulu, lalu melewati pemeriksaan dan pratinjau yang sama. Password salah dan file rusak tidak bisa dibedakan, jadi pesannya sama, dan tidak ada data yang berubah. File yang meminta lebih dari 5.000.000 iterasi ditolak sebelum dihitung, supaya file yang rusak tidak membuat aplikasi macet. Backup lama tanpa password tetap bisa dipulihkan.
 - **Pemeriksaan:** versi skema, tanggal yang benar-benar ada, pilihan yang dikenal, nilai pengaturan, ID yang tidak ganda, serta dompet dan kategori yang dirujuk. Yang tetap diterima: transaksi dari jadwal yang sudah dihapus, tanggal saldo awal di masa depan (FR-3.2), dan jadwal di dompet yang diarsipkan (FR-7.3).
 - **Pratinjau:** jumlah dan saldo total sekarang tampil di samping hasilnya, lalu saldo setiap dompet. Jadwal yang terlewat sejak backup dibuat (FR-7.4) sudah dihitung di sini dan ikut dicatat, sekali per tanggal. Angka di pratinjau sama persis dengan hasilnya. Bila data atau tanggal berubah sebelum dijalankan, angkanya dihitung ulang dan pengguna harus memeriksanya lagi.
-- **Ganti semua data:** bila HP ini sudah punya transaksi, pengguna harus mengetik "GANTI".
+- **Ganti semua data:** bila HP ini sudah punya transaksi, pengguna harus mengetik "GANTI". Setelah itu waktu backup terakhir (FR-9.4) adalah waktu file itu dibuat.
 - **Gabungkan:** data di HP ini tetap, dan hanya yang belum ada yang ditambahkan. Menggabungkan file yang sama dua kali tidak mengubah apa pun pada kali kedua.
   - Dompet yang sama dengan saldo awal atau tanggal saldo awal berbeda: keduanya ditampilkan dan pengguna memilih per dompet, tanpa pilihan bawaan.
-  - Transaksi rutin yang tanggalnya sudah tercatat di HP ini (recurringId dan occurrenceDate sama) dilewati.
+  - Transaksi rutin yang tanggalnya sudah tercatat atau dilewati di HP ini (recurringId dan occurrenceDate sama) tidak ditambahkan. Yang sudah dicatat lalu dihapus di HP ini boleh kembali dari backup.
   - Tagihan rutin yang masih menunggu di HP ini, tetapi sudah dicatat atau dilewati di backup, mengikuti backup supaya tidak tercatat dua kali.
   - Biaya admin selalu mengikuti transfernya: keduanya ditambahkan atau keduanya dilewati.
   - Tanggal mulai periode yang pernah digeser hanya ikut bila tanggal gajian di HP ini sama dengan di backup.
 - **Semua atau tidak sama sekali:** bila satu langkah gagal, data lama tetap persis seperti semula.
-- **PIN:** PIN di backup lama diabaikan. HP ini tetap memakai PIN-nya sendiri, atau tetap tanpa PIN.
+- **PIN:** PIN di backup lama diabaikan. HP ini tetap memakai PIN-nya sendiri, atau tetap tanpa PIN. Setelah file seperti itu dipulihkan, kartu di Beranda menyarankan membuat backup baru dan menghapus file lama itu; kartunya tampil sampai ditutup, sekali saja.
 
 ### 4.10 Pengaturan dan keamanan
 
@@ -343,7 +352,7 @@ Semua data disimpan di IndexedDB (lewat Dexie.js) dalam tujuh tabel. Nominal dis
 | `budgets` | id, categoryId (null = total), period (`YYYY-MM` sesuai tanggal mulai bulan), amount, autoRepeat, alerted80, alerted100 | id, period, \[period+categoryId\] |
 | `recurring` | id, template {type, amount, categoryId, walletId, toWalletId, note}, frequency (`daily`/`weekly`/`monthly`/`yearly`), interval, dayOfWeek, dayOfMonth, startDate, endDate, maxCount, mode (`auto`/`confirm`), paused, lastProcessedDate, createdAt | id, paused |
 | `reminders` | id, kind (`daily`/`bill`/`budget`/`backup`), refId, title, body, dueAt, status (`active`/`done`/`dismissed`), createdAt | id, status, dueAt |
-| `settings` | key, value (pasangan kunci-nilai: monthStartDay, theme, hideBalance, dailyReminderTime, pinHash, pinSalt, lastBackupAt, schemaVersion, onboarded, pushEnabled, pushClientId, lastSnapshotId) | key |
+| `settings` | key, value (pasangan kunci-nilai: monthStartDay, theme, hideBalance, dailyReminderTime, pinHash, pinSalt, lastBackupAt, schemaVersion, onboarded, pushEnabled, pushClientId, lastSnapshotId, unconfirmedBackup, pinInOldBackup) | key |
 | recurringOccurrences | id, recurringId, date (YYYY-MM-DD), status (pending/done/skipped), transactionId, amountOverride, createdAt, updatedAt | id, status, \[recurringId+date\] unik |
 
 ### 6.2 Aturan bisnis
@@ -447,11 +456,17 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Tagihan kartu Rp 1.000.000, lalu belanja dan refund Rp 300.000 di kategori yang sama setelah tanggal cetak → tagihannya tetap Rp 1.000.000.
 * [ ] Dompet dengan tanggal saldo awal besok tidak bisa disimpan; dompet seperti itu dari backup lama tetap pulih dan diberi peringatan.
 * [ ] Setelah menyimpan jadwal baru, satu kali "Kembali" membuka Lainnya.
+* [ ] Jadwal "Setiap 1,5 bulan" dan jadwal yang berakhir "Pada tanggal" tanpa tanggal ditolak dengan pesan, di browser dan bahasa mana pun.
 * [ ] Backup dari versi aplikasi yang lebih lama, termasuk yang berisi PIN, tetap bisa dipulihkan, dan PIN HP ini tidak berubah.
 * [ ] Saldo setiap dompet di pratinjau restore sama persis dengan saldo setelahnya, juga bila ada jadwal yang terlewat berbulan-bulan.
 * [ ] Restore yang gagal di tengah jalan tidak mengubah apa pun.
 * [ ] Menggabungkan file backup yang sama dua kali tidak mengubah apa pun pada kali kedua.
 * [ ] Setelah restore atau hapus semua data, "Pulihkan versi sebelumnya" mengembalikan data yang lama.
+* [ ] File backup berpassword yang dibagikan dari iPhone bisa dipulihkan lagi, dan hasilnya identik.
+* [ ] Dua file backup dari hari yang sama punya nama yang berbeda, dan setiap nama cocok dengan catatannya di pengelola password.
+* [ ] Password salah atau file yang isinya diubah menampilkan pesan yang jelas dan tidak mengubah apa pun.
+* [ ] Menutup menu berbagi tidak mengunduh apa pun, dan file yang sama bisa dibagikan lagi.
+* [ ] Pengingat backup tetap tampil setelah unduhan yang belum dikonfirmasi dengan "Sudah tersimpan".
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 
@@ -478,9 +493,11 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di fi
 
 | Risiko | Dampak | Mitigasi |
 | --- | --- | --- |
-| Browser menghapus data (clear cache, Safari menghapus data situs yang tidak dibuka lama) | Semua catatan hilang | `storage.persist()`, pengingat backup 30 hari, PWA terpasang di homescreen |
+| Browser menghapus data (clear cache, Safari menghapus data situs yang tidak dibuka lama) | Semua catatan hilang | `storage.persist()`, pengingat backup 7 hari, PWA terpasang di homescreen |
 | Notifikasi tidak muncul saat aplikasi tertutup | Reminder terlewat | Pusat reminder di aplikasi, export `.ics` ke kalender, server Web Push sejak rilis 1.0, cadangan alarm kalender harian |
 | Ganti HP | Data tidak ikut pindah | Backup JSON lalu restore di HP baru |
+| File backup dibuka orang lain | Semua transaksi terbaca | Password file backup (FR-9.7) |
+| Password file backup lupa | File itu tidak bisa dibuka lagi | Peringatan saat membuatnya, kolom yang dikenali pengelola password di HP |
 | Perhitungan tanggal dan zona waktu keliru | Chart dan saldo salah | Simpan tanggal lokal `YYYY-MM-DD`, uji unit untuk period.ts dan recurring.ts |
 | Transaksi rutin dobel | Saldo salah | Index unik \[recurringId+occurrenceDate\] |
 

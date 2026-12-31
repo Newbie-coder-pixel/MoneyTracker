@@ -1,8 +1,9 @@
 import { Check } from 'lucide-react'
-import { createElement, useState, type ReactNode } from 'react'
+import { createElement, useState, type ComponentProps, type ReactNode } from 'react'
 import { useT } from '../i18n/useT'
 import { PICKER_COLORS } from '../lib/palette'
 import { formatNumber, parseAmountInput } from '../lib/money'
+import { MAX_DATE, MIN_DATE } from '../lib/validation'
 import { ICONS } from './icons'
 import { Spinner } from './Spinner'
 import { useAsyncAction } from './useAsyncAction'
@@ -18,6 +19,14 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export const inputClass = 'mt-1.5 min-h-12 w-full rounded-xl border border-border bg-surface px-4 outline-none focus-visible:border-text'
+
+/**
+ * A day, from the phone's own picker. Not every picker keeps to the limits and a year can be
+ * typed, so whatever uses the date checks it again (`dateProblem`).
+ */
+export function DateInput(props: ComponentProps<'input'>) {
+  return <input type="date" min={MIN_DATE} max={MAX_DATE} {...props} />
+}
 
 /** Rupiah input that shows grouping while typing ("25.000"); negative allowed when `signed`. */
 export function AmountInput({ value, onChange, signed = false, id }: { value: number; onChange: (n: number) => void; signed?: boolean; id?: string }) {

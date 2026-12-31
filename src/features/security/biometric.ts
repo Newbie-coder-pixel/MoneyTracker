@@ -1,4 +1,5 @@
-import { creationOptions, isUserVerified, requestOptions, toBase64Url } from '../../lib/biometric'
+import { toBase64Url } from '../../lib/base64'
+import { creationOptions, isUserVerified, requestOptions } from '../../lib/biometric'
 
 const randomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length))
 

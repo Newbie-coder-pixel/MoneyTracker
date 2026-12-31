@@ -5,7 +5,7 @@ import { useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
 import { PageLoading } from '../../components/PageLoading'
-import { AmountInput, ConfirmButton, Field, inputClass } from '../../components/Pickers'
+import { AmountInput, ConfirmButton, DateInput, Field, inputClass } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
@@ -17,7 +17,7 @@ import { useBackTo } from '../../hooks/useBack'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { isoWeekday, parseDateKey, toDateKey } from '../../lib/dates'
 import { describeSchedule } from '../../lib/recurring'
-import { validateTransaction, ValidationError } from '../../lib/validation'
+import { parseWhole, scheduleProblem, validateTransaction, ValidationError } from '../../lib/validation'
 import { schedulePushUpdate } from '../../pwa/push'
 import { refreshReminders } from '../reminders/refresh'
 import { useT } from '../../i18n/useT'
@@ -39,6 +39,19 @@ export function RecurringFormPage() {
 
 const FREQUENCIES: Frequency[] = ['daily', 'weekly', 'monthly', 'yearly']
 
+/** Keeps what is typed. Not a number field: those change it, each browser in its own way ("1,5" became 15 in one, 1.5 in another). */
+function CountInput({ value, onChange, width }: { value: string; onChange: (typed: string) => void; width: string }) {
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={`min-h-12 rounded-xl border border-border bg-surface px-3 text-center outline-none focus-visible:border-text ${width}`}
+    />
+  )
+}
+
 function RecurringForm({ existing }: { existing?: Recurring }) {
   const backToList = useBackTo('/lainnya/rutin')
   const t = useT()
@@ -58,14 +71,14 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
   const [toWalletId, setToWalletId] = useState(existing?.template.toWalletId ?? '')
   const [note, setNote] = useState(existing?.template.note ?? '')
   const [frequency, setFrequency] = useState<Frequency>(existing?.frequency ?? 'monthly')
-  const [interval, setIntervalCount] = useState(existing?.interval ?? 1)
+  const [every, setEvery] = useState(String(existing?.interval ?? 1))
   const [dayOfWeek, setDayOfWeek] = useDefaulted(isoWeekday(start), existing?.dayOfWeek)
   const [dayOfMonth, setDayOfMonth] = useDefaulted(parseDateKey(start).day, existing?.dayOfMonth)
   const [monthOfYear, setMonthOfYear] = useDefaulted(parseDateKey(start).month, existing?.monthOfYear)
   const [startDate, setStartDate] = useDefaulted(start)
   const [endMode, setEndMode] = useState<'never' | 'date' | 'count'>(existing?.maxCount ? 'count' : existing?.endDate ? 'date' : 'never')
   const [endDate, setEndDate] = useState(existing?.endDate ?? '')
-  const [maxCount, setMaxCount] = useState(existing?.maxCount ?? 12)
+  const [times, setTimes] = useState(String(existing?.maxCount ?? 12))
   const [mode, setMode] = useState<Recurring['mode']>(existing?.mode ?? 'confirm')
   const [error, setError] = useState<string | null>(null)
 
@@ -76,6 +89,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
   const walletOptions = wallets.map((w) => ({ value: w.id, label: w.name, color: w.color }))
   // No silent default: a schedule filed under the wrong category skews every chart.
   const effectiveCategory = type === 'transfer' ? undefined : categoryId || undefined
+  const [interval, maxCount] = [parseWhole(every), parseWhole(times)]
   const schedule = {
     frequency,
     interval,
@@ -83,7 +97,8 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
     dayOfMonth: frequency === 'monthly' || frequency === 'yearly' ? dayOfMonth : undefined,
     monthOfYear: frequency === 'yearly' ? monthOfYear : undefined,
     startDate,
-    endDate: endMode === 'date' && endDate ? endDate : undefined,
+    // Still empty it can't be saved: that would be a schedule that never ends.
+    endDate: endMode === 'date' ? endDate : undefined,
     maxCount: endMode === 'count' ? maxCount : undefined,
   }
 
@@ -175,15 +190,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
             <SelectField<Frequency> label={m.frequency} value={frequency} onChange={setFrequency} options={FREQUENCIES.map((f) => ({ value: f, label: m.frequencies[f].label }))} />
             <Field label={m.every}>
               <div className="mt-1 flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={99}
-                  inputMode="numeric"
-                  value={interval}
-                  onChange={(e) => setIntervalCount(Math.max(1, Math.min(99, Number(e.target.value) || 1)))}
-                  className="min-h-12 w-16 rounded-xl border border-border bg-surface px-3 text-center outline-none focus-visible:border-text"
-                />
+                <CountInput value={every} onChange={setEvery} width="w-16" />
                 <span className="text-text-muted">{m.frequencies[frequency].unit(interval)}</span>
               </div>
             </Field>
@@ -209,7 +216,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
           )}
 
           <Field label={m.start} hint={!existing && startDate < today ? m.backfillHint : undefined}>
-            <input type="date" value={startDate} onChange={(e) => e.target.value && setStartDate(e.target.value)} className={inputClass} />
+            <DateInput value={startDate} onChange={(e) => e.target.value && setStartDate(e.target.value)} className={inputClass} />
           </Field>
 
           <SelectField<typeof endMode>
@@ -222,22 +229,14 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
               { value: 'count', label: m.afterCount },
             ]}
           />
-          {endMode === 'date' && <input type="date" aria-label={m.endDate} value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} />}
+          {endMode === 'date' && <DateInput aria-label={m.endDate} value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} />}
           {endMode === 'count' && (
             <label className="flex items-center gap-2 text-sm">
-              <input
-                type="number"
-                min={1}
-                max={999}
-                inputMode="numeric"
-                value={maxCount}
-                onChange={(e) => setMaxCount(Math.max(1, Math.min(999, Number(e.target.value) || 1)))}
-                className="min-h-12 w-20 rounded-xl border border-border bg-surface px-3 text-center outline-none focus-visible:border-text"
-              />
+              <CountInput value={times} onChange={setTimes} width="w-20" />
               {m.times(maxCount)}
             </label>
           )}
-          <p className="text-sm font-medium text-accent">{describeSchedule(schedule)}</p>
+          {!scheduleProblem(schedule) && <p className="text-sm font-medium text-accent">{describeSchedule(schedule)}</p>}
         </section>
 
         <fieldset className="space-y-2">

@@ -5,8 +5,9 @@ import { Link, useSearchParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
 import { EmptyState } from '../../components/EmptyState'
+import { ErrorNote } from '../../components/ErrorNote'
 import { PageLoading } from '../../components/PageLoading'
-import { inputClass } from '../../components/Pickers'
+import { DateInput, inputClass } from '../../components/Pickers'
 import { Sheet } from '../../components/Sheet'
 import { useCategories, useCategoryMap, useWalletMap, useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
@@ -21,6 +22,7 @@ import { advancedFilterCount, filterFromParams, filterToParams, filterTransactio
 import { formatNumber, formatRupiah, formatSignedRupiah, parseAmountInput } from '../../lib/money'
 import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, scheduledStart, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { summarizeRange, type RangeSummary } from '../../lib/periodSummary'
+import { dateProblem } from '../../lib/validation'
 import { sumFlows } from '../../lib/stats'
 import { computeBalances, totalBalance } from '../../lib/balance'
 import { summaryText, type SummaryText } from './summaryText'
@@ -443,6 +445,7 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
   const categories = useCategories() ?? []
   const wallets = useWallets() ?? []
   const [draft, setDraft] = useState(filter)
+  const [error, setError] = useState<string | null>(null)
   const t = useT()
   // The labels are small caps; the controls inside them go back to body text.
   const field = `${inputClass} text-base font-normal tracking-normal text-text normal-case`
@@ -452,11 +455,11 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
       <div className="grid grid-cols-2 gap-2">
         <label className="label-caps">
           {t.history.fromDate}
-          <input type="date" value={draft.from ?? ''} onChange={(e) => setDraft({ ...draft, from: e.target.value || undefined })} className={field} />
+          <DateInput value={draft.from ?? ''} onChange={(e) => setDraft({ ...draft, from: e.target.value || undefined })} className={field} />
         </label>
         <label className="label-caps">
           {t.history.toDate}
-          <input type="date" value={draft.to ?? ''} onChange={(e) => setDraft({ ...draft, to: e.target.value || undefined })} className={field} />
+          <DateInput value={draft.to ?? ''} onChange={(e) => setDraft({ ...draft, to: e.target.value || undefined })} className={field} />
         </label>
       </div>
       <SelectField
@@ -502,6 +505,7 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
           />
         </label>
       </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -516,6 +520,8 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
         <button
           type="button"
           onClick={() => {
+            const problem = dateProblem(draft.from, draft.to)
+            if (problem) return setError(problem)
             onApply(draft)
             onClose()
           }}

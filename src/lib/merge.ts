@@ -42,12 +42,14 @@ function withMissing<T extends object>(table: BackupTable, mine: T[], theirs: T[
 
 /**
  * The backup's transactions this phone doesn't have. One that came from a schedule is also
- * here already when the phone recorded that date itself, under another id. An admin fee goes
- * with its transfer: editing a transfer gives its fee a new id, so the fee's own id says nothing.
+ * here already when the phone recorded that date itself, under another id, and is left out when
+ * that date was skipped here. An admin fee goes with its transfer: editing a transfer gives its
+ * fee a new id, so the fee's own id says nothing.
  */
-function missingTransactions(phone: Transaction[], backup: Transaction[]): Transaction[] {
+function missingTransactions(phone: AppData, backup: Transaction[]): Transaction[] {
   const keysOf = ({ id, recurringId, occurrenceDate }: Transaction) => (recurringId && occurrenceDate ? [id, occurrenceKey(recurringId, occurrenceDate)] : [id])
-  const here = new Set(phone.flatMap(keysOf))
+  const skipped = phone.recurringOccurrences.filter((o) => o.status === 'skipped').map((o) => occurrenceKey(o.recurringId, o.date))
+  const here = new Set([...phone.transactions.flatMap(keysOf), ...skipped])
   const isHere = (tx: Transaction) => keysOf(tx).some((key) => here.has(key))
   const theirs = new Map(backup.map((tx) => [tx.id, tx]))
   return backup.filter((tx) => {
@@ -102,7 +104,7 @@ export function mergeData(phone: AppData, backup: AppData, choices: OpeningChoic
   return {
     wallets: withMissing('wallets', phone.wallets.map((w) => (chosen.has(w.id) ? { ...w, ...chosen.get(w.id) } : w)), backup.wallets),
     categories: withMissing('categories', phone.categories, backup.categories),
-    transactions: [...phone.transactions, ...missingTransactions(phone.transactions, backup.transactions)],
+    transactions: [...phone.transactions, ...missingTransactions(phone, backup.transactions)],
     budgets: withMissing('budgets', phone.budgets, backup.budgets),
     recurring: withMissing('recurring', phone.recurring, backup.recurring),
     recurringOccurrences: withMissing('recurringOccurrences', settledOccurrences(phone.recurringOccurrences, backup.recurringOccurrences), backup.recurringOccurrences),

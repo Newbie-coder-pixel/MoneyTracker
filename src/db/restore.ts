@@ -1,4 +1,4 @@
-import { BACKUP_TABLES, isDeviceOnly, withoutDeviceSettings, type AppData } from '../lib/backup'
+import { BACKUP_TABLES, isDeviceOnly, withoutDeviceSettings, type AppData, type BackupFile } from '../lib/backup'
 import { computeBalances } from '../lib/balance'
 import { budgetsForNewPeriod } from '../lib/budget'
 import { todayKey } from '../lib/dates'
@@ -6,6 +6,7 @@ import { mergeData, openingConflicts, type Opening, type OpeningChoice, type Ope
 import { monthPeriodOf, periodConfig } from '../lib/period'
 import { catchUp } from '../lib/recurring'
 import { totalsOf, type Totals } from '../lib/totals'
+import { markBackedUp } from './backup'
 import { newId } from './ids'
 import { db } from './schema'
 import { defaultCategories, ensureSeeded } from './seed'
@@ -17,7 +18,7 @@ import { ADMIN_FEE_CATEGORY_ID, type DateKey, type SettingKey } from './types'
 export type RestoreMode = Exclude<SnapshotReason, 'delete'>
 
 /** What gets restored: a checked backup file, or an earlier version with its number. */
-export interface RestoreSource {
+export interface RestoreSource extends Partial<Pick<BackupFile, 'exportedAt' | 'unchecked'>> {
   data: AppData
   snapshotId?: number
 }
@@ -53,7 +54,7 @@ export interface RestorePreview {
   }
 }
 
-/** "Biaya Admin" can be deleted while nothing uses it, but the next transfer fee is still filed there. Such a backup gets it back. */
+/** Older versions could delete "Biaya Admin" while nothing used it, but the next transfer fee was still filed there. Such a backup gets it back. */
 function withFeeCategory(data: AppData): AppData {
   const isFee = (row: { categoryId?: string }) => row.categoryId === ADMIN_FEE_CATEGORY_ID
   const usesFee = data.transactions.some(isFee) || data.budgets.some(isFee) || data.recurring.some((r) => isFee(r.template))
@@ -161,6 +162,12 @@ export async function applyRestore(source: RestoreSource, preview: RestorePrevie
       await db.settings.bulkPut(ofThisPhone)
       // Data from before onboarding was finished shouldn't send the user back to it.
       await setSetting('onboarded', true)
+      // This phone now has what is in the file, so that file is its last backup.
+      if (mode === 'replace') await markBackedUp(source)
+      // A download from before this has other data in it.
+      if (mode !== 'merge') await setSetting('unconfirmedBackup', undefined)
+      // Older versions put the PIN in the file, and a PIN is guessed from its hash in no time.
+      if (source.data.settings.some((row) => row.key === 'pinHash')) await setSetting('pinInOldBackup', true)
     },
     source.snapshotId,
   )

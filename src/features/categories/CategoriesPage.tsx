@@ -11,7 +11,7 @@ import { Sheet } from '../../components/Sheet'
 import { showToast } from '../../components/toast'
 import { archiveCategory, canDeleteCategory, deleteCategory, isOtherCategory, saveCategory, setCategoryOrder } from '../../db/categories'
 import { useCategories } from '../../db/hooks'
-import type { Category, CategoryKind } from '../../db/types'
+import { ADMIN_FEE_CATEGORY_ID, type Category, type CategoryKind } from '../../db/types'
 import { PICKER_COLORS } from '../../lib/palette'
 import { useT } from '../../i18n/useT'
 import { applyOrder, moveId, sameOrder } from './order'
@@ -198,7 +198,7 @@ function CategoryForm({ kind, existing, onDone }: { kind: CategoryKind; existing
               className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
             />
           ) : (
-            <p className="self-center text-xs text-text-muted">{m.usedOnlyArchive}</p>
+            <p className="self-center text-xs text-text-muted">{existing.id === ADMIN_FEE_CATEGORY_ID ? m.feeOnlyArchive : m.usedOnlyArchive}</p>
           )}
         </div>
       )}

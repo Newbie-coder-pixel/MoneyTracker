@@ -5,7 +5,7 @@ import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
 import { PageLoading } from '../../components/PageLoading'
 import { IconBadge } from '../../components/IconBadge'
-import { AmountInput, ColorPicker, Field, IconPicker, inputClass } from '../../components/Pickers'
+import { AmountInput, ColorPicker, DateInput, Field, IconPicker, inputClass } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
@@ -129,7 +129,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
 
         <div className="space-y-2">
           <Field label={m.initialDate} hint={m.initialDateHint}>
-            <input type="date" value={initialDate} max={today} onChange={(e) => e.target.value && setInitialDate(e.target.value)} className={inputClass} />
+            <DateInput value={initialDate} max={today} onChange={(e) => e.target.value && setInitialDate(e.target.value)} className={inputClass} />
           </Field>
           {/* Not every phone's date picker keeps to the limit, and an older version had none. */}
           {initialDate > today && <WarningNote>{m.futureOpeningForm}</WarningNote>}

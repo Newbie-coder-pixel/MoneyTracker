@@ -1,7 +1,7 @@
 import { addDays, todayKey } from '../lib/dates'
 import { catchUp, isBehind, transactionFromTemplate } from '../lib/recurring'
 import { serial } from '../lib/serial'
-import { ValidationError } from '../lib/validation'
+import { scheduleProblem, ValidationError } from '../lib/validation'
 import { checkBudgets } from './budgets'
 import { newId } from './ids'
 import { db } from './schema'
@@ -70,12 +70,12 @@ export type RecurringDraft = Omit<Recurring, 'id' | 'createdAt' | 'lastProcessed
 
 /**
  * Creating starts processing from startDate. Editing only affects future
- * occurrences; recorded transactions stay as they were (FR-7.8). An archived
- * wallet is rejected with a ValidationError.
+ * occurrences; recorded transactions stay as they were (FR-7.8). An impossible
+ * schedule or an archived wallet is rejected with a ValidationError.
  */
 export async function saveRecurring(draft: RecurringDraft, existingId?: string): Promise<string> {
-  const blocker = await walletBlocker(draft.template)
-  if (blocker) throw new ValidationError(blocker)
+  const problem = scheduleProblem(draft) ?? (await walletBlocker(draft.template))
+  if (problem) throw new ValidationError(problem)
   if (existingId) {
     await db.recurring.update(existingId, { ...draft })
     return existingId

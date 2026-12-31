@@ -170,6 +170,8 @@ export interface Settings {
   /** WebAuthn credential id (base64url) for Face ID / fingerprint unlock; only used while a PIN is set. */
   biometricCredentialId?: string
   lastBackupAt?: number
+  /** The `exportedAt` of the last downloaded backup, as long as nobody said it is saved. It outlives the PIN lock and a restart (FR-9.4). */
+  unconfirmedBackup?: string
   /** Backup banner hidden until this epoch ms ("Nanti saja"). */
   backupSnoozedUntil?: number
   onboarded: boolean
@@ -185,6 +187,8 @@ export interface Settings {
   installHintDismissed?: boolean
   /** The snapshot saved for the last restore or delete-all that went through (db/snapshots.ts). */
   lastSnapshotId?: number
+  /** A file of an older version was restored, and it still has a PIN in it. Beranda says so until that is closed (FR-9.2). */
+  pinInOldBackup?: boolean
 }
 
 export type SettingKey = keyof Settings

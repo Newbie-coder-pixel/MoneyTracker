@@ -47,4 +47,4 @@ Server push hanya menyimpan: subscription anonim, jam pengingat, zona waktu, tan
 
 ## Data & backup
 
-Tidak ada akun atau cloud. Gunakan **Lainnya → Backup & Ekspor** untuk menyimpan file backup `.json` secara rutin (aplikasi mengingatkan setiap 30 hari) dan untuk memindahkan data ke HP baru. PIN tidak ikut di file backup. Sebelum restore atau hapus semua data, aplikasi menyimpan versi sebelumnya di HP (paling banyak 3), tetapi versi itu ikut hilang bila data situs dihapus, jadi bukan pengganti file backup.
+Tidak ada akun atau cloud. Gunakan **Lainnya → Backup & Ekspor** untuk membagikan atau mengunduh file backup `.json` secara rutin (aplikasi mengingatkan setelah 7 hari) dan untuk memindahkan data ke HP baru. File itu bisa diberi password; aplikasi tidak menyimpannya, jadi file yang password-nya lupa tidak bisa dibuka lagi. PIN tidak ikut di file backup. Sebelum restore atau hapus semua data, aplikasi menyimpan versi sebelumnya di HP (paling banyak 3), tetapi versi itu ikut hilang bila data situs dihapus, jadi bukan pengganti file backup.

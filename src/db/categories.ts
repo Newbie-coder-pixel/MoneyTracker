@@ -2,7 +2,7 @@ import { PICKER_COLORS } from '../lib/palette'
 import { t } from '../i18n'
 import { newId } from './ids'
 import { db } from './schema'
-import type { Category, CategoryKind } from './types'
+import { ADMIN_FEE_CATEGORY_ID, type Category, type CategoryKind } from './types'
 
 export type CategoryDraft = Pick<Category, 'name' | 'kind' | 'icon' | 'color'>
 
@@ -62,14 +62,17 @@ export async function archiveCategory(id: string, archived: boolean): Promise<vo
   await db.categories.update(id, { archived })
 }
 
-/** Only unused categories can be deleted; used ones are archived instead (FR-2.5). */
+/**
+ * Only unused categories can be deleted; used ones are archived instead (FR-2.5). "Biaya Admin"
+ * counts as used from the start: every transfer fee is filed there (FR-2.6).
+ */
 export async function canDeleteCategory(id: string): Promise<boolean> {
   const category = await db.categories.get(id)
-  return !!category && !isOtherCategory(category) && !(await isUsed(id))
+  return !!category && !isOtherCategory(category) && id !== ADMIN_FEE_CATEGORY_ID && !(await isUsed(id))
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  if (!(await canDeleteCategory(id))) throw new Error(t().errors.categoryInUse)
+  if (!(await canDeleteCategory(id))) throw new Error(id === ADMIN_FEE_CATEGORY_ID ? t().categories.feeOnlyArchive : t().errors.categoryInUse)
   await db.transaction('rw', db.categories, db.budgets, async () => {
     await db.budgets.filter((b) => b.categoryId === id).delete()
     await db.categories.delete(id)

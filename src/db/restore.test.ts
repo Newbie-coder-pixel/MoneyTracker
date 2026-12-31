@@ -5,7 +5,8 @@ import { BACKUP_TABLES, checkBackup, type BackupFile } from '../lib/backup'
 import { computeBalances } from '../lib/balance'
 import type { OpeningChoices } from '../lib/merge'
 import { totalsOf } from '../lib/totals'
-import { exportBackup, readAllData } from './backup'
+import { openBackupFile, prepareBackup, readBackupFile } from '../features/backup/backupFile'
+import { exportBackup, markBackedUp, readAllData } from './backup'
 import { setBudget } from './budgets'
 import { processRecurring } from './recurring'
 import { applyRestore, deleteAllData, planRestore, type RestoreMode, type RestorePreview, type RestoreSource } from './restore'
@@ -112,6 +113,27 @@ describe('the PIN', () => {
     expect(await pin()).toEqual([undefined, undefined])
   })
 
+  it('is still in a file of an older version, so restoring one leaves a note to replace that file', async () => {
+    const note = async () => (await getSettings()).pinInOldBackup
+    const file = await backup()
+    await restore(file, 'replace')
+    expect(await note()).toBeUndefined()
+
+    file.data.settings.push({ key: 'pinHash', value: 'old' }, { key: 'pinSalt', value: 'old' })
+    await restore(file, 'replace')
+    expect(await note()).toBe(true)
+    // The note is about this phone's file: the next backup doesn't have it, nor bring it back.
+    const next = await backup()
+    expect(next.data.settings.map((row) => row.key)).not.toContain('pinInOldBackup')
+    await setSetting('pinInOldBackup', undefined)
+    await restore(next, 'replace')
+    expect(await note()).toBeUndefined()
+
+    await db.transactions.add(tx({}))
+    await restore(file, 'merge')
+    expect(await note()).toBe(true)
+  })
+
   it.each([true, false])('is removed by "Hapus semua data" (earlier versions too: %s)', async (snapshotsToo) => {
     await setSetting('pinHash', 'new')
     await setSetting('pinSalt', 'new')
@@ -202,6 +224,38 @@ describe('merge', () => {
     await restore(file, 'merge')
     expect(await db.transactions.count()).toBe(1)
     expect(await db.settings.get('lastBackupAt')).toBeUndefined()
+  })
+})
+
+describe('the last backup after "Ganti semua data" (FR-9.4)', () => {
+  const lastBackupAt = async () => (await getSettings()).lastBackupAt
+  /** A backup made on 10 December, on a phone whose last backup before it was on the 1st. */
+  async function december10(): Promise<BackupFile> {
+    setToday('2026-12-10')
+    await setSetting('lastBackupAt', Date.parse('2026-12-01'))
+    const file = await backup()
+    setToday(TODAY)
+    await setSetting('lastBackupAt', Date.now())
+    return file
+  }
+
+  it('is the file itself, not what was known when it was made', async () => {
+    const file = await december10()
+    await restore(file, 'replace')
+    expect(await lastBackupAt()).toBe(new Date('2026-12-10T10:00:00').getTime())
+  })
+
+  it('is not in the future when the other phone was ahead, or the reminder would stay away until then', async () => {
+    await restore({ ...(await december10()), exportedAt: '2031-01-01T00:00:00.000Z' }, 'replace')
+    expect(await lastBackupAt()).toBe(Date.now())
+  })
+
+  it.each([
+    ['an emergency copy, which does not count', { unchecked: true as const }],
+    ['a file without a date', { exportedAt: '' }],
+  ])('is the one its data knows of for %s', async (_case, over) => {
+    await restore({ ...(await december10()), ...over }, 'replace')
+    expect(await lastBackupAt()).toBe(Date.parse('2026-12-01'))
   })
 })
 
@@ -386,7 +440,16 @@ describe('an old backup', () => {
   })
 })
 
-it('backup, delete all, restore: the wallets, balances, budgets and schedules are identical', async () => {
+/** Makes a backup file, forgets everything about it, and gets the backup back from the file alone. */
+async function throughFile(password: string | null): Promise<BackupFile> {
+  const { file } = await prepareBackup(await backup(), 'backup.json', password)
+  const content = await readBackupFile(new Blob([await file.text()]))
+  const check = content.kind === 'protected' && password ? await openBackupFile(content.content, password) : content.kind === 'backup' && !password && { ok: true as const, file: content.file }
+  if (!check || !check.ok) throw new Error('Not the kind of file that was asked for')
+  return check.file
+}
+
+it.each([null, 'kucing oren 77 '])('backup, delete all, restore: the wallets, balances, budgets and schedules are identical (password: %s)', async (password) => {
   await db.wallets.bulkAdd([
     { ...bca, id: 'old', name: 'Lama', initialBalance: 0, archived: true, order: 3 },
     { ...bca, id: 'later', name: 'Nanti', initialBalance: 700_000, initialDate: '2027-06-01', order: 4 },
@@ -409,7 +472,7 @@ it('backup, delete all, restore: the wallets, balances, budgets and schedules ar
   const saved = async () => ({ wallets: await db.wallets.toArray(), budgets: await db.budgets.toArray(), recurring: await db.recurring.toArray(), occurrences: await db.recurringOccurrences.toArray(), transactions: await db.transactions.toArray(), balances: await balances() })
   const before = await saved()
 
-  const file = await backup()
+  const file = await throughFile(password)
   await deleteAllData({ snapshotsToo: true })
   expect(await db.transactions.count()).toBe(0)
   expect((await getSettings()).onboarded).toBe(false)
@@ -427,7 +490,47 @@ it('names the broken row instead of making a backup that cannot be restored', as
   expect(await exportBackup()).toMatchObject({ ok: false, broken: { table: 'transactions', field: 'missingWallet', row: { id: 'tx' } } })
   expect(await db.settings.get('lastBackupAt')).toBeUndefined()
   await db.transactions.delete('tx')
+  expect(checkBackup(await backup(), SCHEMA_VERSION).ok).toBe(true)
+})
+
+it('counts a backup only once the file is known to be saved, from the moment it was made (FR-9.4)', async () => {
+  setToday('2026-12-29')
   const file = await backup()
-  expect(checkBackup(file, SCHEMA_VERSION).ok).toBe(true)
-  expect((await getSettings()).lastBackupAt).toBe(Date.now())
+  setToday(TODAY)
+  expect((await getSettings()).lastBackupAt).toBeUndefined()
+  await markBackedUp(file)
+  expect((await getSettings()).lastBackupAt).toBe(new Date('2026-12-29T10:00:00').getTime())
+})
+
+describe('a downloaded backup that nobody has confirmed yet (FR-9.4)', () => {
+  const made = '2026-12-29T03:00:00.000Z'
+  const state = async () => {
+    const { lastBackupAt, unconfirmedBackup } = await getSettings()
+    return [lastBackupAt, unconfirmedBackup]
+  }
+  beforeEach(() => setSetting('unconfirmedBackup', made))
+
+  it('is known to this phone only, until it or a newer one counts', async () => {
+    const file = await backup()
+    expect(file.data.settings.map((row) => row.key)).not.toContain('unconfirmedBackup')
+    expect(await state()).toEqual([undefined, made])
+    await markBackedUp({ exportedAt: made })
+    expect(await state()).toEqual([Date.parse(made), undefined])
+
+    await setSetting('unconfirmedBackup', made)
+    await markBackedUp(file)
+    expect(await state()).toEqual([Date.now(), undefined])
+  })
+
+  it('says nothing any more once other data has taken the place of what is in it', async () => {
+    const file = await backup()
+    // Merging only adds to this phone's data.
+    await restore(file, 'merge')
+    expect(await state()).toEqual([undefined, made])
+    await restore({ data: file.data }, 'version')
+    expect(await state()).toEqual([undefined, undefined])
+    await setSetting('unconfirmedBackup', made)
+    await restore({ ...file, unchecked: true }, 'replace')
+    expect(await state()).toEqual([undefined, undefined])
+  })
 })

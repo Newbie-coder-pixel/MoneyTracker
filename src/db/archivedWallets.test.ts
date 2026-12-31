@@ -77,7 +77,7 @@ describe('archiving a wallet (FR-3.8)', () => {
 
   it('is blocked while a "Terjadwal" transaction will still change its balance', async () => {
     const tx = { type: 'transfer' as const, amount: 50_000, walletId: 'cash', toWalletId: 'bca', time: '12:00', note: '' }
-    const { id } = await saveTransaction({ ...tx, date: '2999-10-05' })
+    const { id } = await saveTransaction({ ...tx, date: '2099-10-05' })
     expect(await archiveBlocker('bca')).toContain('5 Okt')
     await db.transactions.delete(id)
     expect(await archiveBlocker('bca')).toBeNull()

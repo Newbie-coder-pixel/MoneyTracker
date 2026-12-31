@@ -3,7 +3,7 @@ import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backupAgeDays, BACKUP_REMINDER_DAYS, checkBackup, type BackupFile } from '../lib/backup'
 import { totalsOf } from '../lib/totals'
-import { exportAsIs, exportBackup, readAllData } from './backup'
+import { exportAsIs, exportBackup, markBackedUp, readAllData } from './backup'
 import { checkBudgets } from './budgets'
 import { PREMIGRATION_DB } from './migrationBackup'
 import { processRecurring } from './recurring'
@@ -96,10 +96,11 @@ describe('a snapshot', () => {
     expect(await reminder()).toEqual(due)
     await restore(await version(2))
     expect(await reminder()).toEqual(due)
-    // Nor does an emergency copy, which may not restore. Only a real backup does.
-    await exportAsIs()
+    // Nor does an emergency copy, which may not restore, or a backup that never left the app.
+    await markBackedUp(await exportAsIs())
+    const check = await exportBackup()
     expect(await reminder()).toEqual(due)
-    await exportBackup()
+    if (check.ok) await markBackedUp(check.file)
     expect(await reminder()).toEqual([Date.now(), undefined, false])
   })
 

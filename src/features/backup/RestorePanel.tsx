@@ -6,19 +6,21 @@ import { beginProgress } from '../../components/progress'
 import { Spinner } from '../../components/Spinner'
 import { useDelayed } from '../../components/useDelayed'
 import type { RestoreMode } from '../../db/restore'
-import { SCHEMA_VERSION } from '../../db/schema'
 import { rich } from '../../i18n/rich'
 import { useT } from '../../i18n/useT'
-import { checkBackup, type BackupFile } from '../../lib/backup'
 import { formatDateTime } from '../../lib/dates'
+import { openBackupFile, readBackupFile, type FileContent } from './backupFile'
+import { OpenPasswordForm } from './PasswordForms'
 import { RestoreReview } from './RestoreReview'
 
-/** Pick a backup file → check it → choose how → compare and restore (FR-9.2). */
+/** The picked file and its name. Another one takes its place, also while this one is being opened. */
+type Picked = FileContent & { name: string }
+
+/** Pick a backup file → its password if it has one (FR-9.7) → check it → choose how → compare and restore (FR-9.2). */
 export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: () => void; allowMerge?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
-  const [file, setFile] = useState<BackupFile | null>(null)
+  const [picked, setPicked] = useState<Picked | null>(null)
   const [mode, setMode] = useState<RestoreMode>('replace')
-  const [error, setError] = useState<string | null>(null)
   // A big backup file takes a moment to read and check.
   const [reading, setReading] = useState(false)
   const readingSpinner = useDelayed(reading)
@@ -26,21 +28,24 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
   const m = t.backup
 
   const pick = async (f: File | undefined) => {
-    setError(null)
-    setFile(null)
+    setPicked(null)
     if (!f) return
     setReading(true)
     const end = beginProgress()
     try {
-      const check = checkBackup(JSON.parse(await f.text()), SCHEMA_VERSION)
-      if (check.ok) setFile(check.file)
-      else setError(check.error)
+      setPicked({ ...(await readBackupFile(f)), name: f.name })
     } catch {
-      setError(m.unreadable)
+      setPicked({ kind: 'error', error: m.unreadable, name: f.name })
     } finally {
       setReading(false)
       end()
     }
+  }
+
+  const open = async (locked: Picked & { kind: 'protected' }, password: string) => {
+    const check = await openBackupFile(locked.content, password)
+    const opened: Picked = { ...(check.ok ? { kind: 'backup', file: check.file } : { kind: 'error', error: check.error }), name: locked.name }
+    setPicked((now) => (now === locked ? opened : now))
   }
 
   return (
@@ -56,10 +61,15 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
         {readingSpinner ? <Spinner /> : <FileUp className="size-5" aria-hidden="true" />} {m.pickFile}
       </button>
       <p className="text-xs text-text-muted">{m.pinHint}</p>
-      {error && <ErrorNote>{error}</ErrorNote>}
-      {file && (
+      {picked?.kind === 'error' && <ErrorNote>{picked.error}</ErrorNote>}
+      {picked?.kind === 'protected' && (
+        <div className="border-t border-border pt-4">
+          <OpenPasswordForm fileName={picked.name} onOpen={(password) => open(picked, password)} />
+        </div>
+      )}
+      {picked?.kind === 'backup' && (
         <div className="space-y-4 border-t border-border pt-4 text-sm">
-          <p>{rich(m.backupDate, { date: <b>{formatDateTime(file.exportedAt)}</b> })}</p>
+          <p>{rich(m.backupDate, { date: <b>{formatDateTime(picked.file.exportedAt)}</b> })}</p>
           {allowMerge && (
             <HintedRadios
               legend={m.howToRestore}
@@ -71,7 +81,7 @@ export function RestorePanel({ onRestored, allowMerge = true }: { onRestored: ()
               ]}
             />
           )}
-          <RestoreReview key={mode} source={file} mode={mode} onRestored={onRestored} />
+          <RestoreReview key={mode} source={picked.file} mode={mode} onRestored={onRestored} />
         </div>
       )}
     </div>

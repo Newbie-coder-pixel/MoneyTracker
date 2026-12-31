@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import type { BackupFile } from './backup'
+import { fromBase64Url, toBase64Url } from './base64'
+import { CannotOpenError, checkProtected, ITERATIONS, MAX_ITERATIONS, openProtected, passwordProblem, protectBackup } from './protectedBackup'
+
+const PASSWORD = 'kucing oren 77'
+const backup = {
+  app: 'money-tracker',
+  schemaVersion: 1,
+  exportedAt: '2026-12-30T03:00:00.000Z',
+  // The note ends in half an emoji, which can't be written as UTF-8 by itself.
+  data: { wallets: [{ id: 'bca', name: 'Tabungan Rahasia', initialBalance: 5_123_456 }], transactions: [{ note: 'Kado 🎁 café \ud83d' }] },
+} as unknown as BackupFile
+
+type Json = Record<string, unknown>
+/** A protected backup the way it comes back from its file. */
+const saved = async (password = PASSWORD): Promise<Json> => JSON.parse(JSON.stringify(await protectBackup(backup, password)))
+const open = async (json: Json, password = PASSWORD) => {
+  const check = checkProtected(json)
+  if (!check?.ok) throw new Error(check?.error ?? 'Not a protected backup')
+  return openProtected(check.content, password)
+}
+
+describe('a protected backup', () => {
+  it('opens with its password and is exactly what was put in', async () => {
+    expect(await open(await saved())).toEqual(backup)
+  })
+
+  it('has nothing outside the encryption but what is needed to open it', async () => {
+    const json = await saved()
+    expect(Object.keys(json).sort()).toEqual(['app', 'content', 'iterations', 'iv', 'protected', 'salt'])
+    const text = JSON.stringify(json)
+    for (const secret of ['Tabungan', 'Rahasia', '5123456', '2026-12-30', 'exportedAt', 'schemaVersion', PASSWORD, 'kucing']) expect(text).not.toContain(secret)
+  })
+
+  it('gets a new salt and IV every time, and a key that takes long to guess', async () => {
+    const [one, two] = [await saved(), await saved()]
+    for (const field of ['salt', 'iv', 'content']) expect(one[field]).not.toBe(two[field])
+    expect(fromBase64Url(one.salt as string)).toHaveLength(16)
+    expect(fromBase64Url(one.iv as string)).toHaveLength(12)
+    expect(one.iterations).toBe(ITERATIONS)
+    expect(ITERATIONS).toBeGreaterThanOrEqual(600_000)
+  })
+
+  it('stays closed for any other password', async () => {
+    const json = await saved()
+    for (const wrong of ['kucing oren 78', 'Kucing oren 77', 'kucing oren 77 ', ' kucing oren 77', 'kucingoren77', '']) await expect(open(json, wrong)).rejects.toThrow(CannotOpenError)
+  })
+
+  it('stays closed when anything in the file was changed', async () => {
+    const json = await saved()
+    const flip = (field: string, at: number) => {
+      const bytes = fromBase64Url(json[field] as string)
+      bytes[at < 0 ? bytes.length + at : at] ^= 1
+      return { ...json, [field]: toBase64Url(bytes) }
+    }
+    const changed = [flip('content', 0), flip('content', 200), flip('content', -1), flip('salt', 0), flip('iv', 0), { ...json, iterations: ITERATIONS + 1 }, { ...json, content: (json.content as string).slice(0, -40) }]
+    for (const file of changed) await expect(open(file)).rejects.toThrow('Password salah, atau filenya rusak')
+    expect(await open(json)).toEqual(backup)
+  })
+
+  it('takes an accented letter typed as one character or as two, and keeps a space at the end', async () => {
+    const [oneCharacter, twoCharacters] = ['kopi caf\u00e9 1 ', 'kopi cafe\u0301 1 ']
+    for (const [made, typed] of [[oneCharacter, twoCharacters], [twoCharacters, oneCharacter]]) {
+      const json = await saved(made)
+      expect(await open(json, made)).toEqual(backup)
+      expect(await open(json, typed)).toEqual(backup)
+      for (const other of [typed.trimEnd(), 'kopi cafe 1 ']) await expect(open(json, other)).rejects.toThrow(CannotOpenError)
+    }
+  })
+})
+
+describe('checkProtected', () => {
+  it('leaves every other file to the normal check', () => {
+    for (const json of [backup, null, [], 'x', {}, { app: 'lain', protected: 1 }]) expect(checkProtected(json)).toBeUndefined()
+  })
+
+  it('refuses a file that asks for more work than this app ever does, before doing any of it', async () => {
+    const json = await saved()
+    const damaged = { ok: false, error: expect.stringContaining('rusak') }
+    for (const iterations of [MAX_ITERATIONS + 1, 1e15, 0, -1, 600_000.5, '600000', null]) expect(checkProtected({ ...json, iterations })).toEqual(damaged)
+    // Every file says how much it takes, so it still opens once new ones take more.
+    for (const iterations of [1, ITERATIONS - 1, MAX_ITERATIONS]) expect(checkProtected({ ...json, iterations })).toMatchObject({ ok: true })
+  })
+
+  it('refuses a damaged file without asking for its password, and one of a newer app with the reason', async () => {
+    const json = await saved()
+    const damaged = { ok: false, error: expect.stringContaining('rusak') }
+    for (const field of ['salt', 'iv', 'content']) for (const value of [undefined, '', 5, 'bukan base64!']) expect(checkProtected({ ...json, [field]: value })).toEqual(damaged)
+    for (const version of [0, '1', null]) expect(checkProtected({ ...json, protected: version })).toEqual(damaged)
+    expect(checkProtected({ ...json, protected: 2 })).toEqual({ ok: false, error: expect.stringContaining('versi aplikasi yang lebih baru') })
+  })
+})
+
+describe('passwordProblem', () => {
+  it('needs 8 characters, however they are stored, and the same twice', () => {
+    expect(passwordProblem('1234567', '1234567')).toBe('Password minimal 8 karakter.')
+    expect(passwordProblem('12345678', '12345678')).toBeNull()
+    expect(passwordProblem('       8', '       8')).toBeNull()
+    // Seven letters, although one of them is stored as two characters; and four that take up eight.
+    expect(passwordProblem('kaféku1'.normalize('NFD'), 'kaféku1'.normalize('NFD'))).toBe('Password minimal 8 karakter.')
+    expect(passwordProblem('🐈🐈🐈🐈', '🐈🐈🐈🐈')).toBe('Password minimal 8 karakter.')
+    expect(passwordProblem('12345678', '12345678 ')).toBe('Kedua password tidak sama.')
+    expect(passwordProblem('kaféku12'.normalize('NFC'), 'kaféku12'.normalize('NFD'))).toBeNull()
+  })
+})

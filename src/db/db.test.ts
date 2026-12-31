@@ -4,12 +4,12 @@ import type { BackupFile } from '../lib/backup'
 import { monthPeriodOf } from '../lib/period'
 import { todayKey } from '../lib/dates'
 import { budgetsWithSpend, checkBudgets } from './budgets'
-import { processRecurring } from './recurring'
+import { processRecurring, saveRecurring, type RecurringDraft } from './recurring'
 import { db } from './schema'
 import { CASH_WALLET_ID, ensureSeeded } from './seed'
 import { setSetting } from './settings'
 import { deleteTransaction, restoreTransactions, saveTransaction } from './transactions'
-import { TOTAL_BUDGET_ID, type Recurring } from './types'
+import { ADMIN_FEE_CATEGORY_ID, TOTAL_BUDGET_ID, type Recurring } from './types'
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
@@ -137,6 +137,44 @@ describe('recurring catch-up (acceptance: app unopened for 3 months)', () => {
   })
 })
 
+describe('dates and intervals a form can save (FR-1.8, FR-3.2, FR-7.2)', () => {
+  const schedule: RecurringDraft = {
+    name: 'Kos',
+    template: { type: 'expense', amount: 1, categoryId: 'cat-housing', walletId: CASH_WALLET_ID, note: '' },
+    frequency: 'daily',
+    interval: 1,
+    startDate: '2026-12-01',
+    mode: 'auto',
+  }
+
+  it('refuses a year that is a typo, for a new entry and an edit', async () => {
+    await expect(expense(1, '0202-12-04')).rejects.toThrow('antara 2000 dan 2100')
+    await expect(expense(1, '12026-12-04')).rejects.toThrow('antara 2000 dan 2100')
+    expect(await db.transactions.count()).toBe(0)
+
+    // One year typed as 0202 would record a daily schedule 100,000 times.
+    await expect(saveRecurring({ ...schedule, startDate: '0202-12-04' })).rejects.toThrow('antara 2000 dan 2100')
+    await expect(saveRecurring({ ...schedule, endDate: '20260-12-04' })).rejects.toThrow('antara 2000 dan 2100')
+    const id = await saveRecurring({ ...schedule, endDate: '2027-01-01' })
+    await expect(saveRecurring({ ...schedule, name: 'Lain', startDate: '0202-12-04' }, id)).rejects.toThrow('antara 2000 dan 2100')
+    expect(await db.recurring.toArray()).toMatchObject([{ name: 'Kos', startDate: '2026-12-01' }])
+
+    const { saveWallet } = await import('./wallets')
+    const cash = (await db.wallets.get(CASH_WALLET_ID))!
+    await expect(saveWallet({ ...cash, initialDate: '0202-12-04' }, CASH_WALLET_ID)).rejects.toThrow('antara 2000 dan 2100')
+    expect(await db.wallets.get(CASH_WALLET_ID)).toEqual(cash)
+  })
+
+  it('refuses a schedule with a number that is not a whole one, or without the date it should end on', async () => {
+    for (const number of [1.5, 0, -1, NaN]) {
+      await expect(saveRecurring({ ...schedule, interval: number })).rejects.toThrow('angka bulat')
+      await expect(saveRecurring({ ...schedule, maxCount: number })).rejects.toThrow('angka bulat')
+    }
+    await expect(saveRecurring({ ...schedule, endDate: '' })).rejects.toThrow('Isi tanggal berakhirnya')
+    expect(await db.recurring.count()).toBe(0)
+  })
+})
+
 describe('month start day', () => {
   it('uses the setting when grouping budgets', async () => {
     await setSetting('monthStartDay', 25)
@@ -200,6 +238,14 @@ describe('category rules (FR-2.5, FR-2.6)', () => {
     expect(await canDeleteCategory('cat-food')).toBe(true)
     await expense(1)
     expect(await canDeleteCategory('cat-food')).toBe(false)
+  })
+
+  it('never deletes "Biaya Admin", because transfer fees always go there, but can archive it', async () => {
+    const { archiveCategory, canDeleteCategory, deleteCategory } = await import('./categories')
+    expect(await canDeleteCategory(ADMIN_FEE_CATEGORY_ID)).toBe(false)
+    await expect(deleteCategory(ADMIN_FEE_CATEGORY_ID)).rejects.toThrow('biaya transfer')
+    await archiveCategory(ADMIN_FEE_CATEGORY_ID, true)
+    expect(await db.categories.get(ADMIN_FEE_CATEGORY_ID)).toMatchObject({ archived: true })
   })
 
   it('creates a category typed after picking "Lainnya", or reuses one with the same name', async () => {

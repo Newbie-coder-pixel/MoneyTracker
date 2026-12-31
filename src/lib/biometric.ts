@@ -1,3 +1,5 @@
+import { fromBase64Url } from './base64'
+
 /**
  * Biometric unlock (Face ID / fingerprint) via a WebAuthn platform credential. Like the
  * PIN it only hides the screen: there is no server, so the assertion's signature is not
@@ -9,20 +11,6 @@ export const BIOMETRIC_TIMEOUT_MS = 60_000
 /** Authenticator data layout: 32-byte RP ID hash, then one flags byte. */
 const FLAGS_OFFSET = 32
 const FLAG_USER_VERIFIED = 0x04
-
-export function toBase64Url(bytes: ArrayBuffer | Uint8Array): string {
-  let binary = ''
-  for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b)
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-export function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
-  const base64 = text.replace(/-/g, '+').replace(/_/g, '/')
-  const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
-}
 
 /** True when the authenticator says the user passed biometrics or the device passcode. */
 export function isUserVerified(authenticatorData: ArrayBuffer | Uint8Array): boolean {

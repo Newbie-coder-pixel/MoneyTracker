@@ -1,0 +1,64 @@
+import { downloadFile } from '../../components/download'
+import { SCHEMA_VERSION } from '../../db/schema'
+import { setSetting } from '../../db/settings'
+import { t } from '../../i18n'
+import { checkBackup, type BackupCheck, type BackupFile } from '../../lib/backup'
+import { checkProtected, openProtected, protectBackup, type ProtectedContent } from '../../lib/protectedBackup'
+
+/** A backup file that is ready to leave the phone. */
+export interface PreparedBackup {
+  file: File
+  /** What is in it, to tell whether the data has changed since. */
+  backup: BackupFile
+  isProtected: boolean
+}
+
+/** What a picked file turned out to be. A protected one needs its password before anything can be checked. */
+export type FileContent = { kind: 'backup'; file: BackupFile } | { kind: 'protected'; content: ProtectedContent } | { kind: 'error'; error: string }
+
+export async function readBackupFile(file: Blob): Promise<FileContent> {
+  let json: unknown
+  try {
+    json = JSON.parse(await file.text())
+  } catch {
+    return { kind: 'error', error: t().backup.unreadable }
+  }
+  const locked = checkProtected(json)
+  if (locked) return locked.ok ? { kind: 'protected', content: locked.content } : { kind: 'error', error: locked.error }
+  const check = checkBackup(json, SCHEMA_VERSION)
+  return check.ok ? { kind: 'backup', file: check.file } : { kind: 'error', error: check.error }
+}
+
+/** Opens a protected file, and checks what is inside like any other backup. Rejects with a CannotOpenError. */
+export async function openBackupFile(content: ProtectedContent, password: string): Promise<BackupCheck> {
+  return checkBackup(await openProtected(content, password), SCHEMA_VERSION)
+}
+
+/**
+ * Makes the file of a backup that was checked (FR-9.1), with a password unless it is null
+ * (FR-9.7). Such a file is opened again right away, the way a restore does it: that it can't be
+ * opened would otherwise only show once it is needed.
+ */
+export async function prepareBackup(backup: BackupFile, fileName: string, password: string | null): Promise<PreparedBackup> {
+  const content = password === null ? backup : await protectBackup(backup, password)
+  const file = new File([JSON.stringify(content)], fileName, { type: 'application/json' })
+  if (password !== null) {
+    const again = await readBackupFile(file)
+    if (again.kind !== 'protected' || !(await openBackupFile(again.content, password)).ok) throw new Error('The file does not have a good backup in it')
+  }
+  return { file, backup, isProtected: password !== null }
+}
+
+/**
+ * Downloads the file, after storing that there is one to confirm (FR-9.4). In that order, because
+ * the app may be left or closed as soon as the download starts, which drops what isn't stored yet.
+ * When it can't be stored, as on a phone that is full, the file still matters more.
+ */
+export async function downloadBackup({ file, backup }: PreparedBackup): Promise<void> {
+  try {
+    await setSetting('unconfirmedBackup', backup.exportedAt)
+  } catch (e) {
+    console.error('Storing that there is a file to confirm failed', e)
+  }
+  downloadFile(file.name, file, file.type)
+}

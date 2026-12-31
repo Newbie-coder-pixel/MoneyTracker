@@ -1,5 +1,6 @@
-import type { TransactionType, Wallet } from '../db/types'
+import type { DateKey, Recurring, TransactionType, Wallet } from '../db/types'
 import { t } from '../i18n'
+import { isDateKey, parseDateKey } from './dates'
 import { formatRupiah, MAX_AMOUNT } from './money'
 
 export interface TransactionInput {
@@ -9,12 +10,44 @@ export interface TransactionInput {
   walletId?: string
   toWalletId?: string
   note?: string
+  /** A schedule's template has none. */
+  date?: DateKey
 }
 
 export const NOTE_MAX = 140
 
+/** The days a form accepts. A year outside them is a typo: half typed (0202) or with a digit too many. */
+export const MIN_DATE: DateKey = '2000-01-01'
+export const MAX_DATE: DateKey = '2100-12-31'
+
 /** Input the user can correct; its message is shown on the form. */
 export class ValidationError extends Error {}
+
+/** What is wrong with these dates from a form, or null (FR-1.8). One that isn't there is fine. */
+export function dateProblem(...dates: (DateKey | undefined)[]): string | null {
+  if (dates.every((date) => date === undefined || (isDateKey(date) && date >= MIN_DATE && date <= MAX_DATE))) return null
+  return t().validation.dateYear(parseDateKey(MIN_DATE).year, parseDateKey(MAX_DATE).year)
+}
+
+/** The most that "Setiap … bulan" and "… kali" of a schedule can be. */
+export const MAX_INTERVAL = 99
+export const MAX_TIMES = 999
+
+/** What is typed as a count, or NaN for anything but a whole number. It is never rounded or cut off: "1,5" is not 1, and not 15 either. */
+export const parseWhole = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text) : NaN)
+
+const isCount = (n: number, max: number) => Number.isInteger(n) && n >= 1 && n <= max
+
+/** What is wrong with when a schedule runs, in the order of its form, or null (FR-7.2). An end date that is still empty is '', not undefined. */
+export function scheduleProblem({ startDate, endDate, interval, maxCount }: Pick<Recurring, 'startDate' | 'endDate' | 'interval' | 'maxCount'>): string | null {
+  const m = t().validation
+  return (
+    (isCount(interval, MAX_INTERVAL) ? null : m.wholeInterval(MAX_INTERVAL)) ??
+    dateProblem(startDate) ??
+    (endDate === '' ? m.endDateMissing : dateProblem(endDate)) ??
+    (maxCount === undefined || isCount(maxCount, MAX_TIMES) ? null : m.wholeTimes(MAX_TIMES))
+  )
+}
 
 /** Returns an error message in the current language, or null when valid (FR-1.2, FR-1.8). */
 export function validateTransaction(input: TransactionInput): string | null {
@@ -30,7 +63,7 @@ export function validateTransaction(input: TransactionInput): string | null {
     if (input.toWalletId === input.walletId) return m.sameWallet
   }
   if ((input.note ?? '').length > NOTE_MAX) return m.noteMax(NOTE_MAX)
-  return null
+  return dateProblem(input.date)
 }
 
 /** The wallets something is recorded in. */

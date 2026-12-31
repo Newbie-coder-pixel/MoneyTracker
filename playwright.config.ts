@@ -9,6 +9,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // A Mac that is busy with other things needs room: fewer browsers at once and more time per
+  // test. No retries here, because they would hide a real problem.
+  workers: process.env.CI ? undefined : 2,
+  timeout: 60_000,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: 'http://localhost:4173',

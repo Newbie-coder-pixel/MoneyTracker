@@ -1,0 +1,100 @@
+import { t } from '../i18n'
+import { BACKUP_APP_ID, isObject, type BackupFile } from './backup'
+import { fromBase64Url, toBase64Url } from './base64'
+
+/** The version of the format below: PBKDF2 with SHA-256 makes the key, AES-GCM (256 bits) encrypts. */
+const FORMAT = 1
+
+/** Each guess at a password costs this much work. A new file says so itself, so raising it leaves the older ones readable. */
+export const ITERATIONS = 600_000
+/** More than this app ever uses. A file that asks for it is damaged or made to freeze the phone. */
+export const MAX_ITERATIONS = 5_000_000
+
+export const PASSWORD_MIN = 8
+
+/**
+ * A backup file with a password (FR-9.7). The whole backup is encrypted, the date it was made as
+ * well. Outside of that is only what is needed to open it; the last three are base64url.
+ */
+export interface ProtectedBackup {
+  app: typeof BACKUP_APP_ID
+  protected: typeof FORMAT
+  iterations: number
+  salt: string
+  iv: string
+  content: string
+}
+
+/** The same, read from a file and ready for a password. */
+export interface ProtectedContent {
+  iterations: number
+  salt: Uint8Array<ArrayBuffer>
+  iv: Uint8Array<ArrayBuffer>
+  data: Uint8Array<ArrayBuffer>
+}
+
+/** The password is wrong or the file was changed; AES-GCM can't tell which of the two. */
+export class CannotOpenError extends Error {
+  constructor() {
+    super(t().backup.cannotOpen)
+  }
+}
+
+/**
+ * One keyboard types é as one character, another as an e and an accent: the same password, so
+ * both have to open the file. Nothing else is changed, not even a space at the end.
+ */
+const normalized = (password: string) => password.normalize('NFC')
+
+/** What is wrong with a new password that was typed twice, or null. */
+export function passwordProblem(password: string, again: string): string | null {
+  if ([...normalized(password)].length < PASSWORD_MIN) return t().backup.passwordShort(PASSWORD_MIN)
+  return normalized(password) === normalized(again) ? null : t().backup.passwordsDiffer
+}
+
+async function keyFrom(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number, use: 'encrypt' | 'decrypt'): Promise<CryptoKey> {
+  const typed = await crypto.subtle.importKey('raw', new TextEncoder().encode(normalized(password)), 'PBKDF2', false, ['deriveKey'])
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, typed, { name: 'AES-GCM', length: 256 }, false, [use])
+}
+
+/** Encrypts a backup. The password itself is kept nowhere: without it the file is lost. */
+export async function protectBackup(file: BackupFile, password: string): Promise<ProtectedBackup> {
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const key = await keyFrom(password, salt, ITERATIONS, 'encrypt')
+  const content = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(file)))
+  return { app: BACKUP_APP_ID, protected: FORMAT, iterations: ITERATIONS, salt: toBase64Url(salt), iv: toBase64Url(iv), content: toBase64Url(content) }
+}
+
+function bytesOf(text: unknown): Uint8Array<ArrayBuffer> | null {
+  try {
+    return typeof text === 'string' && text ? fromBase64Url(text) : null
+  } catch {
+    return null
+  }
+}
+
+export type ProtectedCheck = { ok: true; content: ProtectedContent } | { ok: false; error: string }
+
+/**
+ * Whether a parsed file is a protected backup that a password can open. Undefined for every other
+ * file: those are for `checkBackup`. The iterations are limited here, before any work is done.
+ */
+export function checkProtected(json: unknown): ProtectedCheck | undefined {
+  if (!isObject(json) || json.app !== BACKUP_APP_ID || !('protected' in json)) return undefined
+  if (typeof json.protected === 'number' && json.protected > FORMAT) return { ok: false, error: t().backup.newerVersion }
+  const iterations = json.iterations as number
+  const [salt, iv, data] = [json.salt, json.iv, json.content].map(bytesOf)
+  const possible = Number.isInteger(iterations) && iterations > 0 && iterations <= MAX_ITERATIONS
+  if (json.protected !== FORMAT || !possible || !salt || !iv || !data) return { ok: false, error: t().backup.damaged }
+  return { ok: true, content: { iterations, salt, iv, data } }
+}
+
+/** What is inside, still unchecked. Rejects with a CannotOpenError for another password or a changed file. */
+export async function openProtected({ iterations, salt, iv, data }: ProtectedContent, password: string): Promise<unknown> {
+  const key = await keyFrom(password, salt, iterations, 'decrypt')
+  const opened = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data).catch(() => {
+    throw new CannotOpenError()
+  })
+  return JSON.parse(new TextDecoder().decode(opened))
+}

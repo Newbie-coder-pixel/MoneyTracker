@@ -20,11 +20,11 @@ import {
   type WeekendRule,
 } from '../db/types'
 import { t as messages, type Messages } from '../i18n'
-import { isDateKey, toDateKey } from './dates'
+import { isDateKey, toDateKey, toTimeKey } from './dates'
 import { MAX_AMOUNT } from './money'
 
 export const BACKUP_APP_ID = 'money-tracker'
-export const BACKUP_REMINDER_DAYS = 30
+export const BACKUP_REMINDER_DAYS = 7
 
 /** Every row of every table, as the app stores it. */
 export interface AppData {
@@ -48,9 +48,27 @@ export interface BackupFile {
   data: AppData
 }
 
-/** An emergency copy says so in its name too, so it isn't mistaken for a backup later. */
-export function backupFileName({ exportedAt, unchecked }: BackupFile): string {
-  return `money-tracker-${unchecked ? messages().backup.asIsFileName : 'backup'}-${toDateKey(new Date(exportedAt))}.json`
+/**
+ * With the local date and time, so that two files of one day are told apart (FR-9.1). `earlier` is
+ * when files that already left the phone were made: after one of the same minute, the seconds are
+ * added. The time has no ":", which the Files app of an iPhone refuses. An emergency copy says so
+ * in its name too, so it isn't mistaken for a backup later.
+ */
+export function backupFileName({ exportedAt, unchecked }: Pick<BackupFile, 'exportedAt' | 'unchecked'>, ...earlier: (number | string | undefined)[]): string {
+  const minuteOf = (moment: number | string) => new Date(moment).setSeconds(0, 0)
+  const madeAt = new Date(exportedAt)
+  const sameMinute = earlier.some((moment) => moment !== undefined && minuteOf(moment) === minuteOf(exportedAt))
+  const time = toTimeKey(madeAt).replace(':', '') + (sameMinute ? String(madeAt.getSeconds()).padStart(2, '0') : '')
+  return `money-tracker-${unchecked ? messages().backup.asIsFileName : 'backup'}-${toDateKey(madeAt)} ${time}.json`
+}
+
+/**
+ * What a password manager keeps the password of a backup file under (FR-9.7): the date and time in
+ * the name of the file, the same in every language. Undefined for a file with another name.
+ */
+export function passwordAccount(fileName: string): string | undefined {
+  const madeAt = /\d{4}-\d{2}-\d{2} \d{4}(\d{2})?/.exec(fileName)?.[0]
+  return madeAt && `Backup ${madeAt}`
 }
 
 type Row = Record<string, unknown>
@@ -60,7 +78,7 @@ const isString: Check = (v) => typeof v === 'string'
 const isText: Check = (v) => typeof v === 'string' && v.length > 0
 const isFlag: Check = (v) => typeof v === 'boolean'
 const isNumber: Check = (v) => Number.isFinite(v)
-const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
+export const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
 const matches =
   (pattern: RegExp): Check =>
   (v) =>
@@ -109,9 +127,11 @@ const SETTINGS = new Map<string, Check | 'phone'>(
     pushEnabled: 'phone',
     pushClientId: 'phone',
     pushEndpoint: 'phone',
+    unconfirmedBackup: 'phone',
     backupSnoozedUntil: 'phone',
     installHintDismissed: 'phone',
     lastSnapshotId: 'phone',
+    pinInOldBackup: 'phone',
   } satisfies Record<SettingKey, Check | 'phone'>),
 )
 
@@ -254,7 +274,7 @@ function findBrokenRow(data: Record<BackupTable, unknown[]>): BrokenRow | null {
 
   const ids = (table: BackupTable) => new Set(data[table].map((row) => (row as Row).id))
   const wallets = ids('wallets')
-  // "Biaya Admin" can be deleted while nothing uses it, but transfer fees still go there; a restore puts it back.
+  // Older versions could delete "Biaya Admin" while nothing used it, but transfer fees still went there; a restore puts it back.
   const categories = ids('categories').add(ADMIN_FEE_CATEGORY_ID)
   const missing = ({ type, walletId, toWalletId, categoryId }: Row): Field | null => {
     if (!wallets.has(walletId)) return 'missingWallet'
@@ -295,6 +315,27 @@ export function checkBackup(json: unknown, currentSchemaVersion: number): Backup
   if (broken) return { ok: false, error: m.brokenRow(m.tables[broken.table], broken.index + 1, m.fields[broken.field]), broken }
   return { ok: true, file: json as unknown as BackupFile }
 }
+
+/**
+ * The `lastBackupAt` that a file stands for (FR-9.4), or undefined: an emergency copy doesn't
+ * count, and a date that can't be read says nothing. Never later than now, because a phone whose
+ * clock was ahead would keep the reminder away until that day.
+ */
+export function backupMadeAt({ exportedAt = '', unchecked }: Partial<Pick<BackupFile, 'exportedAt' | 'unchecked'>>, now = Date.now()): number | undefined {
+  const madeAt = Date.parse(exportedAt)
+  return unchecked || Number.isNaN(madeAt) ? undefined : Math.min(madeAt, now)
+}
+
+/** The data without what the app keeps up by itself: reminders, how far the schedules are, and the last backup. */
+const ownData = (data: AppData): AppData => ({
+  ...data,
+  reminders: [],
+  recurring: data.recurring.map((r) => ({ ...r, lastProcessedDate: undefined })),
+  settings: data.settings.filter((row) => row.key !== 'lastBackupAt'),
+})
+
+/** Whether the data has changed since this backup was made. */
+export const isOutdated = (backup: BackupFile, data: AppData): boolean => JSON.stringify(ownData(backup.data)) !== JSON.stringify(ownData(data))
 
 /** Days since the last backup (or since install when never backed up); null if unknown. */
 export function backupAgeDays(lastBackupAt: number | undefined, installedAt: number | undefined, now: number): number | null {
