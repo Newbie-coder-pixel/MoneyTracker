@@ -105,9 +105,10 @@ for (const width of [360, 390]) {
 
     await page.goto('/lainnya/backup')
     await page.getByRole('button', { name: /Backup sekarang/ }).click()
+    await button(page, 'Ketik password sendiri').click()
     await pickFile(page, 'e2e/fixtures/backup-2026-12-31-locked.json')
-    // Two for a new password, one for the file.
-    await expectReadable(page, 'a backup', 3)
+    // One for a new password, one for the password of the file.
+    await expectReadable(page, 'a backup', 2)
     await page.goto('/lainnya/backup?from=2026-12-28&to=2026-12-28')
     await expect(page.getByLabel('Dari')).toHaveValue('2026-12-28')
     await expectReadable(page, 'an export', 2)

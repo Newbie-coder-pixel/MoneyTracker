@@ -3,7 +3,7 @@ import withoutNote from '../../e2e/fixtures/backup-2026-12-31-locked.json'
 import { setLang } from '../i18n'
 import { checkBackup, type BackupFile } from './backup'
 import { fromBase64Url, toBase64Url } from './base64'
-import { CannotOpenError, checkProtected, ITERATIONS, MAX_ITERATIONS, openProtected, passwordProblem, protectBackup, strongPassword } from './protectedBackup'
+import { CannotOpenError, checkProtected, isSmartPunctuation, ITERATIONS, MAX_ITERATIONS, openProtected, passwordProblem, plainTyping, protectBackup, strongPassword } from './protectedBackup'
 
 afterEach(() => {
   setLang('id')
@@ -91,6 +91,15 @@ describe('a protected backup', () => {
       for (const other of [typed.trimEnd(), 'kopi cafe 1 ']) await expect(open(json, other)).rejects.toThrow(CannotOpenError)
     }
   })
+
+  it('still opens with a password that a new file no longer gets, exactly as it was', async () => {
+    // Older versions took smart punctuation and a space at either end.
+    for (const older of ['it’s—ok “77”', ' kucing oren 77 ', '1234567 ']) {
+      const json = await saved(older)
+      expect(await open(json, older)).toEqual(backup)
+      await expect(open(json, plainTyping('', older).trim())).rejects.toThrow(CannotOpenError)
+    }
+  })
 })
 
 describe('checkProtected', () => {
@@ -116,15 +125,56 @@ describe('checkProtected', () => {
 })
 
 describe('passwordProblem', () => {
-  it('needs 8 characters, however they are stored, and the same twice', () => {
-    expect(passwordProblem('1234567', '1234567')).toBe('Password minimal 8 karakter.')
-    expect(passwordProblem('12345678', '12345678')).toBeNull()
-    expect(passwordProblem('       8', '       8')).toBeNull()
+  it('needs 8 characters, however they are stored', () => {
+    for (const enough of ['12345678', "it's--ok", 'kaféku12'.normalize('NFC'), 'kaféku12'.normalize('NFD')]) expect(passwordProblem(enough), enough).toBeNull()
     // Seven letters, although one of them is stored as two characters; and four that take up eight.
-    expect(passwordProblem('kaféku1'.normalize('NFD'), 'kaféku1'.normalize('NFD'))).toBe('Password minimal 8 karakter.')
-    expect(passwordProblem('🐈🐈🐈🐈', '🐈🐈🐈🐈')).toBe('Password minimal 8 karakter.')
-    expect(passwordProblem('12345678', '12345678 ')).toBe('Kedua password tidak sama.')
-    expect(passwordProblem('kaféku12'.normalize('NFC'), 'kaféku12'.normalize('NFD'))).toBeNull()
+    for (const short of ['', '1234567', 'kaféku1'.normalize('NFD'), '🐈🐈🐈🐈']) expect(passwordProblem(short), short).toBe('Password minimal 8 karakter.')
+  })
+
+  it('refuses a space at the start or end, which nobody sees, and takes one in between', () => {
+    for (const text of [' kucing oren', 'kucing oren ', '  kucing oren  ', '\tkucing oren', 'kucing oren\u00a0', '        ', '1234567 ']) {
+      expect(passwordProblem(text), JSON.stringify(text)).toBe('Password tidak boleh diawali atau diakhiri spasi. Hapus spasi itu, lalu coba lagi.')
+    }
+    for (const text of ['kucing oren 77', 'a      b']) expect(passwordProblem(text), text).toBeNull()
+  })
+})
+
+describe('plainTyping', () => {
+  it('puts the plain characters back that smart punctuation has changed', () => {
+    const typed: [before: string, after: string, plain: string][] = [
+      ['it', 'it’', "it'"],
+      ['', '‘', "'"],
+      ['', '“', '"'],
+      ['"ok', '"ok”', '"ok"'],
+      // The dash takes the place of the first hyphen. Which of the two it is depends on the phone.
+      ["it's-", "it's—", "it's--"],
+      ["it's-", "it's–", "it's--"],
+      // A third hyphen, after the first two were put back.
+      ['a--', 'a-—', 'a---'],
+      // A suggestion above the keyboard is typed as a whole.
+      ['kopi ', 'kopi it’s—ok', "kopi it's--ok"],
+    ]
+    for (const [before, after, plain] of typed) expect(plainTyping(before, after), after).toBe(plain)
+  })
+
+  it('leaves what was there before, because a pasted password is kept somewhere else just like that', () => {
+    const pasted = 'it’s—ok'
+    expect(plainTyping(pasted, `${pasted} 77`)).toBe(`${pasted} 77`)
+    expect(plainTyping(pasted, `${pasted}”`)).toBe(`${pasted}"`)
+    // Something was deleted at the end, or typed in the middle: up to there it is the same text.
+    for (const upTo of ['it’s—', 'it’', '']) expect(plainTyping(pasted, upTo)).toBe(upTo)
+    expect(plainTyping(pasted, 'it’s—“')).toBe('it’s—"')
+  })
+
+  it('changes nothing else', () => {
+    for (const text of ["it's--ok", 'kopi café 77', 'cafe\u0301', '🐈 kucing', 'a-b_c…', '`´„«»', ' a  b ']) expect(plainTyping('', text), text).toBe(text)
+  })
+})
+
+describe('isSmartPunctuation', () => {
+  it('is only true for the characters that are put back, not for a text replacement that has one of them', () => {
+    for (const text of ['’', '‘', '“', '”', '–', '—', '”—']) expect(isSmartPunctuation(text), text).toBe(true)
+    for (const text of ['', "'", '--', 'I’m on my way', 'it’s', null]) expect(isSmartPunctuation(text), String(text)).toBe(false)
   })
 })
 
@@ -138,7 +188,7 @@ describe('strongPassword', () => {
     for (const pair of ['il', 'gq', 'uv']) expect([...pair].filter((letter) => used.has(letter)).length, pair).toBeLessThan(2)
     // Lowercase letters only: nothing to mistake for a digit, and on a phone no second keyboard for each of them.
     expect(used.has('o')).toBe(false)
-    expect(passwordProblem(made[0], made[0])).toBeNull()
+    expect(passwordProblem(made[0])).toBeNull()
   })
 
   it('comes from the random numbers of the browser, and no letter comes up more often than another', () => {

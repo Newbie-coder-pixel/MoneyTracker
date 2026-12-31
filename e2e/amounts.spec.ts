@@ -1,5 +1,5 @@
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { addWallet, button, main, onboard, typeAmount } from './helpers.ts'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { addWallet, button, main, onboard, paste, typeAmount } from './helpers.ts'
 
 // "25.000,50" must never become 2.500.050. Whatever is not a whole amount stays as it was typed or
 // pasted, is said to be wrong below the field, and is saved by none of the forms.
@@ -8,12 +8,6 @@ const REFUSED = 'Tulis nominal sebagai angka bulat tanpa desimal, misalnya 25.00
 const REFUSED_EN = 'Write the amount as a whole number without decimals, for example 25,000.'
 const WRONG = /2[.,]?500[.,]?050/
 
-/** A real paste over whatever is in the field. */
-async function paste(field: Locator, text: string) {
-  await field.page().evaluate((copied) => navigator.clipboard.writeText(copied), text)
-  await field.selectText()
-  await field.press('ControlOrMeta+v')
-}
 const start = async (page: Page, context: BrowserContext, cash = 1_000_000) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await onboard(page, cash)

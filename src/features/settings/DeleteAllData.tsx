@@ -11,6 +11,7 @@ import { WarningNote } from '../../components/WarningNote'
 import { deleteAllData } from '../../db/restore'
 import { useT } from '../../i18n/useT'
 import { afterRestore } from '../backup/afterRestore'
+import { forgetPassword } from '../backup/newPassword'
 import { failureText } from '../backup/texts'
 
 /**
@@ -42,6 +43,7 @@ export function DeleteAllData() {
     } catch (e) {
       return setError(failureText(e))
     }
+    forgetPassword()
     await afterRestore()
     showToast(m.allDeleted)
     // Everything is gone, so unsaved edits on this screen don't matter any more.

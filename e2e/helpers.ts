@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /** No share menu from here on, whatever the browser: some have one and others don't, and a test can't operate it. */
 export const withoutShareMenu = (page: Page) => page.addInitScript(() => ['share', 'canShare'].forEach((name) => Reflect.deleteProperty(Navigator.prototype, name)))
@@ -10,6 +10,11 @@ export const withoutShareMenu = (page: Page) => page.addInitScript(() => ['share
 export async function onboard(page: Page, cash: number) {
   await withoutShareMenu(page)
   await page.goto('/')
+  await firstScreens(page, cash)
+}
+
+/** The same from its first screen, which is on the page already. */
+export async function firstScreens(page: Page, cash: number) {
   await page.getByRole('button', { name: /Mulai/ }).click()
   // Calendar months keep the other specs independent of today's date.
   await page.getByRole('radio', { name: /Tidak tentu/ }).click()
@@ -69,12 +74,19 @@ export async function addWallet(page: Page, name: string, balance: number): Prom
   return page.url()
 }
 
-/** Types a new password twice, says it is saved and makes the file. */
+/** Types a password instead of using the generated one, says it is saved and makes the file. */
 export async function typePassword(page: Page, password: string) {
+  await button(page, 'Ketik password sendiri').click()
   await page.getByLabel('Password (minimal 8 karakter)').fill(password)
-  await page.getByLabel('Ulangi password').fill(password)
   await page.getByLabel('Password sudah saya simpan').check()
   await button(page, 'Buat file dengan password').click()
+}
+
+/** A real paste over whatever is in the field. The test has to allow the clipboard. */
+export async function paste(field: Locator, text: string) {
+  await field.page().evaluate((copied) => navigator.clipboard.writeText(copied), text)
+  await field.selectText()
+  await field.press('ControlOrMeta+v')
 }
 
 /** Makes a backup file on the open backup screen, with this password or without one. */
@@ -126,6 +138,11 @@ export const pickFile = (page: Page, file: Parameters<ReturnType<Page['locator']
 /** "Hapus semua data"; `versions` is the answer to whether the earlier versions go too. */
 export async function deleteAll(page: Page, versions: string) {
   await page.goto('/lainnya/pengaturan')
+  await deleteAllHere(page, versions)
+}
+
+/** The same on Pengaturan, when it is open already. */
+export async function deleteAllHere(page: Page, versions: string) {
   await button(page, 'Hapus semua data').click()
   await page.getByRole('radio', { name: versions }).click()
   await page.getByLabel(/untuk konfirmasi/).fill('HAPUS')

@@ -17,6 +17,9 @@ const LETTERS = 'abcdefghjkmnprstuwxyz'
 const GROUPS = 6
 const GROUP_SIZE = 4
 
+/** What smart punctuation makes of ' " and --. Which of the two dashes it is depends on the phone. */
+const TYPED_AS: Record<string, string> = { '‘': "'", '’': "'", '“': '"', '”': '"', '–': '--', '—': '--' }
+
 /**
  * A backup file with a password (FR-9.7). The whole backup is encrypted, the date it was made as
  * well. Outside of that is only what is needed to open it (the last three are base64url), after a
@@ -54,10 +57,26 @@ export class CannotOpenError extends Error {
  */
 const normalized = (password: string) => password.normalize('NFC')
 
-/** What is wrong with a new password that was typed twice, or null. */
-export function passwordProblem(password: string, again: string): string | null {
-  if ([...normalized(password)].length < PASSWORD_MIN) return t().backup.passwordShort(PASSWORD_MIN)
-  return normalized(password) === normalized(again) ? null : t().backup.passwordsDiffer
+/** What is wrong with a new password that the user typed, or null. A space at either end is refused because nobody sees it. */
+export function passwordProblem(password: string): string | null {
+  const m = t().backup
+  if (password !== password.trim()) return m.passwordSpaces
+  return [...normalized(password)].length < PASSWORD_MIN ? m.passwordShort(PASSWORD_MIN) : null
+}
+
+/** Whether this is nothing but what smart punctuation has put in the place of plain characters. */
+export const isSmartPunctuation = (text: string | null): boolean => !!text && [...text].every((character) => character in TYPED_AS)
+
+/**
+ * What is typed for a new password, with the plain characters back that smart punctuation has
+ * changed. A password field has no smart punctuation, so typed there the same password would not
+ * open the file. Both texts go up to the caret, where `after` ends with what was typed. What was
+ * there before stays as it is: a password that was pasted is kept somewhere else just like that.
+ */
+export function plainTyping(before: string, after: string): string {
+  let same = 0
+  while (same < after.length && after[same] === before[same]) same++
+  return after.slice(0, same) + [...after.slice(same)].map((character) => TYPED_AS[character] ?? character).join('')
 }
 
 /**

@@ -1,13 +1,11 @@
 import { Download, Share2, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { AsyncButton } from '../../components/AsyncButton'
+import { bringIntoView } from '../../components/bringIntoView'
 import { canShareFile } from '../../components/share'
 import { useT } from '../../i18n/useT'
 
-/** What comes before it may be longer, so the page may be scrolled down past the start of this. */
-const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
-
-/** A file that is ready to leave the phone: its name, what is in it, and under that what to do with it. */
+/** A file that is ready to leave the phone: its name, what is in it, and under that what to do with it. The form before it may be longer, so the page may be scrolled down past the start of this. */
 export function MadeFile({ file, icon: Icon, detail, children }: { file: File; icon: LucideIcon; detail: string; children: ReactNode }) {
   return (
     <div ref={bringIntoView} className="scroll-mt-[calc(5rem+env(safe-area-inset-top))] space-y-3 text-sm">

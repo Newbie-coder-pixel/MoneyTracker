@@ -14,8 +14,8 @@ import { formatDateTime } from '../../lib/dates'
 import { downloadBackup, prepareBackup, type PreparedBackup } from './backupFile'
 import { brokenRowPath } from './brokenRow'
 import { BrokenRowNote, type Broken } from './BrokenRowNote'
-import { forgetPassword } from './generatedPassword'
 import { MadeFile, SendButton } from './MadeFile'
+import { forgetPassword } from './newPassword'
 import { NewPasswordForm, TryFile } from './PasswordForms'
 
 type Step = { name: 'start'; broken?: Broken } | { name: 'password'; backup: BackupFile; fileName: string } | { name: 'ready'; prepared: PreparedBackup }

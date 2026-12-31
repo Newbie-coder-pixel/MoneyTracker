@@ -237,16 +237,23 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
 - **FR-9.4** Pengingat backup: jika backup terakhir > 7 hari, tampilkan banner di beranda. Backup baru dihitung setelah filenya berhasil dibagikan, atau setelah diunduh dan pengguna mengetuk "Sudah tersimpan"; waktunya adalah waktu file itu dibuat. Berbagi yang dibatalkan atau gagal, unduhan yang belum dikonfirmasi, salinan darurat, versi sebelumnya (FR-9.6), serta tabel CSV dan laporan PDF tidak dihitung. Unduhan yang belum dikonfirmasi tetap bisa dikonfirmasi di layar Backup, juga setelah aplikasi terkunci PIN atau dibuka ulang.
 - **FR-9.5** Minta `navigator.storage.persist()` agar browser tidak menghapus data saat penyimpanan penuh.
 - **FR-9.6 Versi sebelumnya:** sebelum restore, kembali ke versi lain, atau hapus semua data (kecuali versi sebelumnya ikut dihapus, FR-10.3), seluruh isi HP ini (tanpa PIN) disimpan dulu di database IndexedDB terpisah. Bila gagal disimpan, proses berhenti dan tidak ada yang diubah. Yang disimpan paling banyak 3 versi terakhir; percobaan yang gagal tidak menggeser versi yang masih berguna. "Pulihkan versi sebelumnya" menampilkan tanggal, jumlah transaksi, dan saldo totalnya, dan mengembalikan data persis seperti waktu itu, juga bila ada data yang tidak lolos pemeriksaan. Layarnya menyebut bahwa versi ini ikut hilang bila data situs dihapus, jadi bukan pengganti file backup.
-- **FR-9.7 Password file backup (opsional):** ditanyakan setiap kali membuat file, diketik dua kali (minimal 8 karakter) atau dibuatkan aplikasi; "Tanpa password" selalu tersedia, dan setelah itu aplikasi menyebut sekali bahwa siapa pun yang memegang filenya bisa membaca semua transaksi.
+- **FR-9.7 Password file backup (opsional):** dibuatkan aplikasi untuk setiap file, atau diketik sendiri (minimal 8 karakter); "Tanpa password" selalu tersedia, dan setelah itu aplikasi menyebut sekali bahwa siapa pun yang memegang filenya bisa membaca semua transaksi.
   - Enkripsi memakai Web Crypto: kunci dari PBKDF2 SHA-256 dengan 600.000 iterasi dan salt acak, lalu AES-256-GCM dengan IV baru untuk setiap file. Di luar enkripsi hanya ada yang perlu untuk membukanya (penanda aplikasi, versi format, jumlah iterasi, salt, IV) dan catatan di bawah ini; tanggal backup pun ada di dalam.
   - **Catatan di awal file,** dalam bahasa Indonesia dan Inggris: backup ini terkunci, buka di Money Tracker di bagian Pulihkan. Tanpa itu, file yang dibuka di WhatsApp atau editor teks tampak seperti tidak berpassword. Layar sebelum "Bagikan" menyebut hal yang sama. File lama tanpa catatan ini tetap bisa dibuka.
-  - **Pemiliknya harus bisa melihat password-nya.** Saat membuat file, kolomnya teks biasa tanpa isi otomatis, yang disembunyikan dengan CSS. Kolom password sungguhan tidak dipakai di sini, karena iPhone bisa mengisinya dengan password buatannya sendiri yang tidak pernah terlihat. Tombol mata selalu menampilkan isinya, dan browser yang tidak mendukung CSS itu langsung menampilkan teksnya.
-  - **"Buat password kuat"** membuat password acak minimal 100 bit, dalam kelompok huruf tanpa huruf yang mirip satu sama lain. Password ini tampil penuh dengan tombol "Salin". Selama filenya belum keluar dari HP dan aplikasi belum ditutup, password yang sama tampil lagi, juga setelah kunci PIN, karena menyimpannya berarti pindah ke aplikasi lain dulu.
-  - **"Password sudah saya simpan"** harus dicentang sebelum file bisa dibuat, untuk password yang diketik maupun yang dibuatkan. Centangnya hilang lagi setiap kali password berubah.
-  - **"Coba buka file ini"** ada di layar setelah file berpassword jadi: password diketik lagi, dan aplikasi menyebut apakah filenya terbuka. Tidak ada data yang berubah.
+  - **Teks password baru tidak pernah disembunyikan, karena iOS mengambil alih kolomnya.** Di setiap kolom input untuk password baru, juga kolom teks biasa yang disembunyikan dengan CSS, iPhone menawarkan password buatannya sendiri. Setelah diisi, isinya tetap berupa titik-titik walaupun tombol mata ditekan, sehingga pemiliknya tidak pernah melihat password file itu. Karena itu form password baru tidak punya kolom input selain centang "Password sudah saya simpan", dan tidak punya tombol mata atau kolom untuk mengulang password.
+  - **Password dari aplikasi** langsung tampil penuh setelah "Backup sekarang", dengan tombol "Salin" dan "Buat lagi". Isinya acak, minimal 100 bit, dalam kelompok huruf tanpa huruf yang mirip satu sama lain.
+  - **"Ketik password sendiri"** adalah tautan kecil yang membuka satu kolom teks sebaris (textarea) yang isinya selalu terbaca. "Buat password kuat" di sana kembali ke password dari aplikasi yang tadi. Yang diketik harus sama dengan yang nanti diketik di kolom password saat memulihkan:
+    - Enter tidak menambah baris, dan penggantian teks otomatis di iPhone (misalnya "omw") ditolak.
+    - Tanda baca pintar di iPhone langsung dikembalikan ke karakter biasa: ‘ dan ’ menjadi ', “ dan ” menjadi ", – dan — menjadi --.
+    - Teks yang ditempel (atau kembali dengan urungkan) hanya kehilangan baris barunya. Selain itu tidak diubah, karena password itu tersimpan persis begitu di tempat lain.
+    - Spasi di awal atau akhir ditolak dengan pesan, karena tidak terlihat.
+    - Semua ini hanya untuk file baru. Saat membuka file tidak ada yang diubah, supaya file lama tetap terbuka.
+  - **Hanya di memori:** selama filenya belum dibagikan atau diunduh, password yang sama tampil lagi, baik yang dibuatkan maupun yang diketik, juga setelah kunci PIN, karena menyimpannya berarti pindah ke aplikasi lain dulu. Password itu dilupakan setelah filenya dibagikan atau diunduh, setelah "Hapus semua data", dan saat aplikasi ditutup.
+  - **"Password sudah saya simpan"** harus dicentang sebelum file bisa dibuat, untuk password yang diketik maupun yang dibuatkan. Centangnya hilang lagi setiap kali password berubah, dan setelah form ditutup, misalnya oleh kunci PIN.
+  - **"Coba buka file ini"** ada di layar setelah file berpassword jadi: password diisi lagi di kolom yang sama seperti di Pulihkan, dan aplikasi menyebut apakah filenya terbuka. Tidak ada data yang berubah.
   - Password tidak pernah disimpan atau dicatat aplikasi, dan layarnya memperingatkan bahwa password yang lupa tidak bisa dipulihkan.
-  - Saat memulihkan, kolomnya kolom password sungguhan dengan tombol mata, sehingga pengelola password di HP bisa mengisinya. Nama yang dicari di sana adalah tanggal dan jam di nama filenya, misalnya "Backup 2026-12-30 2150", sama seperti yang disimpan aplikasi versi sebelumnya.
-  - Password disamakan ke bentuk Unicode NFC, supaya huruf beraksen dari keyboard lain tetap cocok. Selain itu tidak ada yang diubah, juga spasi di akhir.
+  - Di Pulihkan dan "Coba buka file ini", kolomnya kolom password sungguhan dengan tombol mata, sehingga pengelola password di HP bisa mengisinya. Tombol mata juga menampilkan password yang diisikan iPhone. Nama yang dicari di sana adalah tanggal dan jam di nama filenya, misalnya "Backup 2026-12-30 2150", sama seperti yang disimpan aplikasi versi sebelumnya.
+  - Saat file dikunci dan dibuka, password disamakan ke bentuk Unicode NFC, supaya huruf beraksen dari keyboard lain tetap cocok. Selain itu tidak ada yang diubah, juga spasi di akhir pada file lama.
   - Sebelum bisa dibagikan, file dibuka lagi dengan password yang sama dan melewati pemeriksaan FR-9.1.
 - **FR-9.8 Laporan (PDF):** A4 tegak dalam bahasa aplikasi, dengan pilihan periode dan dompet dari FR-9.3. Urutannya: judul, periode, dompet, dan waktu dibuat; ringkasan; pengeluaran per kategori dengan persennya; saldo setiap dompet hari ini; lalu tabel transaksi. Judul kolom tabel berulang di setiap halaman, dan setiap halaman bernomor.
   - **Angkanya sama dengan aplikasi,** karena dihitung dengan fungsi yang sama: ringkasan seperti kartu di Riwayat, kategori seperti Statistik, saldo seperti Beranda.
@@ -498,8 +505,11 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Setelah restore atau hapus semua data, "Pulihkan versi sebelumnya" mengembalikan data yang lama.
 * [ ] File backup berpassword yang dibagikan dari iPhone bisa dipulihkan lagi, dan hasilnya identik.
 * [ ] Dua file backup dari hari yang sama punya nama yang berbeda.
-* [ ] Saat membuat backup berpassword di iPhone, HP tidak menawarkan atau mengisi password, dan tombol mata selalu menampilkan isinya.
-* [ ] Password dari "Buat password kuat" membuka filenya, dan "Password sudah saya simpan" harus dicentang lagi setelah password berubah.
+* [ ] Saat membuat backup berpassword di iPhone, password dari aplikasi langsung terbaca penuh, dan HP tidak menawarkan password buatannya sendiri, juga tidak di "Ketik password sendiri".
+* [ ] "it's--ok" yang diketik di iPhone tetap terbaca it's--ok, dan filenya terbuka dengan it's--ok di Pulihkan.
+* [ ] Tombol mata menampilkan password yang diisikan iPhone, di "Coba buka file ini" dan di Pulihkan.
+* [ ] Password yang dibuatkan maupun yang diketik masih sama setelah kunci PIN, dengan centang yang sudah hilang, dan dilupakan setelah filenya dibagikan atau diunduh.
+* [ ] Password dari aplikasi membuka filenya, dan "Password sudah saya simpan" harus dicentang lagi setelah password berubah.
 * [ ] Password salah atau file yang isinya diubah menampilkan pesan yang jelas dan tidak mengubah apa pun.
 * [ ] Menutup menu berbagi tidak mengunduh apa pun, dan file yang sama bisa dibagikan lagi.
 * [ ] Pengingat backup tetap tampil setelah unduhan yang belum dikonfirmasi dengan "Sudah tersimpan", dan setelah tabel CSV atau laporan PDF dibagikan.
@@ -538,7 +548,7 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di fi
 | Ganti HP | Data tidak ikut pindah | Backup JSON lalu restore di HP baru |
 | File backup dibuka orang lain | Semua transaksi terbaca | Password file backup (FR-9.7) |
 | Tabel CSV atau laporan PDF dibuka orang lain | Transaksi di file itu terbaca | Layar menyebut bahwa file ini tidak dilindungi password (FR-9.3) |
-| Password file backup lupa, atau tidak pernah terlihat | File itu tidak bisa dibuka lagi | Peringatan, password yang selalu bisa dilihat, "Password sudah saya simpan", dan "Coba buka file ini" (FR-9.7) |
+| Password file backup lupa, atau tidak pernah terlihat | File itu tidak bisa dibuka lagi | Peringatan, password baru yang tidak pernah disembunyikan, "Password sudah saya simpan", dan "Coba buka file ini" (FR-9.7) |
 | Perhitungan tanggal dan zona waktu keliru | Chart dan saldo salah | Simpan tanggal lokal `YYYY-MM-DD`, uji unit untuk period.ts dan recurring.ts |
 | Transaksi rutin dobel | Saldo salah | Index unik \[recurringId+occurrenceDate\] |
 
