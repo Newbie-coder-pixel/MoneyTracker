@@ -14,9 +14,9 @@ import { budgetsWithSpend, copyPreviousBudgets, ensureBudgetsForPeriod, removeBu
 import { useCategories } from '../../db/hooks'
 import { useSettings } from '../../db/settings'
 import { TOTAL_BUDGET_ID, type Budget, type Category } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { budgetLevel, budgetPercent, perDayAllowance, type BudgetLevel } from '../../lib/budget'
-import { formatRupiah } from '../../lib/money'
 import { daysRemaining, monthPeriodByKey, monthPeriodLabel, monthPeriodOf, periodConfig, shiftMonthKey, type Period } from '../../lib/period'
 import { announceBudgetAlerts } from './announce'
 import { rich } from '../../i18n/rich'
@@ -58,6 +58,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
   const [repeatDraft, setRepeatDraft] = useState<{ key: string; value: boolean } | null>(null)
   const t = useT()
   const m = t.budget
+  const money = useMoney()
 
   // Carry repeating budgets into this period first (a write, so not inside the live query).
   useEffect(() => {
@@ -121,17 +122,17 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
           {summary ? (
             <>
               <p className={`mt-2 text-[2rem] leading-10 font-bold tracking-tight ${summary.spent > summary.amount ? 'text-expense' : ''}`}>
-                {formatRupiah(Math.abs(summary.amount - summary.spent))}{' '}
+                {money.rupiah(Math.abs(summary.amount - summary.spent))}{' '}
                 <span className="text-sm font-normal tracking-normal text-text-muted">{summary.spent > summary.amount ? m.exceeded : m.remaining}</span>
               </p>
               <p className="mt-1 flex justify-between gap-2 text-[13px] text-text-muted">
-                <span>{rich(m.usedAmount, { amount: <b className="font-semibold text-text">{formatRupiah(summary.spent)}</b> })}</span>
-                <span>{rich(m.ofAmount, { amount: <b className="font-semibold text-text">{formatRupiah(summary.amount)}</b> })}</span>
+                <span>{rich(m.usedAmount, { amount: <b className="font-semibold text-text">{money.rupiah(summary.spent)}</b> })}</span>
+                <span>{rich(m.ofAmount, { amount: <b className="font-semibold text-text">{money.rupiah(summary.amount)}</b> })}</span>
               </p>
               <ProgressBar spent={summary.spent} amount={summary.amount} />
               <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 text-[13px] text-text-muted">
                 <span>
-                  {m.perDayLeft} <b className="font-semibold text-text">{formatRupiah(perDayAllowance(summary.amount, summary.spent, daysLeft))}</b>
+                  {m.perDayLeft} <b className="font-semibold text-text">{money.rupiah(perDayAllowance(summary.amount, summary.spent, daysLeft))}</b>
                 </span>
                 <span>{daysLeft > 0 ? t.dates.daysLeft(daysLeft) : m.periodOver}</span>
               </div>
@@ -208,13 +209,13 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-semibold">{c?.name ?? t.common.category}</span>
                           <span className="block text-xs text-text-muted tabular-nums">
-                            {formatRupiah(spent)} / {formatRupiah(budget.amount)}
+                            {money.rupiah(spent)} / {money.rupiah(budget.amount)}
                           </span>
                         </span>
                         <span className="shrink-0 text-right">
                           <LevelBadge spent={spent} amount={budget.amount} />
                           <span className={`mt-1 block text-[13px] font-semibold ${left < 0 ? 'text-expense' : 'text-text-muted'}`}>
-                            {left >= 0 ? m.leftAmount(formatRupiah(left)) : m.overAmount(formatRupiah(-left))}
+                            {left >= 0 ? m.leftAmount(money.rupiah(left)) : m.overAmount(money.rupiah(-left))}
                           </span>
                         </span>
                       </span>

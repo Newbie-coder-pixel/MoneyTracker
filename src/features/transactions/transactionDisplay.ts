@@ -1,11 +1,12 @@
 import type { Category, Transaction } from '../../db/types'
 import { t } from '../../i18n'
-import { formatRupiah } from '../../lib/money'
+import type { Money } from '../../lib/money'
 import { displayNote } from '../../lib/systemNotes'
 
 export function transactionTitle(tx: Transaction, categories: Map<string, Category>): string {
   const types = t().types
-  if (tx.note) return displayNote(tx)
+  const note = displayNote(tx)
+  if (note) return note
   if (tx.type === 'transfer') return types.transfer
   if (tx.type === 'adjustment') return types.adjustment
   const name = tx.categoryId ? categories.get(tx.categoryId)?.name : undefined
@@ -13,16 +14,16 @@ export function transactionTitle(tx: Transaction, categories: Map<string, Catego
 }
 
 /** Signed amount and colour as the user reads it: money out is red "-", money in green "+". */
-export function signedAmount(tx: Transaction): { text: string; className: string } {
+export function signedAmount(tx: Transaction, money: Money): { text: string; className: string } {
   switch (tx.type) {
     case 'expense':
-      return { text: `-${formatRupiah(tx.amount)}`, className: 'text-expense' }
+      return { text: `-${money.rupiah(tx.amount)}`, className: 'text-expense' }
     case 'income':
     case 'refund':
-      return { text: `+${formatRupiah(tx.amount)}`, className: 'text-income' }
+      return { text: `+${money.rupiah(tx.amount)}`, className: 'text-income' }
     case 'adjustment':
-      return { text: `${tx.amount >= 0 ? '+' : ''}${formatRupiah(tx.amount)}`, className: 'text-text-muted' }
+      return { text: money.signed(tx.amount), className: 'text-text-muted' }
     case 'transfer':
-      return { text: formatRupiah(tx.amount), className: 'text-text' }
+      return { text: money.rupiah(tx.amount), className: 'text-text' }
   }
 }

@@ -1,6 +1,6 @@
 import type { DateKey, Recurring, RecurringOccurrence, Transaction, Wallet } from '../db/types'
 import { t } from '../i18n'
-import { addDays, addMonthsClamped, isoWeekday, maxKey, parseDateKey } from './dates'
+import { addDays, addMonthsClamped, diffDays, isDateKey, isoWeekday, maxKey, minKey, parseDateKey } from './dates'
 import { walletProblem } from './validation'
 
 export type Schedule = Pick<
@@ -8,8 +8,8 @@ export type Schedule = Pick<
   'frequency' | 'interval' | 'dayOfWeek' | 'dayOfMonth' | 'monthOfYear' | 'startDate' | 'endDate' | 'maxCount'
 >
 
-/** Guard against runaway loops on corrupted data (daily for ~270 years). */
-const MAX_ITERATIONS = 100_000
+/** The last day that can be written as a DateKey. */
+const LAST_DAY: DateKey = '9999-12-31'
 
 /** The first occurrence on/after startDate. */
 function firstOccurrence(s: Schedule): DateKey {
@@ -54,27 +54,43 @@ function nthOccurrence(s: Schedule, first: DateKey, n: number): DateKey {
   }
 }
 
-/**
- * All occurrence dates in [from, to] (inclusive), honouring startDate, endDate,
- * interval and maxCount (counted from the very first occurrence).
- */
-export function occurrencesBetween(s: Schedule, from: DateKey, to: DateKey): DateKey[] {
-  const first = firstOccurrence(s)
-  const result: DateKey[] = []
-  for (let n = 0; n < MAX_ITERATIONS; n++) {
-    if (s.maxCount && n >= s.maxCount) break
-    const date = nthOccurrence(s, first, n)
-    if (date > to || (s.endDate && date > s.endDate)) break
-    if (date >= from) result.push(date)
+/** How many occurrences come before a date, so also the number of the first one on or after it. Worked out, not counted: a schedule can run for ages. */
+function occurrencesBefore(s: Schedule, first: DateKey, date: DateKey): number {
+  const interval = Math.max(1, s.interval || 1)
+  if (s.frequency === 'daily' || s.frequency === 'weekly') {
+    return Math.max(0, Math.ceil(diffDays(first, date) / (s.frequency === 'weekly' ? 7 * interval : interval)))
   }
-  return result
+  const [a, b] = [parseDateKey(first), parseDateKey(date)]
+  const months = (b.year - a.year) * 12 + b.month - a.month
+  const n = Math.max(0, Math.ceil(months / (s.frequency === 'yearly' ? 12 * interval : interval)))
+  // In the month of the date itself, it can still be too early. After the year 9999 it never is.
+  const candidate = nthOccurrence(s, first, n)
+  return isDateKey(candidate) && candidate < date ? n + 1 : n
 }
 
-/** Dates the catch-up must handle: since the last processed date (exclusive) up to today (FR-7.4). */
-export function dueDates(r: Schedule & Pick<Recurring, 'lastProcessedDate'>, today: DateKey): DateKey[] {
-  const from = r.lastProcessedDate ? addDays(r.lastProcessedDate, 1) : r.startDate
-  if (from > today) return []
-  return occurrencesBetween(r, from, today)
+/** The occurrences in [from, to] (inclusive), honouring startDate, endDate, interval and maxCount (counted from the very first one): the number of the first of them, and the one after the last. */
+function numbersBetween(s: Schedule, first: DateKey, from: DateKey, to: DateKey): [start: number, end: number] {
+  const last = minKey(to, s.endDate ?? to)
+  const before = occurrencesBefore(s, first, last)
+  const end = nthOccurrence(s, first, before) === last ? before + 1 : before
+  return [occurrencesBefore(s, first, from), Math.min(end, s.maxCount || Infinity)]
+}
+
+/** All occurrence dates in [from, to] (inclusive), or the first `most` of them. */
+export function occurrencesBetween(s: Schedule, from: DateKey, to: DateKey, most = Infinity): DateKey[] {
+  const first = firstOccurrence(s)
+  const [start, end] = numbersBetween(s, first, from, to)
+  const dates: DateKey[] = []
+  for (let n = start; n < Math.min(end, start + most); n++) dates.push(nthOccurrence(s, first, n))
+  return dates
+}
+
+/** The first date the catch-up hasn't handled yet. */
+const unhandledFrom = (r: Pick<Recurring, 'startDate' | 'lastProcessedDate'>): DateKey => (r.lastProcessedDate ? addDays(r.lastProcessedDate, 1) : r.startDate)
+
+/** Dates the catch-up must handle: since the last processed date (exclusive) up to today (FR-7.4), or the first `most` of them. */
+export function dueDates(r: Schedule & Pick<Recurring, 'lastProcessedDate'>, today: DateKey, most?: number): DateKey[] {
+  return isBehind(r, today) ? occurrencesBetween(r, unhandledFrom(r), today, most) : []
 }
 
 /** What makes an occurrence unique: a schedule has at most one per date. */
@@ -82,6 +98,32 @@ export const occurrenceKey = (recurringId: string, date: DateKey) => `${recurrin
 
 /** Whether the catch-up still has days to handle for a schedule. */
 export const isBehind = (r: Pick<Recurring, 'lastProcessedDate'>, today: DateKey) => !r.lastProcessedDate || r.lastProcessedDate < today
+
+/**
+ * How many missed dates the app records by itself (FR-7.4). Real use stays far below it: ten
+ * daily schedules in an app that nobody opened for five years come to 18,250. More than this is a
+ * wrong year or a phone whose date is wrong, and would fill the app with transactions.
+ */
+export const MAX_MISSED = 20_000
+
+/** More dates than the app records by itself: how many, and which schedule has the most of them. */
+export interface TooManyMissed extends Pick<Recurring, 'name' | 'startDate'> {
+  dates: number
+}
+
+/** Whether the schedules together missed more dates than `MAX_MISSED`. Then nothing is recorded and nothing is lost: they stay behind, and Beranda says so. */
+export function tooManyMissed(recurring: Recurring[], today: DateKey): TooManyMissed | null {
+  const behind = recurring
+    .filter((r) => !r.paused && isBehind(r, today))
+    .map((r) => {
+      const [start, end] = numbersBetween(r, firstOccurrence(r), unhandledFrom(r), today)
+      return { schedule: r, dates: Math.ceil(Math.max(0, end - start)) }
+    })
+  const dates = behind.reduce((sum, r) => sum + r.dates, 0)
+  if (dates <= MAX_MISSED) return null
+  const { name, startDate } = behind.reduce((a, b) => (b.dates > a.dates ? b : a)).schedule
+  return { dates, name, startDate }
+}
 
 /** Generated transactions get a fixed early time so they sort below what the user logs that day. */
 const GENERATED_TIME = '00:00'
@@ -110,6 +152,8 @@ export interface CatchUp {
   transactions: Transaction[]
   occurrences: RecurringOccurrence[]
   schedules: Recurring[]
+  /** False when it stopped after `most` dates, and there may be more to do. */
+  finished: boolean
 }
 
 /**
@@ -117,21 +161,25 @@ export interface CatchUp {
  * date, with its transaction in "Otomatis" mode. A date that already has an occurrence
  * (pending, done or skipped) is left alone. Nothing is recorded in an archived wallet: those
  * wait for another wallet, also in "Otomatis" mode. The daily run and the restore preview both
- * use this, so what a preview says is what gets recorded.
+ * use this, so what a preview says is what gets recorded. With `most` it stops after that many
+ * dates; the schedule it was at then says how far it got, and the next call goes on from there.
  */
 export function catchUp(
   data: { recurring: Recurring[]; recurringOccurrences: RecurringOccurrence[]; wallets: Wallet[] },
   today: DateKey,
   newId: () => string,
   now = Date.now(),
+  most = Infinity,
 ): CatchUp {
   const handled = new Set(data.recurringOccurrences.map((o) => occurrenceKey(o.recurringId, o.date)))
-  const result: CatchUp = { transactions: [], occurrences: [], schedules: [] }
+  const result: CatchUp = { transactions: [], occurrences: [], schedules: [], finished: true }
+  let left = most
   for (const r of data.recurring) {
     if (!isBehind(r, today)) continue
     const records = r.mode === 'auto' && !walletProblem(r.template, data.wallets)
     // Paused schedules skip the dates they were paused for instead of catching up later (FR-7.6).
-    for (const date of r.paused ? [] : dueDates(r, today)) {
+    const dates = r.paused ? [] : dueDates(r, today, left)
+    for (const date of dates) {
       if (handled.has(occurrenceKey(r.id, date))) continue
       const occurrence: RecurringOccurrence = { id: newId(), recurringId: r.id, date, status: 'pending', createdAt: now, updatedAt: now }
       if (records) {
@@ -142,23 +190,22 @@ export function catchUp(
       }
       result.occurrences.push(occurrence)
     }
+    left -= dates.length
+    if (left === 0) {
+      if (dates.length) result.schedules.push({ ...r, lastProcessedDate: dates.at(-1) })
+      return { ...result, finished: false }
+    }
     result.schedules.push({ ...r, lastProcessedDate: today })
   }
   return result
 }
 
 /** Next occurrence on/after `from`, or null when the schedule has ended. */
-export function nextOccurrence(s: Schedule, from: DateKey): DateKey | null {
-  // Look ahead just over one full cycle of the longest frequency.
-  const horizon = addDays(from, 366 * Math.max(1, s.interval || 1) + 1)
-  return occurrencesBetween(s, from, horizon)[0] ?? null
-}
+export const nextOccurrence = (s: Schedule, from: DateKey): DateKey | null => occurrencesBetween(s, from, LAST_DAY, 1)[0] ?? null
 
 /** Whether the schedule will still record something: not paused, and not past its last occurrence. */
 export function isActiveSchedule(r: Schedule & Pick<Recurring, 'paused' | 'lastProcessedDate'>): boolean {
-  if (r.paused) return false
-  const unhandled = r.lastProcessedDate ? addDays(r.lastProcessedDate, 1) : r.startDate
-  return nextOccurrence(r, maxKey(unhandled, r.startDate)) !== null
+  return !r.paused && nextOccurrence(r, maxKey(unhandledFrom(r), r.startDate)) !== null
 }
 
 /** Rough monthly cost of a schedule, for the "total rutin bulanan" summary. */

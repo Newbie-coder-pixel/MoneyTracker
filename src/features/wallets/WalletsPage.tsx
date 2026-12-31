@@ -7,8 +7,8 @@ import { IconBadge } from '../../components/IconBadge'
 import { useBalances } from '../../db/hooks'
 import type { Wallet } from '../../db/types'
 import { FROM_PARENT } from '../../hooks/useBack'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
-import { formatRupiah } from '../../lib/money'
 import { WALLET_TYPES } from './walletTypes'
 import { useT } from '../../i18n/useT'
 
@@ -16,6 +16,7 @@ export function WalletsPage() {
   const data = useBalances()
   const [showArchived, setShowArchived] = useState(false)
   const t = useT()
+  const money = useMoney()
   if (!data) {
     return (
       <>
@@ -47,16 +48,17 @@ export function WalletsPage() {
       <main className="space-y-5 p-4">
         <section className="card p-5">
           <p className="label-caps">{t.wallets.totalBalance}</p>
-          <p className="mt-1 text-[2rem] leading-10 font-bold tracking-tight">{formatRupiah(data.total)}</p>
+          <p className="mt-1 text-[2rem] leading-10 font-bold tracking-tight">{money.rupiah(data.total)}</p>
           <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 border-t border-border pt-3 text-[13px] text-text-muted">
             <span className="flex items-center gap-2">
               <span className="size-2 rounded-full bg-income" aria-hidden="true" />
-              {t.wallets.assets} <b className="font-semibold text-text">{formatRupiah(assets)}</b>
+              {t.wallets.assets} <b className="font-semibold text-text">{money.rupiah(assets)}</b>
             </span>
-            {data.creditDebt > 0 && (
+            {/* As on Beranda: with the eye closed nothing says that a card is below 0. */}
+            {data.creditDebt > 0 && !money.hidden && (
               <span className="flex items-center gap-2">
                 <span className="size-2 rounded-full bg-expense" aria-hidden="true" />
-                {t.wallets.debt} <b className="font-semibold text-expense">{formatRupiah(data.creditDebt)}</b>
+                {t.wallets.debt} <b className="font-semibold text-expense">{money.rupiah(data.creditDebt)}</b>
               </span>
             )}
           </div>
@@ -100,7 +102,10 @@ export function WalletsPage() {
 }
 
 function WalletRow({ wallet, balance }: { wallet: Wallet; balance: number }) {
-  const negative = balance < 0 && wallet.type !== 'credit'
+  const money = useMoney()
+  // Nothing says that a hidden balance is below 0.
+  const below = balance < 0 && !money.hidden
+  const isCredit = wallet.type === 'credit'
   const today = useToday()
   const t = useT()
   return (
@@ -110,13 +115,11 @@ function WalletRow({ wallet, balance }: { wallet: Wallet; balance: number }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold">{wallet.name}</span>
           <span className="block text-xs text-text-muted">
-            {!wallet.includeInTotal ? t.wallets.notInTotal : negative ? t.wallets.negative : wallet.type === 'credit' && balance < 0 ? t.wallets.debt : ''}
+            {!wallet.includeInTotal ? t.wallets.notInTotal : !below ? '' : isCredit ? t.wallets.debt : t.wallets.negative}
           </span>
           {wallet.initialDate > today && <span className="block text-xs font-medium text-warning">{t.wallets.futureOpening}</span>}
         </span>
-        <span className={`shrink-0 font-semibold tabular-nums ${negative || (wallet.type === 'credit' && balance < 0) ? 'text-expense' : ''}`}>
-          {formatRupiah(balance)}
-        </span>
+        <span className={`shrink-0 font-semibold tabular-nums ${below ? 'text-expense' : ''}`}>{money.rupiah(balance)}</span>
         <ChevronRight className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
       </Link>
     </li>

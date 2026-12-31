@@ -86,7 +86,7 @@ describe('a snapshot', () => {
     await db.transactions.add(tx({}))
     const reminder = async () => {
       const settings = await getSettings()
-      return [settings.lastBackupAt, settings.backupSnoozedUntil, backupAgeDays(settings.lastBackupAt, 1, Date.now())! > BACKUP_REMINDER_DAYS]
+      return [settings.lastBackupAt, settings.backupSnoozedUntil, backupAgeDays(settings.lastBackupAt, [{ createdAt: 1 }], Date.now())! > BACKUP_REMINDER_DAYS]
     }
     const due = [lastBackupAt, undefined, true]
 

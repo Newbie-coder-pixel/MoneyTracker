@@ -8,8 +8,8 @@ import { useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { useSettings } from '../../db/settings'
 import type { Transaction } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { formatDayLong } from '../../lib/dates'
-import { formatSignedRupiah } from '../../lib/money'
 import { useT } from '../../i18n/useT'
 import { deleteWithUndo } from './deleteWithUndo'
 import { TransactionForm } from './TransactionForm'
@@ -76,6 +76,7 @@ export function TransactionSheet() {
 /** Balance adjustments aren't editable like normal transactions; they can only be removed. */
 function AdjustmentDetail({ tx, walletName, onDone }: { tx: Transaction; walletName?: string; onDone: () => void }) {
   const t = useT()
+  const money = useMoney()
   const remove = async () => {
     await deleteWithUndo(tx.id)
     onDone()
@@ -84,7 +85,7 @@ function AdjustmentDetail({ tx, walletName, onDone }: { tx: Transaction; walletN
     <div className="space-y-4">
       <div className="rounded-xl border border-border bg-surface-muted p-4">
         <p className="label-caps">{t.transaction.adjustmentOf(walletName)}</p>
-        <p className="mt-1 text-3xl font-bold tracking-tight">{formatSignedRupiah(tx.amount)}</p>
+        <p className="mt-1 text-3xl font-bold tracking-tight">{money.signed(tx.amount)}</p>
         <p className="mt-1 text-sm text-text-muted">{formatDayLong(tx.date)}</p>
         <p className="mt-3 text-xs text-text-muted">{t.transaction.adjustmentNotCounted}</p>
       </div>

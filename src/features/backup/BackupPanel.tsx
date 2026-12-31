@@ -76,7 +76,7 @@ const counted = async (backup: Pick<BackupFile, 'exportedAt'>, message: string) 
   showToast(message, { duration: 5000 })
 }
 
-/** A file that was downloaded before the app was locked, closed or left: it can still be confirmed. */
+/** A file that was downloaded before the app was closed or this screen was left: it can still be confirmed. */
 function UnconfirmedFile({ exportedAt }: { exportedAt: string }) {
   const m = useT().backup
   return (

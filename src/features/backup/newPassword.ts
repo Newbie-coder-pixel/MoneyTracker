@@ -1,9 +1,9 @@
 import { strongPassword } from '../../lib/protectedBackup'
 
-// Saving a new password means going to another app, and the PIN lock may close this screen in the
-// meantime. On the way back the same password has to be there: with another one, the password that
-// was just saved would not open the file. It is in memory only, never stored, and gone as soon as
-// a file has left the phone, all data is deleted or the app is started again.
+// Saving a new password means going to another app, and this screen may have been left before its
+// file is made. On the way back the same password has to be there: with another one, the password
+// that was just saved would not open the file. It is in memory only, never stored, and gone as soon
+// as a file has left the phone, all data is deleted or the app is started again.
 
 export interface NewPassword {
   generated: string

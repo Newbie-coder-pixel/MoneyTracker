@@ -94,6 +94,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 - **FR-1.8** Validasi: nominal > 0 dan maksimum Rp 999.999.999.999; dompet asal ≠ tujuan pada transfer. Tahun pada tanggal di semua form harus antara 2000 dan 2100, sehingga tahun yang salah ketik (misalnya 0202) ditolak.
   - Kolom nominal menerima angka yang diketik maupun ditempel, dalam kedua bahasa: "25000", "25.000", "25,000", dan "Rp 25.000" semuanya 25.000. Desimal hanya diterima bila semuanya nol, karena bank menulis "Rp 25.000,00".
   - Desimal lain, misalnya "25.000,50" atau "0,500", dan teks yang bukan nominal tetap tampil seperti yang ditulis dan ditolak dengan pesan. Selain berhenti di batas maksimum, nominal tidak pernah dibulatkan atau diubah diam-diam.
+  - Tanda minus yang diketik atau ditempel diikuti di saldo awal dompet dan "Sesuaikan saldo". Di utang kartu kredit dan di saldo pada onboarding, minus ditolak dengan pesan. Di kolom lain minusnya dilepas, karena mutasi bank menulis pengeluaran dengan minus.
 
 * **FR-1.9 Refund:** uang kembali (pembatalan pesanan, retur) dicatat sebagai jenis Refund yang wajib memilih kategori pengeluaran asal. Refund mengurangi pengeluaran kategori itu di chart dan budget, bukan menambah pemasukan. Refund menambah saldo dompet tujuannya.
 * **FR-1.10 Transaksi terjadwal:** transaksi bertanggal setelah hari ini boleh disimpan dan tampil di daftar dengan label "Terjadwal", tetapi belum dihitung di saldo, pengeluaran, chart, dan budget sampai tanggalnya tiba. Aturan ini ada di fungsi hitung bersama, sehingga angka Beranda, Riwayat, Statistik, dan Budget selalu sama.
@@ -150,9 +151,14 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 
 ### 4.4 Beranda dan riwayat
 
-- **FR-4.1** Beranda menampilkan: saldo total (bisa disembunyikan dengan ikon mata), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir.
+- **FR-4.1** Beranda menampilkan: saldo total dengan ikon mata (FR-4.4), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir.
 - **FR-4.2** Riwayat dikelompokkan per hari dengan subtotal harian, scroll tanpa batas (muat per 50 transaksi). Urutan pasti: tanggal, lalu jam, lalu waktu input (createdAt), terbaru di atas.
 - **FR-4.3** Pencarian berdasarkan catatan dan nama kategori; filter berdasarkan rentang tanggal, jenis, kategori, dompet, dan rentang nominal.
+- **FR-4.4 Sembunyikan nominal:** ikon mata di Beranda menyembunyikan semua nominal di semua layar, juga di chart dan tooltip-nya, budget, pengingat, toast, form, dan layar Backup & Ekspor. Pilihannya tersimpan dan juga ada di Pengaturan (FR-10.1).
+  - Yang tetap tampil: nominal yang sedang diketik, bentuk chart, persentase, serta nama dan catatan yang ditulis pengguna.
+  - Nominal tersimpan di sebuah kolom tampil sebagai titik-titik sampai kolomnya diketuk. Bila tidak diketuk, nilainya tetap. Apakah saldo sebuah dompet di bawah 0, atau apakah ada utang kartu kredit, juga tidak tampil, selain di peringatan sebelum menyimpan (FR-3.9), yang menyebutnya tanpa angka.
+  - Pratinjau restore punya ikon mata sendiri, karena saldo yang tidak terlihat tidak bisa dibandingkan. Ikon itu hanya berlaku di sana. Bila nominal di HP ini sedang disembunyikan, restore tidak menampilkannya lagi, apa pun isi filenya.
+  - Isi file (backup, CSV, PDF) tidak berubah, dan layarnya menyebut bahwa file tetap berisi semua nominal.
 
 ### 4.5 Chart dan statistik
 
@@ -160,7 +166,7 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
 
 - **FR-5.1 Tampilan mingguan:**
   - Bar chart 7 hari (Sen–Min): pengeluaran per hari, pemasukan sebagai bar kedua yang bisa di-toggle.
-  - Donut chart pengeluaran per kategori dengan persentase dan nominal.
+  - Donut chart pengeluaran per kategori dengan persentase dan nominal. Bagian di atas 0 yang dibulatkan menjadi 0% ditulis "<1%", juga di tampilan bulanan dan laporan PDF.
   - Kartu ringkas: total pengeluaran, rata-rata per hari, hari paling boros, dan perubahan (%) dibanding minggu lalu.
 - **FR-5.2 Tampilan bulanan:**
   - Line chart pengeluaran kumulatif harian, dengan garis putus-putus total budget bulan itu dan garis bulan lalu sebagai pembanding.
@@ -188,6 +194,9 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
 - **FR-7.2** Frekuensi: harian, mingguan (pilih hari), bulanan (pilih tanggal 1–31; tanggal 29–31 jatuh ke hari terakhir bulan bila bulannya lebih pendek), tahunan. Jarak pengulangannya ("Setiap … bulan") bilangan bulat dari 1 sampai 99. Ada tanggal mulai, dan bila perlu tanggal selesai atau jumlah pengulangan (bilangan bulat dari 1 sampai 999). Isian yang bukan bilangan bulat, misalnya 1,5, tetap tampil seperti yang diketik dan ditolak dengan pesan saat disimpan; isian tidak pernah dibulatkan atau diubah diam-diam. "Pada tanggal" tanpa tanggal selesai, dan tanggal selesai sebelum tanggal mulai, juga ditolak.
 - **FR-7.3** Mode pencatatan: **Otomatis** (langsung dicatat saat jatuh tempo) atau **Minta konfirmasi** (muncul di daftar "Perlu dikonfirmasi" dengan tombol Catat / Ubah nominal / Lewati). Default: Minta konfirmasi. Bila dompet jadwal (asal atau tujuan) sudah diarsipkan, kejadiannya tidak dicatat, juga dalam mode Otomatis: ia menunggu di "Perlu dikonfirmasi" sampai pengguna memilih dompet pengganti, dan jadwalnya memakai dompet itu seterusnya. Ini berlaku juga untuk kejadian yang sudah menunggu saat dompetnya diarsipkan.
 - **FR-7.4** Karena web tidak bisa berjalan di latar belakang dengan andal, pembuatan transaksi rutin dilakukan **saat aplikasi dibuka**, dan saat hari berganti ketika aplikasi masih terbuka (bagian 5.3): aplikasi memeriksa semua jadwal sejak pemeriksaan terakhir dan membuat transaksi yang terlewat (catch-up), tanpa duplikat.
+  - Yang terlewat dicatat bertahap, 500 tanggal sekali jalan. Layar menunggu paling lama 2 detik; sisanya dicatat sementara aplikasi sudah bisa dipakai. Bila aplikasi ditutup di tengah jalan, pencatatan dilanjutkan saat dibuka lagi.
+  - **Batas 20.000 tanggal** untuk semua jadwal bersama-sama. Sepuluh jadwal harian di aplikasi yang tidak dibuka selama lima tahun masih di bawahnya, jadi yang lebih dari itu adalah tanggal yang salah, di jadwalnya atau di HP. Di atas batas ini tidak ada yang dicatat dan tidak ada yang dibuang: Beranda, Transaksi Rutin, dan pratinjau restore menyebut jumlahnya dan jadwalnya, sampai tanggalnya dibetulkan atau jadwalnya dijeda.
+  - Beranda menampilkan paling banyak 50 tagihan dan "Perlu dikonfirmasi" paling banyak 50 kejadian sekaligus, dengan jumlah sisanya.
 - **FR-7.5** Transaksi yang dibuat dari jadwal diberi penanda ikon ulang dan tautan ke jadwalnya.
 - **FR-7.6** Jeda (pause) dan lanjutkan jadwal tanpa menghapusnya.
 
@@ -225,6 +234,7 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
   - Filenya disiapkan dulu, baru tombol "Bagikan" muncul, karena browser hanya membuka menu berbagi tepat setelah ketukan, sedangkan membuat file berpassword butuh waktu.
   - Bila menu berbagi ditutup, tidak ada yang diunduh dan tidak ada pesan error; file yang sama bisa dibagikan lagi. Bila browser tidak bisa atau menolak membagikan file `.json`, filenya diunduh. Selain itu tidak ada tombol "Unduh", karena menu berbagi di iPhone sudah bisa menyimpan ke aplikasi File.
   - Bila data berubah setelah file disiapkan, layar menyebut bahwa isi file lebih lama dari data sekarang dan menawarkan membuat file baru.
+  - Layar masalah (bagian 5.3) juga bisa membuat backup, tanpa password, dan menyebutkannya. Bila di sana ada data yang rusak, file tetap dibuat sebagai salinan darurat.
 - **FR-9.2** Restore dari file JSON dengan dua mode: Ganti semua data, atau Gabungkan. File diperiksa dulu, lalu hasilnya ditampilkan sebelum konfirmasi (rinciannya di bawah). Bila yang dipilih tabel CSV atau laporan PDF, aplikasi menjelaskan kenapa file itu tidak bisa dipulihkan.
 - **FR-9.3 Tabel (CSV):** kolomnya tanggal, jam, jenis, kategori, dompet, dompet tujuan, nominal, catatan. Pemisah titik koma agar rapi di Excel berbahasa Indonesia. File diawali BOM UTF-8 agar emoji dan karakter khusus terbaca benar. Nominal ditulis sebagai angka polos positif (25000, bukan Rp 25.000); arah uang dibaca dari kolom jenis. Teks yang diawali tanda rumus (misalnya "=") ditandai supaya tidak dijalankan sebagai rumus. Aturan berikut sama untuk CSV dan PDF (FR-9.8):
   - **Periode:** periode gajian ini, periode sebelumnya, semua waktu, atau tanggal pilihan.
@@ -234,7 +244,7 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
   - File disiapkan dulu, lalu dibagikan seperti backup (FR-9.1), dan diunduh bila browser menolak. Nama filenya memuat tanggal dan jam pembuatannya, misalnya `money-tracker-transaksi-2026-12-31 0815.csv` dan `money-tracker-laporan-2026-12-31 0815.pdf`.
   - Kedua file tidak dilindungi password, dan layarnya menyebut bahwa siapa pun yang memegangnya bisa membacanya.
   - Bila file gagal dibuat, ada pesan dan semua pilihan tetap.
-- **FR-9.4** Pengingat backup: jika backup terakhir > 7 hari, tampilkan banner di beranda. Backup baru dihitung setelah filenya berhasil dibagikan, atau setelah diunduh dan pengguna mengetuk "Sudah tersimpan"; waktunya adalah waktu file itu dibuat. Berbagi yang dibatalkan atau gagal, unduhan yang belum dikonfirmasi, salinan darurat, versi sebelumnya (FR-9.6), serta tabel CSV dan laporan PDF tidak dihitung. Unduhan yang belum dikonfirmasi tetap bisa dikonfirmasi di layar Backup, juga setelah aplikasi terkunci PIN atau dibuka ulang.
+- **FR-9.4** Pengingat backup: jika backup terakhir > 7 hari, tampilkan banner di beranda. Backup baru dihitung setelah filenya berhasil dibagikan, atau setelah diunduh dan pengguna mengetuk "Sudah tersimpan"; waktunya adalah waktu file itu dibuat. Berbagi yang dibatalkan atau gagal, unduhan yang belum dikonfirmasi, salinan darurat, versi sebelumnya (FR-9.6), serta tabel CSV dan laporan PDF tidak dihitung. Unduhan yang belum dikonfirmasi tetap bisa dikonfirmasi di layar Backup, juga setelah aplikasi terkunci PIN atau dibuka ulang. Waktu backup yang belum tiba, misalnya karena tanggal HP pernah salah, tidak menunda pengingat ini.
 - **FR-9.5** Minta `navigator.storage.persist()` agar browser tidak menghapus data saat penyimpanan penuh.
 - **FR-9.6 Versi sebelumnya:** sebelum restore, kembali ke versi lain, atau hapus semua data (kecuali versi sebelumnya ikut dihapus, FR-10.3), seluruh isi HP ini (tanpa PIN) disimpan dulu di database IndexedDB terpisah. Bila gagal disimpan, proses berhenti dan tidak ada yang diubah. Yang disimpan paling banyak 3 versi terakhir; percobaan yang gagal tidak menggeser versi yang masih berguna. "Pulihkan versi sebelumnya" menampilkan tanggal, jumlah transaksi, dan saldo totalnya, dan mengembalikan data persis seperti waktu itu, juga bila ada data yang tidak lolos pemeriksaan. Layarnya menyebut bahwa versi ini ikut hilang bila data situs dihapus, jadi bukan pengganti file backup.
 - **FR-9.7 Password file backup (opsional):** dibuatkan aplikasi untuk setiap file, atau diketik sendiri (minimal 8 karakter); "Tanpa password" selalu tersedia, dan setelah itu aplikasi menyebut sekali bahwa siapa pun yang memegang filenya bisa membaca semua transaksi.
@@ -248,8 +258,8 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
     - Teks yang ditempel (atau kembali dengan urungkan) hanya kehilangan baris barunya. Selain itu tidak diubah, karena password itu tersimpan persis begitu di tempat lain.
     - Spasi di awal atau akhir ditolak dengan pesan, karena tidak terlihat.
     - Semua ini hanya untuk file baru. Saat membuka file tidak ada yang diubah, supaya file lama tetap terbuka.
-  - **Hanya di memori:** selama filenya belum dibagikan atau diunduh, password yang sama tampil lagi, baik yang dibuatkan maupun yang diketik, juga setelah kunci PIN, karena menyimpannya berarti pindah ke aplikasi lain dulu. Password itu dilupakan setelah filenya dibagikan atau diunduh, setelah "Hapus semua data", dan saat aplikasi ditutup.
-  - **"Password sudah saya simpan"** harus dicentang sebelum file bisa dibuat, untuk password yang diketik maupun yang dibuatkan. Centangnya hilang lagi setiap kali password berubah, dan setelah form ditutup, misalnya oleh kunci PIN.
+  - **Hanya di memori:** selama filenya belum dibagikan atau diunduh, password yang sama tampil lagi, baik yang dibuatkan maupun yang diketik, juga setelah formnya ditutup, karena menyimpannya berarti pindah ke aplikasi lain dulu. Kunci PIN tidak menutup form itu (FR-10.2). Password itu dilupakan setelah filenya dibagikan atau diunduh, setelah "Hapus semua data", dan saat aplikasi ditutup.
+  - **"Password sudah saya simpan"** harus dicentang sebelum file bisa dibuat, untuk password yang diketik maupun yang dibuatkan. Centangnya hilang lagi setiap kali password berubah, dan setelah form ditutup. Setelah kunci PIN centangnya tetap ada.
   - **"Coba buka file ini"** ada di layar setelah file berpassword jadi: password diisi lagi di kolom yang sama seperti di Pulihkan, dan aplikasi menyebut apakah filenya terbuka. Tidak ada data yang berubah.
   - Password tidak pernah disimpan atau dicatat aplikasi, dan layarnya memperingatkan bahwa password yang lupa tidak bisa dipulihkan.
   - Di Pulihkan dan "Coba buka file ini", kolomnya kolom password sungguhan dengan tombol mata, sehingga pengelola password di HP bisa mengisinya. Tombol mata juga menampilkan password yang diisikan iPhone. Nama yang dicari di sana adalah tanggal dan jam di nama filenya, misalnya "Backup 2026-12-30 2150", sama seperti yang disimpan aplikasi versi sebelumnya.
@@ -268,7 +278,7 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
 **Rincian restore (FR-9.2)**
 
 - **Password:** file berpassword (FR-9.7) menampilkan nama filenya dan menanyakan password dulu, lalu melewati pemeriksaan dan pratinjau yang sama. Password salah dan file rusak tidak bisa dibedakan, jadi pesannya sama, dan tidak ada data yang berubah. File yang meminta lebih dari 5.000.000 iterasi ditolak sebelum dihitung, supaya file yang rusak tidak membuat aplikasi macet. Backup lama tanpa password tetap bisa dipulihkan.
-- **Pemeriksaan:** versi skema, tanggal yang benar-benar ada, pilihan yang dikenal, nilai pengaturan, ID yang tidak ganda, serta dompet dan kategori yang dirujuk. Yang tetap diterima: transaksi dari jadwal yang sudah dihapus, tanggal saldo awal di masa depan (FR-3.2), dan jadwal di dompet yang diarsipkan (FR-7.3).
+- **Pemeriksaan:** versi skema, jenis setiap isian, tanggal yang benar-benar ada, pilihan yang dikenal, nilai pengaturan, ID yang tidak ganda, serta dompet dan kategori yang dirujuk. Isian dan pengaturan yang tidak dikenal dibuang, dan isian opsional yang tidak ada dilengkapi. Nama yang lebih dari 200 karakter atau catatan yang lebih dari 2.000 karakter ditolak: form tidak pernah menerima sepanjang itu, dan menampilkannya bisa membuat HP macet. Bila sudah ada di HP, hanya bagian awalnya yang dibaca. Dengan begitu file yang sengaja dibuat untuk merusak tidak bisa mengunci HP tanpa PIN atau membuat Beranda gagal dibuka. Yang tetap diterima: transaksi dari jadwal yang sudah dihapus, tanggal saldo awal di masa depan (FR-3.2), dan jadwal di dompet yang diarsipkan (FR-7.3).
 - **Pratinjau:** jumlah dan saldo total sekarang tampil di samping hasilnya, lalu saldo setiap dompet. Jadwal yang terlewat sejak backup dibuat (FR-7.4) sudah dihitung di sini dan ikut dicatat, sekali per tanggal. Angka di pratinjau sama persis dengan hasilnya. Bila data atau tanggal berubah sebelum dijalankan, angkanya dihitung ulang dan pengguna harus memeriksanya lagi.
 - **Ganti semua data:** bila HP ini sudah punya transaksi, pengguna harus mengetik "GANTI". Setelah itu waktu backup terakhir (FR-9.4) adalah waktu file itu dibuat.
 - **Gabungkan:** data di HP ini tetap, dan hanya yang belum ada yang ditambahkan. Menggabungkan file yang sama dua kali tidak mengubah apa pun pada kali kedua.
@@ -282,8 +292,16 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
 
 ### 4.10 Pengaturan dan keamanan
 
-- **FR-10.1** Pengaturan: tanggal mulai bulan, tema (terang/gelap/ikuti sistem), sembunyikan saldo default, jam reminder harian, kelola kategori, kelola dompet.
-- **FR-10.2** Kunci PIN 4–6 digit (opsional), disimpan sebagai hash (SHA-256 + salt), dengan kunci otomatis setelah 1 menit di latar belakang. PIN hanya melindungi tampilan, bukan enkripsi data. PIN tidak pernah ikut di file backup atau versi sebelumnya (FR-9.6).
+- **FR-10.1** Pengaturan: tanggal mulai bulan, tema (terang/gelap/ikuti sistem), sembunyikan nominal (FR-4.4), jam reminder harian, kelola kategori, kelola dompet.
+- **FR-10.2** Kunci PIN 4–6 digit (opsional), dengan kunci otomatis setelah 1 menit di latar belakang. PIN hanya mengunci layar dan tidak mengenkripsi data; Pengaturan menyebutkannya. PIN tidak pernah ikut di file backup atau versi sebelumnya (FR-9.6).
+  - **Hash:** PBKDF2 SHA-256 dengan 600.000 iterasi dan salt acak. Hash SHA-256 dari versi lama diperbarui setelah PIN yang benar diketik; Face ID tidak tahu PIN-nya, jadi tidak bisa memperbaruinya. Bila pembaruannya gagal, PIN lama tetap berlaku. Setelah diperbarui, aplikasi versi lama tidak mengenali PIN itu lagi.
+  - **PIN salah:** setelah 5 kali salah berturut-turut, PIN baru bisa dicoba lagi setelah 30 detik, lalu 1 menit, 5 menit, dan seterusnya 15 menit. Ini berlaku di layar kunci, di Pengaturan, dan di layar masalah (bagian 5.3).
+    - Setiap percobaan disimpan sebagai salah sebelum jawabannya diketahui, jadi menutup aplikasi tidak melewatinya. Jedanya berlanjut setelah aplikasi dimuat ulang.
+    - Mengubah jam HP tidak mengakhiri jeda selama aplikasi tetap terbuka, dan tidak pernah membuatnya lebih dari 15 menit.
+    - Selama HP tidur dengan aplikasi terbuka, jedanya bisa berhenti berjalan. Setelah aplikasi ditutup dan dibuka lagi, waktu itu ikut dihitung.
+    - Data tidak pernah dihapus. Face ID tetap bisa dipakai selama jeda. PIN yang benar atau Face ID mengembalikan hitungannya ke 0; file backup tidak bisa mengubahnya.
+  - **Layar kunci ada di atas aplikasi yang tetap terbuka,** jadi yang sedang diketik dan file yang sudah dibuat masih ada sesudahnya. Selama terkunci, isi di bawahnya tidak bisa dilihat, diketuk, difokuskan, atau dibaca pembaca layar, juga sheet dan daftar pilihan yang sedang terbuka. Saat aplikasi baru dibuka, tidak ada isi yang ditampilkan sebelum kuncinya terbuka.
+  - **Penutup di pemilih aplikasi:** bila ada PIN, isi layar langsung tertutup logo saat aplikasi ditinggalkan. Penutupnya hilang saat pengguna kembali, juga dari menu berbagi, pemilih file, galeri, dan Face ID, tanpa ada yang hilang. Bila iPhone tidak memberi tahu bahwa pengguna sudah kembali, satu ketukan menghilangkannya.
 - **FR-10.3** Hapus semua data dengan konfirmasi dua langkah (ketik "HAPUS"). PIN ikut terhapus. Pengguna juga harus menjawab, tanpa pilihan bawaan, apakah versi sebelumnya (FR-9.6) ikut dihapus. Bila ya, versi sebelumnya dan salinan sebelum migrasi (FR-10.6) dihapus lebih dulu, lalu datanya, tanpa salinan baru; layarnya menyebut bahwa file backup yang sudah diunduh tetap ada di HP. Bila tidak, data sekarang disimpan dulu sebagai versi sebelumnya, dan aplikasi memperingatkan bahwa siapa pun yang membuka aplikasi bisa memulihkannya tanpa PIN, jadi sebaiknya ikut dihapus bila HP dijual atau dipinjamkan.
 - **FR-10.4** Onboarding 3 layar untuk pengguna baru: sambutan → atur dompet dan saldo awal → aktifkan reminder (bisa dilewati). Layar sambutan punya tautan "Pulihkan data" untuk restore backup, dan menjelaskan bahwa data di tiap perangkat tidak tersinkron.
 
@@ -370,10 +388,16 @@ Di iPhone yang membuka aplikasi lewat Safari, langkah 4 dipindah ke paling depan
 
 1. Buka kunci PIN bila aktif.
 2. Jalankan pemrosesan transaksi rutin yang jatuh tempo (FR-7.4).
-3. Perbarui daftar reminder dan badge lonceng.
+3. Perbarui daftar reminder dan badge lonceng. Langkah 2 dan 3 menahan layar paling lama 2 detik.
 4. Tampilkan banner backup bila perlu (FR-9.4).
 
 **Saat hari berganti dan aplikasi masih terbuka:** aplikasi memeriksa tanggal lokal setiap menit dan setiap kali kembali ke layar. Bila tanggalnya berubah, transaksi rutin diproses, budget dicek ulang, reminder diperbarui, langganan push dicocokkan (tidak pernah dua kali bersamaan), dan semua layar yang memakai "hari ini" ikut berubah tanpa dimuat ulang. Form yang sedang diisi tetap memakai tanggal dan periodenya.
+
+**Bila ada yang gagal:**
+
+- Bila satu layar gagal dibuka, hanya isi layar itu yang diganti dengan pesan; bar bawah atau tombol kembalinya tetap ada. Bila aplikasinya yang gagal, atau belum siap setelah 15 detik, pesannya menggantikan seluruh layar.
+- Pesannya menyebut bahwa data tidak dihapus, dan menawarkan "Muat ulang" dan "Simpan backup" (FR-9.1). Bila aplikasinya gagal dimulai, ada juga "Buka aplikasi".
+- "Simpan backup" dan "Buka aplikasi" selalu menanyakan PIN dulu bila ada, dengan jeda yang sama (FR-10.2). Bila data tidak bisa dibaca, sehingga tidak diketahui apakah ada PIN, hanya "Muat ulang" yang ditawarkan.
 
 **Status kosong:** Riwayat kosong menampilkan "Belum ada transaksi. Ketuk + untuk mencatat yang pertama." Statistik kosong menampilkan chart abu-abu dengan ajakan yang sama.
 
@@ -391,7 +415,7 @@ Semua data disimpan di IndexedDB (lewat Dexie.js) dalam tujuh tabel. Nominal dis
 | `budgets` | id, categoryId (null = total), period (`YYYY-MM` sesuai tanggal mulai bulan), amount, autoRepeat, alerted80, alerted100 | id, period, \[period+categoryId\] |
 | `recurring` | id, template {type, amount, categoryId, walletId, toWalletId, note}, frequency (`daily`/`weekly`/`monthly`/`yearly`), interval, dayOfWeek, dayOfMonth, startDate, endDate, maxCount, mode (`auto`/`confirm`), paused, lastProcessedDate, createdAt | id, paused |
 | `reminders` | id, kind (`daily`/`bill`/`budget`/`backup`), refId, title, body, dueAt, status (`active`/`done`/`dismissed`), createdAt | id, status, dueAt |
-| `settings` | key, value (pasangan kunci-nilai: monthStartDay, theme, hideBalance, dailyReminderTime, pinHash, pinSalt, lastBackupAt, schemaVersion, onboarded, pushEnabled, pushClientId, lastSnapshotId, unconfirmedBackup, pinInOldBackup) | key |
+| `settings` | key, value (pasangan kunci-nilai: monthStartDay, theme, hideBalance, dailyReminderTime, pinHash, pinSalt, pinTries, lastBackupAt, schemaVersion, onboarded, pushEnabled, pushClientId, lastSnapshotId, unconfirmedBackup, pinInOldBackup) | key |
 | recurringOccurrences | id, recurringId, date (YYYY-MM-DD), status (pending/done/skipped), transactionId, amountOverride, createdAt, updatedAt | id, status, \[recurringId+date\] unik |
 
 ### 6.2 Aturan bisnis
@@ -508,7 +532,7 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Saat membuat backup berpassword di iPhone, password dari aplikasi langsung terbaca penuh, dan HP tidak menawarkan password buatannya sendiri, juga tidak di "Ketik password sendiri".
 * [ ] "it's--ok" yang diketik di iPhone tetap terbaca it's--ok, dan filenya terbuka dengan it's--ok di Pulihkan.
 * [ ] Tombol mata menampilkan password yang diisikan iPhone, di "Coba buka file ini" dan di Pulihkan.
-* [ ] Password yang dibuatkan maupun yang diketik masih sama setelah kunci PIN, dengan centang yang sudah hilang, dan dilupakan setelah filenya dibagikan atau diunduh.
+* [ ] Password yang dibuatkan maupun yang diketik masih sama setelah kunci PIN, dengan centang yang tetap ada, dan dilupakan setelah filenya dibagikan atau diunduh.
 * [ ] Password dari aplikasi membuka filenya, dan "Password sudah saya simpan" harus dicentang lagi setelah password berubah.
 * [ ] Password salah atau file yang isinya diubah menampilkan pesan yang jelas dan tidak mengubah apa pun.
 * [ ] Menutup menu berbagi tidak mengunduh apa pun, dan file yang sama bisa dibagikan lagi.
@@ -517,6 +541,13 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Laporan PDF bisa dibuat dalam mode pesawat, juga dengan 1.000 transaksi dan catatan berisi emoji.
 * [ ] Memilih file CSV atau PDF di Pulihkan menampilkan penjelasan dan tidak mengubah apa pun.
 * [ ] Nominal "Rp 25.000,00" yang ditempel menjadi 25.000, sedangkan "25.000,50" ditolak dengan pesan, dalam kedua bahasa.
+* [ ] Setelah 5 PIN salah ada jeda 30 detik, yang berlanjut setelah aplikasi dimuat ulang dan tidak berakhir dengan mengubah jam HP selama aplikasi terbuka.
+* [ ] PIN dari versi aplikasi yang lama tetap membuka aplikasi.
+* [ ] Aplikasi terkunci saat sheet transaksi atau daftar pilihan terbuka → tidak ada isinya yang terlihat atau bisa diketuk, dan setelah PIN yang benar semua yang sudah diisi masih ada.
+* [ ] Dengan PIN aktif, pemilih aplikasi di iPhone tidak menampilkan isi layar.
+* [ ] File backup yang sengaja dirusak ditolak dengan pesan, atau dipulihkan tanpa mengunci HP dan tanpa membuat layar gagal dibuka.
+* [ ] Dengan ikon mata tertutup tidak ada layar yang menampilkan nominal, sedangkan isi file CSV dan PDF tetap sama.
+* [ ] Bila Beranda tidak bisa dibuka, backup tetap bisa disimpan, setelah PIN bila ada.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 
@@ -547,6 +578,8 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di fi
 | Notifikasi tidak muncul saat aplikasi tertutup | Reminder terlewat | Pusat reminder di aplikasi, export `.ics` ke kalender, server Web Push sejak rilis 1.0, cadangan alarm kalender harian |
 | Ganti HP | Data tidak ikut pindah | Backup JSON lalu restore di HP baru |
 | File backup dibuka orang lain | Semua transaksi terbaca | Password file backup (FR-9.7) |
+| HP yang tidak terkunci dipegang orang lain | Isi aplikasi terlihat, atau PIN dicoba-coba | Kunci PIN dengan jeda setelah 5 kali salah, penutup di pemilih aplikasi (FR-10.2), ikon mata (FR-4.4) |
+| Aplikasi atau Beranda gagal dibuka | Data ada, tetapi tidak bisa dijangkau | Layar masalah dengan "Muat ulang" dan "Simpan backup" (bagian 5.3) |
 | Tabel CSV atau laporan PDF dibuka orang lain | Transaksi di file itu terbaca | Layar menyebut bahwa file ini tidak dilindungi password (FR-9.3) |
 | Password file backup lupa, atau tidak pernah terlihat | File itu tidak bisa dibuka lagi | Peringatan, password baru yang tidak pernah disembunyikan, "Password sudah saya simpan", dan "Coba buka file ini" (FR-9.7) |
 | Perhitungan tanggal dan zona waktu keliru | Chart dan saldo salah | Simpan tanggal lokal `YYYY-MM-DD`, uji unit untuk period.ts dan recurring.ts |

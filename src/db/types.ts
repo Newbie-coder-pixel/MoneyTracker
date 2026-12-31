@@ -3,6 +3,15 @@ export type DateKey = string
 /** Local time, `HH:mm`. */
 export type TimeKey = string
 
+/**
+ * How long a name or an id can be, and a note or the text of a reminder. That is far more than any
+ * form takes or the app writes, so a longer one is from a crafted file (FR-9.2). The check of a
+ * backup refuses it, and `schema.ts` reads only a part of it: with some hundred thousand characters
+ * on the screen, an iPhone's browser is busy for more than a minute.
+ */
+export const NAME_LIMIT = 200
+export const TEXT_LIMIT = 2_000
+
 /** Where the payday goes when it falls on a Saturday or Sunday. */
 export type WeekendRule = 'before' | 'after' | 'none'
 
@@ -154,6 +163,13 @@ export interface Reminder {
   createdAt: number
 }
 
+/** Wrong PINs in a row, and what was left of the delay after the last one at a moment (epoch ms). */
+export interface PinTries {
+  wrong: number
+  left: number
+  at: number
+}
+
 export interface Settings {
   /** Payday, 1–31 (29–31 clamp to the month's end; 31 = "akhir bulan"). Month periods start here. */
   monthStartDay: number
@@ -167,10 +183,12 @@ export interface Settings {
   dailyReminderTime: TimeKey
   pinHash?: string
   pinSalt?: string
+  /** Gone after the right PIN or Face ID (FR-10.2). */
+  pinTries?: PinTries
   /** WebAuthn credential id (base64url) for Face ID / fingerprint unlock; only used while a PIN is set. */
   biometricCredentialId?: string
   lastBackupAt?: number
-  /** The `exportedAt` of the last downloaded backup, as long as nobody said it is saved. It outlives the PIN lock and a restart (FR-9.4). */
+  /** The `exportedAt` of the last downloaded backup, as long as nobody said it is saved. It outlives a restart (FR-9.4). */
   unconfirmedBackup?: string
   /** Backup banner hidden until this epoch ms ("Nanti saja"). */
   backupSnoozedUntil?: number

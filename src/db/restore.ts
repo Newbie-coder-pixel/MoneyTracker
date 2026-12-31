@@ -4,7 +4,7 @@ import { budgetsForNewPeriod } from '../lib/budget'
 import { todayKey } from '../lib/dates'
 import { mergeData, openingConflicts, type Opening, type OpeningChoice, type OpeningChoices, type OpeningConflict } from '../lib/merge'
 import { monthPeriodOf, periodConfig } from '../lib/period'
-import { catchUp } from '../lib/recurring'
+import { catchUp, tooManyMissed, type TooManyMissed } from '../lib/recurring'
 import { totalsOf, type Totals } from '../lib/totals'
 import { markBackedUp } from './backup'
 import { newId } from './ids'
@@ -49,6 +49,8 @@ export interface RestorePreview {
     wallets: WalletChange[]
     /** Transactions the schedules missed since the backup; they are recorded with the restore. */
     caughtUp: number
+    /** Or the schedules missed so much that nothing of it is recorded, neither now nor by the daily run. */
+    tooManyMissed: TooManyMissed | null
     /** The merge has nothing to add or change. */
     nothingNew: boolean
   }
@@ -62,13 +64,21 @@ function withFeeCategory(data: AppData): AppData {
   return { ...data, categories: [...data.categories, ...defaultCategories().filter((c) => c.id === ADMIN_FEE_CATEGORY_ID)] }
 }
 
+/** Data to restore, and what became of the dates its schedules missed. */
+interface UpToDate {
+  data: AppData
+  caughtUp: number
+  tooMany: TooManyMissed | null
+}
+
 /**
  * What the app does by itself once it opens this data, done already so that the preview has it
  * and it is saved with the rest: the dates the schedules missed (FR-7.4), and the budgets of the
  * periods that began since.
  */
-function bringUpToDate(data: AppData, today: DateKey): { data: AppData; caughtUp: number } {
-  const missed = catchUp(data, today, newId)
+function bringUpToDate(data: AppData, today: DateKey): UpToDate {
+  const tooMany = tooManyMissed(data.recurring, today)
+  const missed = catchUp({ ...data, recurring: tooMany ? [] : data.recurring }, today, newId)
   const processed = new Map(missed.schedules.map((r) => [r.id, r]))
   const rule = periodConfig(settingsFromRows(data.settings))
   const current = monthPeriodOf(today, rule).key
@@ -85,6 +95,7 @@ function bringUpToDate(data: AppData, today: DateKey): { data: AppData; caughtUp
       recurringOccurrences: [...data.recurringOccurrences, ...missed.occurrences],
     },
     caughtUp: missed.transactions.length,
+    tooMany,
   }
 }
 
@@ -102,16 +113,16 @@ function changedRows(before: unknown[], after: unknown[]): unknown[] {
 export function planRestore(phone: AppData, backup: AppData, mode: RestoreMode, choices: OpeningChoices, today: DateKey): { preview: RestorePreview; data: AppData } {
   // Older backups still have the PIN and other settings of the phone they were made on.
   const incoming = withoutDeviceSettings(backup)
-  const outcome = () => {
+  const outcome = (): UpToDate => {
     if (mode !== 'version') return bringUpToDate(withFeeCategory(mode === 'merge' ? mergeData(phone, incoming, choices) : incoming), today)
     try {
       return bringUpToDate(incoming, today)
     } catch {
       // A broken row: the daily tasks fail on it as well, so the version is shown as it is.
-      return { data: incoming, caughtUp: 0 }
+      return { data: incoming, caughtUp: 0, tooMany: null }
     }
   }
-  const { data: result, caughtUp } = outcome()
+  const { data: result, caughtUp, tooMany } = outcome()
 
   const balancesOf = (data: AppData) => computeBalances(data.wallets, data.transactions, today)
   const now = balancesOf(phone)
@@ -133,6 +144,7 @@ export function planRestore(phone: AppData, backup: AppData, mode: RestoreMode, 
             .sort((a, b) => Number(a.archived) - Number(b.archived) || a.order - b.order)
             .map(({ id, name, archived }) => ({ id, name, archived, now: now.get(id), after: after.get(id) })),
           caughtUp,
+          tooManyMissed: tooMany,
           nothingNew: mode === 'merge' && BACKUP_TABLES.every((table) => changedRows(phone[table], result[table]).length === 0),
         },
   }
@@ -162,6 +174,8 @@ export async function applyRestore(source: RestoreSource, preview: RestorePrevie
       await db.settings.bulkPut(ofThisPhone)
       // Data from before onboarding was finished shouldn't send the user back to it.
       await setSetting('onboarded', true)
+      // Amounts that were hidden here stay hidden, also when the data is of a phone that showed them (FR-4.4).
+      if (settingsFromRows(phone.settings).hideBalance) await setSetting('hideBalance', true)
       // This phone now has what is in the file, so that file is its last backup.
       if (mode === 'replace') await markBackedUp(source)
       // A download from before this has other data in it.

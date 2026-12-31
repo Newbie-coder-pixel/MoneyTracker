@@ -1,3 +1,4 @@
+import { isAppPath } from '../lib/backup'
 import { newId } from './ids'
 import { db } from './schema'
 import type { Reminder } from './types'
@@ -17,6 +18,18 @@ export async function upsertReminder(input: ReminderInput): Promise<void> {
     }
     await db.reminders.add({ ...input, id: newId(), status: 'active', createdAt: Date.now() })
   })
+}
+
+/**
+ * What the reminder center shows, newest first. An older version could restore a crafted row: one
+ * without readable text is passed over, and a link that leaves the app is taken away.
+ */
+export async function dueReminders(now = Date.now()): Promise<Reminder[]> {
+  const active = await db.reminders.where('status').equals('active').toArray()
+  return active
+    .filter((r) => r.dueAt <= now && typeof r.title === 'string' && typeof r.body === 'string')
+    .map((r) => (isAppPath(r.link) ? r : { ...r, link: undefined }))
+    .sort((a, b) => b.dueAt - a.dueAt)
 }
 
 export async function setReminderStatus(id: string, status: Reminder['status']): Promise<void> {

@@ -178,3 +178,97 @@ test('a field that was away for a moment is empty, not still wrong', async ({ pa
   await page.getByRole('button', { name: /Lewati/ }).click()
   await expect(main(page)).toContainText('Rp 300.000')
 })
+
+const NO_DEBT_MINUS = 'Tulis utangnya tanpa tanda minus, misalnya 25.000.'
+const NO_FIRST_MINUS = 'Saldo di sini tidak bisa minus. Isi 0 dulu, lalu ubah di menu Dompet.'
+const sign = (page: Page) => page.getByRole('button', { name: /^Jadikan (positif|negatif)$/ })
+
+test('a pasted minus counts in an opening balance and in "Sesuaikan saldo"', async ({ page, context }) => {
+  await start(page, context)
+  await page.goto('/lainnya/dompet/baru')
+  await page.getByRole('button', { name: 'Bank', exact: true }).click()
+  await page.getByPlaceholder('Misal: GoPay, BCA').fill('BCA')
+  const field = amounts(page).first()
+  // The button has the sign, the field the rest.
+  for (const { text, shown } of [
+    { text: '-Rp 500.000', shown: '−' },
+    { text: '+Rp 500.000', shown: '+' },
+    { text: 'Rp -500.000,00', shown: '−' },
+    // Without a sign it stays the one that was there.
+    { text: '500.000', shown: '−' },
+  ]) {
+    await paste(field, text)
+    await expect(field, text).toHaveValue('500.000')
+    await expect(sign(page), text).toHaveText(shown)
+  }
+  await sign(page).click()
+  await expect(sign(page)).toHaveText('+')
+  await field.press('Home')
+  await field.press('-')
+  await expect(field).toHaveValue('500.000')
+  await expect(sign(page)).toHaveText('−')
+  await button(page, 'Simpan').click()
+  await expect(page.getByRole('heading', { name: 'BCA' })).toBeVisible()
+  await expect(main(page)).toContainText('-Rp 500.000')
+
+  await button(page, 'Sesuaikan').click()
+  await expect(sign(page)).toHaveText('−')
+  await paste(amounts(page), '+20.000')
+  await expect(page.getByRole('dialog')).toContainText('Penyesuaian: +Rp 520.000')
+  await paste(amounts(page), '-Rp 20.000')
+  await expect(page.getByRole('dialog')).toContainText('Penyesuaian: +Rp 480.000')
+  await button(page, 'Simpan penyesuaian').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(main(page)).toContainText('-Rp 20.000')
+})
+
+test('a pasted minus is refused for the debt of a card, and stays to be seen', async ({ page, context }) => {
+  await start(page, context)
+  await page.goto('/lainnya/dompet/baru')
+  await page.getByPlaceholder('Misal: GoPay, BCA').fill('Visa')
+  const field = amounts(page).first()
+  // Also when it was followed before the type was chosen.
+  await paste(field, '-Rp 300.000')
+  await page.getByRole('button', { name: 'Kartu kredit', exact: true }).click()
+  await expect(field).toHaveValue('-300.000')
+  await expect(sign(page)).toHaveCount(0)
+  await button(page, 'Simpan').click()
+  await expect(page.getByRole('alert').filter({ hasText: NO_DEBT_MINUS })).toHaveCount(2)
+
+  await paste(field, '-Rp 500.000')
+  await expect(field).toHaveValue('-Rp 500.000')
+  await expect(field).toHaveAttribute('aria-invalid', 'true')
+  await button(page, 'Simpan').click()
+  await expect(page.getByRole('alert').filter({ hasText: NO_DEBT_MINUS })).toHaveCount(2)
+  await field.press('Home')
+  await field.press('Delete')
+  await field.blur()
+  await expect(field).toHaveValue('500.000')
+  await button(page, 'Simpan').click()
+  await expect(page.getByRole('heading', { name: 'Visa' })).toBeVisible()
+  await expect(main(page)).toContainText('Rp 500.000')
+
+  await button(page, 'Sesuaikan').click()
+  await paste(amounts(page), '-Rp 600.000')
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(NO_DEBT_MINUS)
+  await expect(button(page, 'Simpan penyesuaian')).toBeDisabled()
+  await paste(amounts(page), 'Rp 600.000')
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toContainText('Penyesuaian: -Rp 100.000')
+})
+
+test('a pasted minus is refused in the first balances', async ({ page, context }) => {
+  await firstBalances(page, context)
+  const next = page.getByRole('button', { name: /Lanjut ke pengingat/ })
+  await paste(amounts(page).nth(1), '-Rp 25.000')
+  await expect(page.locator('section').getByRole('alert')).toHaveText(NO_FIRST_MINUS)
+  // It is not in the total, and nothing is stored with it.
+  await expect(page.getByText('Rp 300.000')).toBeVisible()
+  await next.click()
+  await expect(page.getByRole('alert').filter({ hasText: NO_FIRST_MINUS })).toHaveCount(2)
+  await expect(amounts(page).nth(1)).toBeFocused()
+  await paste(amounts(page).nth(1), 'Rp 25.000')
+  await next.click()
+  await page.getByRole('button', { name: /Lewati/ }).click()
+  await expect(main(page)).toContainText('Rp 325.000')
+})

@@ -4,7 +4,7 @@ import { addDays, maxKey, minKey } from './dates'
 import { filterTransactions, oldestFirst } from './filter'
 import { balanceAsOf, summarizeRange, walletsInScope } from './periodSummary'
 import { isScheduled } from './scheduled'
-import { expenseByCategory, percentOf } from './stats'
+import { expenseByCategory, percentOf, percentText } from './stats'
 
 /** What goes into a file: the transactions between two dates (both included), of one wallet or of all. */
 export interface Selection {
@@ -56,7 +56,7 @@ export interface Report {
   lines: { key: LineKey; amount: number }[]
   /** The wallets behind the line `walletsOpened`. */
   opened: Wallet[]
-  spending: { categoryId: string; amount: number; percent: number }[]
+  spending: { categoryId: string; amount: number; percent: string }[]
   /** The balances of today, whatever the period is. */
   balances: { wallet: Wallet; balance: number }[]
   /** "Saldo total" of Beranda; not there for one wallet. */
@@ -125,7 +125,7 @@ export function buildReport(wallets: Wallet[], txs: Transaction[], selection: Se
       { key: 'closing', amount: closing },
     ],
     opened,
-    spending: spending.map((row) => ({ ...row, percent: percentOf(row.amount, expense) })),
+    spending: spending.map((row) => ({ ...row, percent: percentText(percentOf(row.amount, expense), row.amount) })),
     balances: inView.map((wallet) => ({ wallet, balance: balances.get(wallet.id) ?? 0 })).filter(({ wallet, balance }) => walletId || !wallet.archived || balance !== 0),
     total: walletId ? undefined : totalBalance(wallets, balances),
     rows,

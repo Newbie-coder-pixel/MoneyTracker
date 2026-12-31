@@ -11,11 +11,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pushEnabled: false,
 }
 
-export function settingsFromRows(rows: SettingRow[]): Settings {
-  const settings = { ...DEFAULT_SETTINGS } as Record<string, unknown>
-  for (const row of rows) settings[row.key] = row.value
-  return settings as unknown as Settings
-}
+/** `fromEntries`, because assigning a row "__proto__", from a crafted backup, would bring in any setting it likes. */
+export const settingsFromRows = (rows: SettingRow[]): Settings => ({ ...DEFAULT_SETTINGS, ...Object.fromEntries(rows.map(({ key, value }) => [key, value])) })
 
 export async function getSettings(): Promise<Settings> {
   return settingsFromRows(await db.settings.toArray())

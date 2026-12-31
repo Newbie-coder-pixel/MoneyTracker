@@ -1,64 +1,68 @@
-import { FingerprintPattern, Lock } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Lock } from 'lucide-react'
+import { useId, useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { AppLogo } from '../../components/AppLogo'
+import { unlock } from '../../components/lockState'
 import type { Settings } from '../../db/types'
 import { useT } from '../../i18n/useT'
-import { PIN_MIN, verifyPin } from '../../lib/pin'
-import { verifyBiometric } from './biometric'
-import { unlock } from './lockState'
-import { PinPad } from './PinPad'
+import { PinOrFaceId } from './PinEntry'
 
+/** Asked twice, some browsers close a dialog although it refuses, and the next Escape would then go to a sheet underneath. */
+function keepEscapeOut(e: KeyboardEvent) {
+  if (e.key === 'Escape') e.preventDefault()
+}
+
+/** An iPhone goes back a screen on a swipe from the side, and shows a picture of that screen meanwhile. */
+const EDGE_PX = 24
+function keepSwipesOut(e: TouchEvent) {
+  const x = e.touches[0].clientX
+  if (x < EDGE_PX || x > window.innerWidth - EDGE_PX) e.preventDefault()
+}
+
+/**
+ * The lock over whatever is open (FR-10.2). It is a modal dialog, because only the last one of those
+ * is above every sheet and dropdown, and the browser then keeps the focus and screen readers in it.
+ */
 export function PinLockScreen({ settings }: { settings: Settings }) {
-  const [pin, setPin] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [attempts, setAttempts] = useState(0)
-  const credentialId = settings.biometricCredentialId
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   const t = useT()
 
-  const unlockWithBiometric = async (id: string) => {
-    if (await verifyBiometric(id)) unlock()
-  }
-
-  // Offer biometrics straight away. Browsers that insist on a tap first reject this
-  // silently, and the button below still works.
-  useEffect(() => {
-    if (credentialId && document.visibilityState === 'visible') void unlockWithBiometric(credentialId)
-  }, [credentialId])
-
-  const submit = async (value: string) => {
-    if (settings.pinHash && settings.pinSalt && (await verifyPin(value, settings.pinSalt, settings.pinHash))) {
-      unlock()
-      return
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    dialog.focus()
+    dialog.addEventListener('touchstart', keepSwipesOut, { passive: false })
+    window.addEventListener('keydown', keepEscapeOut, true)
+    return () => {
+      dialog.removeEventListener('touchstart', keepSwipesOut)
+      window.removeEventListener('keydown', keepEscapeOut, true)
+      dialog.close()
     }
-    setAttempts((a) => a + 1)
-    setError(t.lock.wrongPin)
-    setPin('')
-  }
+  }, [])
 
-  return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-8 px-6 py-10">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <AppLogo className="size-14" />
-        <p className="label-caps">Money Tracker</p>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
-          <Lock className="size-5" strokeWidth={1.75} aria-hidden="true" /> {t.lock.enterPin}
-        </h1>
-      </div>
-      <PinPad value={pin} onChange={setPin} onSubmit={(v) => void submit(v)} minLength={PIN_MIN} error={error} />
-      {credentialId && (
-        <button
-          type="button"
-          onClick={() => void unlockWithBiometric(credentialId)}
-          className="flex min-h-12 items-center gap-2 rounded-full glass px-5 font-semibold active:bg-surface-muted"
-        >
-          <FingerprintPattern className="size-5" strokeWidth={1.75} aria-hidden="true" /> {t.lock.biometric}
-        </button>
-      )}
-      {attempts >= 3 && (
-        <p className="max-w-xs text-center text-xs text-text-muted">
-          {t.lock.forgot}
-        </p>
-      )}
-    </main>
+  return createPortal(
+    <dialog
+      ref={ref}
+      id="lock"
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      onCancel={(e) => e.preventDefault()}
+      // The back button of a phone can do the same as Escape.
+      onClose={() => ref.current?.isConnected && !ref.current.open && ref.current.showModal()}
+      className="m-0 h-full max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-bg p-0 text-text outline-none backdrop:bg-bg"
+    >
+      <main className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center gap-8 px-6 py-10">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <AppLogo className="size-14" />
+          <p className="label-caps">Money Tracker</p>
+          <h1 id={titleId} className="flex items-center gap-2 text-2xl font-bold">
+            <Lock className="size-5" strokeWidth={1.75} aria-hidden="true" /> {t.lock.enterPin}
+          </h1>
+        </div>
+        <PinOrFaceId settings={settings} onRight={unlock} />
+      </main>
+    </dialog>,
+    document.body,
   )
 }

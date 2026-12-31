@@ -22,12 +22,12 @@ test('settings wait for "Simpan perubahan", can be discarded, and leaving asks f
   await expect(page.getByRole('radio', { name: /Tidak tentu/ })).toHaveAttribute('aria-checked', 'true')
 
   // Leaving with unsaved changes asks; "Tetap di sini" keeps the draft.
-  await page.getByRole('checkbox', { name: /Sembunyikan saldo/ }).check()
+  await page.getByRole('checkbox', { name: /Sembunyikan nominal/ }).check()
   await page.getByRole('button', { name: 'Kembali' }).click()
   await expect(page.getByText('Simpan perubahan dulu?')).toBeVisible()
   await page.getByRole('button', { name: 'Tetap di sini' }).click()
   await expect(page.getByRole('heading', { name: 'Pengaturan' })).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: /Sembunyikan saldo/ })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: /Sembunyikan nominal/ })).toBeChecked()
 
   // "Simpan & keluar" stores it and goes on.
   await page.getByRole('button', { name: 'Kembali' }).click()

@@ -39,25 +39,41 @@ export function AmountProblem({ id, children }: { id: string; children: string |
   )
 }
 
-/** Rupiah input that shows grouping while typing ("25.000"); negative allowed when `signed`. NaN while it is not an amount (`useAmountText`). */
-export function AmountInput({ value, onChange, signed = false, id }: { value: number; onChange: (n: number) => void; signed?: boolean; id?: string }) {
+type AmountInputProps = { value: number; onChange: (n: number) => void; signed?: boolean; noMinus?: string; stored?: boolean; id?: string }
+
+/**
+ * Rupiah input that shows grouping while typing ("25.000"). NaN while it is not an amount (`useAmountText`).
+ * What a typed or pasted minus does (FR-1.8): with `signed` the amount may be below 0, and the minus
+ * is on the button in front; with `noMinus` it is refused with that message; otherwise it is left out,
+ * because the amount is about how much, and an expense copied from a bank has a minus.
+ * With the eye closed the button doesn't say either whether a stored amount is below 0.
+ */
+export function AmountInput({ value, onChange, signed = false, noMinus, stored, id }: AmountInputProps) {
   const t = useT()
-  const [negative, setNegative] = useState(value < 0)
-  const { input, problem, problemId } = useAmountText(value, (n) => onChange(negative ? -n : n))
+  const [minus, setMinus] = useState(value < 0)
+  // 0 and what is no amount (NaN) have no sign of their own.
+  const negative = value ? value < 0 : minus
+  const change = (amount: number, below: boolean) => {
+    setMinus(below)
+    onChange(below ? 0 - amount : amount)
+  }
+  const { input, problem, problemId, concealed, reveal } = useAmountText(
+    value,
+    signed ? (amount, sign) => change(amount, sign ? sign === '-' : negative) : onChange,
+    signed ? undefined : noMinus,
+    stored,
+  )
   return (
     <>
       <div className="mt-1.5 flex gap-2">
         {signed && (
           <button
             type="button"
-            onClick={() => {
-              setNegative(!negative)
-              onChange(-value)
-            }}
-            aria-label={negative ? t.controls.makePositive : t.controls.makeNegative}
+            onClick={() => (concealed ? reveal() : change(Math.abs(value), !negative))}
+            aria-label={concealed ? t.common.showAmounts : negative ? t.controls.makePositive : t.controls.makeNegative}
             className="min-h-12 w-12 rounded-xl border border-border bg-surface-muted text-lg font-bold"
           >
-            {negative ? '−' : '+'}
+            {concealed ? '±' : negative ? '−' : '+'}
           </button>
         )}
         <div className="flex min-h-12 flex-1 items-center rounded-xl border border-border bg-surface px-4 focus-within:border-text">

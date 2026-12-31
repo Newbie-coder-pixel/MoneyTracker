@@ -2,10 +2,10 @@ import { useNavigate } from 'react-router'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { IconBadge } from '../../components/IconBadge'
 import type { Budget, Category } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { budgetLevel, budgetPercent } from '../../lib/budget'
-import { formatCompact, formatRupiah } from '../../lib/money'
 import type { Period } from '../../lib/period'
-import { foldCategories, OTHER_SLICE, percentOf } from '../../lib/stats'
+import { foldCategories, OTHER_SLICE, percentOf, percentText } from '../../lib/stats'
 import { Card, ChartTooltip } from './chartParts'
 import { reducedMotion } from './motion'
 import { useChartColors } from './useChartColors'
@@ -30,6 +30,7 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
   const colors = useChartColors()
   const navigate = useNavigate()
   const t = useT()
+  const money = useMoney()
   const total = rows.reduce((s, r) => s + r.amount, 0)
   // Top 5 slices; the tail folds into one gray "Lainnya" slice. The list below stays complete.
   const slices = foldCategories(rows, 5).map((r) => {
@@ -83,7 +84,7 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
               content={
                 <ChartTooltip
                   title={(_, d) => String(d?.name ?? '')}
-                  rows={(d) => [{ label: `${percentOf(Number(d.amount), total)}%`, value: Number(d.amount), color: String(d.color) }]}
+                  rows={(d) => [{ label: percentText(percentOf(Number(d.amount), total), Number(d.amount)), value: Number(d.amount), color: String(d.color) }]}
                 />
               }
             />
@@ -92,7 +93,7 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
             <p className="text-xs text-text-muted">{t.stats.total}</p>
-            <p className="text-xl font-bold tracking-tight">Rp {formatCompact(total)}</p>
+            <p className="text-xl font-bold tracking-tight">Rp {money.compact(total)}</p>
             <p className="text-xs text-text-muted">{caption}</p>
           </div>
         </div>
@@ -112,12 +113,12 @@ export function CategoryBreakdown({ rows, categories, period, walletId, budgets,
                     <span className="block truncate text-[15px] font-semibold">{c?.name ?? t.common.category}</span>
                     <span className="block text-xs text-text-muted">
                       {budget
-                        ? t.stats.ofBudget(formatRupiah(row.amount), formatRupiah(budget.amount), t.stats.levels[budgetLevel(row.amount, budget.amount)])
-                        : t.stats.ofTotal(pct)}
+                        ? t.stats.ofBudget(money.rupiah(row.amount), money.rupiah(budget.amount), t.stats.levels[budgetLevel(row.amount, budget.amount)])
+                        : t.stats.ofTotal(percentText(pct, row.amount))}
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="block text-[15px] font-semibold">{budget ? `${budgetPercent(row.amount, budget.amount)}%` : formatRupiah(row.amount)}</span>
+                    <span className="block text-[15px] font-semibold">{budget ? percentText(budgetPercent(row.amount, budget.amount), row.amount) : money.rupiah(row.amount)}</span>
                   </span>
                 </span>
                 <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-muted">

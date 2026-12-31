@@ -10,21 +10,26 @@ import { db } from '../../db/schema'
 import { getSettings, setSetting } from '../../db/settings'
 import { compareNewestFirst } from '../../db/transactions'
 import { TOTAL_BUDGET_ID } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
 import { computeBalances, totalBalance, totalCreditDebt } from '../../lib/balance'
 import { upcomingBills } from '../../lib/bills'
 import { budgetLevel, budgetPercent, perDayAllowance } from '../../lib/budget'
 import { formatDayLong, formatDayShort } from '../../lib/dates'
-import { formatCompact, formatRupiah } from '../../lib/money'
 import { daysRemaining, monthPeriodOf, periodConfig } from '../../lib/period'
-import { categorySpent, flowTotals } from '../../lib/stats'
+import { tooManyMissed } from '../../lib/recurring'
+import { flowTotals, spentByCategory } from '../../lib/stats'
 import { InstallBanner } from '../../pwa/InstallBanner'
 import { BackupBanner } from '../backup/BackupBanner'
+import { TooManyMissedNote } from '../recurring/TooManyMissedNote'
 import { PaydayBanner } from '../settings/PaydayBanner'
 import { ReminderBell } from '../reminders/ReminderBell'
 import { TransactionRow } from '../transactions/TransactionRow'
 import { useTransactionSheet } from '../transactions/useTransactionSheet'
+
+/** How many bills are listed. More than any real week has, but hundreds of schedules must not hold up this screen. */
+const BILLS_SHOWN = 50
 
 const LEVEL_BAR = { safe: 'bg-accent', warning: 'bg-warning', over: 'bg-expense' }
 
@@ -53,12 +58,13 @@ function useHomeData() {
     // Total budget if set; otherwise the sum of category budgets vs spend in those categories.
     const periodBudgets = budgets.filter((b) => b.period === period.key)
     const total = periodBudgets.find((b) => b.categoryId === TOTAL_BUDGET_ID)
+    const spent = spentByCategory(txs, period, today)
     const budget = total
       ? { amount: total.amount, spent: monthFlow.expense }
       : periodBudgets.length
         ? {
             amount: periodBudgets.reduce((s, b) => s + b.amount, 0),
-            spent: periodBudgets.reduce((s, b) => s + categorySpent(txs, period, today, b.categoryId), 0),
+            spent: periodBudgets.reduce((s, b) => s + (spent.get(b.categoryId) ?? 0), 0),
           }
         : null
 
@@ -77,6 +83,7 @@ function useHomeData() {
       daysLeft: daysRemaining(period, today),
       bills: upcomingBills({ recurring, handled, cards: wallets, txs }, today, 7),
       pending: occurrences.filter((o) => o.status === 'pending').length,
+      tooManyMissed: tooManyMissed(recurring, today),
       recent: [...txs].sort(compareNewestFirst).slice(0, 5),
       hasAny: txs.length > 0,
     }
@@ -89,6 +96,7 @@ export function HomePage() {
   const walletMap = useWalletMap()
   const sheet = useTransactionSheet()
   const t = useT()
+  const money = useMoney()
 
   if (!data) {
     return (
@@ -98,8 +106,6 @@ export function HomePage() {
       </>
     )
   }
-  const hidden = data.settings.hideBalance
-  const money = (n: number) => (hidden ? t.common.hiddenAmount : formatRupiah(n))
 
   return (
     <>
@@ -111,17 +117,18 @@ export function HomePage() {
             <p className="label-caps">{t.home.totalBalance}</p>
             <button
               type="button"
-              onClick={() => void setSetting('hideBalance', !hidden)}
-              aria-label={hidden ? t.home.showBalance : t.home.hideBalance}
+              onClick={() => void setSetting('hideBalance', !money.hidden)}
+              aria-label={money.hidden ? t.common.showAmounts : t.common.hideAmounts}
               className="-my-3 grid size-11 place-items-center rounded-full text-text-muted"
             >
-              {hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              {money.hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
-          <p className="mt-1 text-[2rem] leading-10 font-bold tracking-tight">{money(data.total)}</p>
-          {data.creditDebt > 0 && (
+          <p className="mt-1 text-[2rem] leading-10 font-bold tracking-tight">{money.rupiah(data.total)}</p>
+          {/* That there is a debt is an amount as well: it says that a card is below 0. */}
+          {data.creditDebt > 0 && !money.hidden && (
             <p className="mt-1 text-sm text-text-muted">
-              {t.home.creditDebt} <span className="font-semibold text-expense">{money(data.creditDebt)}</span>
+              {t.home.creditDebt} <span className="font-semibold text-expense">{money.rupiah(data.creditDebt)}</span>
             </p>
           )}
           <div className="mt-3 flex items-baseline justify-between">
@@ -138,7 +145,7 @@ export function HomePage() {
                   <Link to={`/lainnya/dompet/${w.id}`} className="flex min-h-11 items-center gap-2 rounded-full glass px-3.5 text-[13px]">
                     <span className="size-2 rounded-full" style={{ background: w.color }} aria-hidden="true" />
                     <span className="text-text-muted">{w.name}</span>
-                    <span className={`font-semibold ${balance < 0 && w.type !== 'credit' ? 'text-expense' : ''}`}>{hidden ? '••••' : formatRupiah(balance)}</span>
+                    <span className={`font-semibold ${balance < 0 && w.type !== 'credit' && !money.hidden ? 'text-expense' : ''}`}>{money.rupiah(balance)}</span>
                   </Link>
                 </li>
               )
@@ -153,6 +160,11 @@ export function HomePage() {
           <QuickAction icon={<ArrowLeftRight className="size-4 shrink-0" />} label={t.types.transfer} onClick={() => sheet.openAdd('transfer')} />
         </div>
 
+        {data.tooManyMissed && (
+          <Link to="/lainnya/rutin" className="block">
+            <TooManyMissedNote missed={data.tooManyMissed} />
+          </Link>
+        )}
         <PaydayBanner />
         <BackupBanner />
         <InstallBanner />
@@ -160,13 +172,13 @@ export function HomePage() {
         <section className="card grid grid-cols-2 divide-x divide-border py-4">
           <div className="px-4">
             <p className="label-caps">{t.home.today}</p>
-            <p className="mt-1 truncate text-lg font-semibold text-expense">-{formatRupiah(data.todayFlow.expense)}</p>
+            <p className="mt-1 truncate text-lg font-semibold text-expense">-{money.rupiah(data.todayFlow.expense)}</p>
             <p className="text-xs text-text-muted">{t.home.txCount(data.todayCount)}</p>
           </div>
           <div className="px-4">
             <p className="label-caps">{t.home.thisMonth}</p>
-            <p className="mt-1 truncate text-lg font-semibold text-expense">-{formatRupiah(data.monthFlow.expense)}</p>
-            <p className="text-xs text-text-muted">{t.home.incomeShort(formatCompact(data.monthFlow.income))}</p>
+            <p className="mt-1 truncate text-lg font-semibold text-expense">-{money.rupiah(data.monthFlow.expense)}</p>
+            <p className="text-xs text-text-muted">{t.home.incomeShort(money.compact(data.monthFlow.income))}</p>
           </div>
         </section>
 
@@ -175,8 +187,8 @@ export function HomePage() {
             <div className="flex items-baseline justify-between gap-3">
               <span className="label-caps">{t.home.monthlyBudget}</span>
               <span className="text-right text-[13px]">
-                <span className={`font-semibold ${data.budget.spent >= data.budget.amount ? 'text-expense' : ''}`}>{formatRupiah(data.budget.spent)}</span>
-                <span className="text-text-muted"> / {formatRupiah(data.budget.amount)}</span>
+                <span className={`font-semibold ${data.budget.spent >= data.budget.amount ? 'text-expense' : ''}`}>{money.rupiah(data.budget.spent)}</span>
+                <span className="text-text-muted"> / {money.rupiah(data.budget.amount)}</span>
               </span>
             </div>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-muted">
@@ -187,7 +199,7 @@ export function HomePage() {
             </div>
             <div className="mt-2.5 flex items-center justify-between text-xs text-text-muted">
               <span>
-                {t.home.perDayLeft} <b className="font-semibold text-text">{formatRupiah(perDayAllowance(data.budget.amount, data.budget.spent, data.daysLeft))}</b>
+                {t.home.perDayLeft} <b className="font-semibold text-text">{money.rupiah(perDayAllowance(data.budget.amount, data.budget.spent, data.daysLeft))}</b>
               </span>
               <span>
                 {t.home.budgetUsage(budgetPercent(data.budget.spent, data.budget.amount), data.daysLeft)}
@@ -213,7 +225,7 @@ export function HomePage() {
           <section>
             <SectionHead title={t.home.billsAhead} to="/lainnya/rutin" link={t.common.all} />
             <ul className="card divide-y divide-border">
-              {data.bills.map((bill) => (
+              {data.bills.slice(0, BILLS_SHOWN).map((bill) => (
                 <li key={bill.key} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2.5">
                   <span className="min-w-0">
                     <span className="block truncate text-[15px] font-semibold">{bill.name}</span>
@@ -222,13 +234,20 @@ export function HomePage() {
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="block text-[15px] font-semibold">{formatRupiah(bill.amount)}</span>
+                    <span className="block text-[15px] font-semibold">{money.rupiah(bill.amount)}</span>
                     <span className="block text-xs text-text-muted">
                       {bill.carriedOver ? t.home.carriedOver : bill.kind === 'credit' ? t.home.creditCard : t.home.recurring}
                     </span>
                   </span>
                 </li>
               ))}
+              {data.bills.length > BILLS_SHOWN && (
+                <li>
+                  <Link to="/lainnya/rutin" className="flex min-h-12 items-center px-4 text-sm font-semibold text-accent">
+                    {t.home.moreBills(data.bills.length - BILLS_SHOWN)}
+                  </Link>
+                </li>
+              )}
             </ul>
           </section>
         )}

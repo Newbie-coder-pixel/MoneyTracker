@@ -31,6 +31,13 @@ describe('filterTransactions', () => {
     expect(filterTransactions(txs, { q: 'TRANSPORT' }, name)).toHaveLength(1)
   })
 
+  it('searches past a transaction without a note, which an old backup can have', () => {
+    const { note: _, ...bare } = tx({ categoryId: 'food' })
+    const rows = [bare as Transaction, tx({ note: { a: 1 } as unknown as string }), ...txs]
+    expect(filterTransactions(rows, { q: 'padang' }, name)).toHaveLength(1)
+    expect(filterTransactions(rows, { q: 'makan' }, name)).toHaveLength(2)
+  })
+
   it('matches a wallet on either side of a transfer', () => {
     expect(filterTransactions(txs, { walletId: 'gopay' }, name)).toHaveLength(2)
   })

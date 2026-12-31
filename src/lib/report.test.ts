@@ -266,9 +266,9 @@ describe('spending per category', () => {
       tx('expense', 1_000, 'bca', '2026-12-03', { categoryId: 'fun' }),
     ]
     expect(buildReport([wallet('bca', 0)], txs, december, today).spending).toEqual([
-      { categoryId: 'bills', amount: 199_000, percent: 66 },
-      { categoryId: 'food', amount: 100_000, percent: 33 },
-      { categoryId: 'fun', amount: 1_000, percent: 0 },
+      { categoryId: 'bills', amount: 199_000, percent: '66%' },
+      { categoryId: 'food', amount: 100_000, percent: '33%' },
+      { categoryId: 'fun', amount: 1_000, percent: '<1%' },
     ])
     expect(buildReport([wallet('bca', 0)], [], december, today).spending).toEqual([])
   })

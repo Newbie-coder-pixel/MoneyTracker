@@ -13,8 +13,8 @@ import { CASH_WALLET_ID } from '../../db/seed'
 import { setSetting } from '../../db/settings'
 import { saveWallet } from '../../db/wallets'
 import { savePayday } from '../../db/payday'
+import { useMoney } from '../../hooks/useMoney'
 import { todayKey } from '../../lib/dates'
-import { formatRupiah } from '../../lib/money'
 import { amountProblem } from '../../lib/validation'
 import { isIOS, isStandalone } from '../../pwa/install-prompt'
 import { enablePush } from '../../pwa/push'
@@ -238,15 +238,17 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
   const [bank, setBank] = useState<OptionalWalletValue>({ on: true, name: 'BCA', custom: false, balance: 0 })
   const [showErrors, setShowErrors] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const m = useT().onboarding
+  const t = useT()
+  const m = t.onboarding
+  const money = useMoney()
   const cashValue = cashBalance ?? cash?.initialBalance ?? 0
   const balances = [cashValue, ewallet.on ? ewallet.balance : 0, bank.on ? bank.balance : 0]
-  // Without the ones that aren't an amount yet (NaN).
-  const total = balances.reduce((sum, balance) => sum + (balance || 0), 0)
+  // Without the ones that aren't an amount yet (NaN) or are refused for their minus.
+  const total = balances.reduce((sum, balance) => sum + Math.max(0, balance || 0), 0)
 
   const save = async () => {
     // Nothing is stored before all of them are right.
-    const wrongAmount = amountProblem(...balances)
+    const wrongAmount = amountProblem(...balances) ?? (balances.some((balance) => balance < 0) ? t.validation.firstBalanceMinus : null)
     setProblem(wrongAmount)
     if (wrongAmount) return document.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus()
     if (missingName(ewallet) || missingName(bank)) {
@@ -273,7 +275,7 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
           <IconBadge icon="banknote" color="#059669" />
           <span className="font-semibold">{m.cash}</span>
         </div>
-        <AmountInput value={cashValue} onChange={setCashBalance} />
+        <AmountInput value={cashValue} onChange={setCashBalance} noMinus={t.validation.firstBalanceMinus} />
       </section>
       <OptionalWallet id="ewallet" icon="smartphone" color="#0891b2" label={m.ewallet} names={EWALLET_NAMES} value={ewallet} showError={showErrors} onChange={setEwallet} />
       <OptionalWallet id="bank" icon="landmark" color="#2563eb" label={m.bank} names={BANK_NAMES} value={bank} showError={showErrors} onChange={setBank} />
@@ -282,7 +284,7 @@ function WalletsStep({ onNext }: { onNext: () => void }) {
       <div className="mt-auto space-y-3">
         <div className="flex items-baseline justify-between border-t border-border pt-3">
           <span className="label-caps">{m.totalInitial}</span>
-          <span className="text-xl font-bold tracking-tight">{formatRupiah(total)}</span>
+          <span className="text-xl font-bold tracking-tight">{money.rupiah(total)}</span>
         </div>
         {problem && <ErrorNote>{problem}</ErrorNote>}
         <Primary onClick={save}>
@@ -315,7 +317,8 @@ function OptionalWallet({
 }) {
   const invalid = showError && missingName(value)
   const errorId = `${id}-error`
-  const m = useT().onboarding
+  const t = useT()
+  const m = t.onboarding
   return (
     <section className={`rounded-xl border border-border bg-surface p-4 ${value.on ? '' : 'opacity-70'}`}>
       <label className="flex items-center gap-3">
@@ -351,7 +354,7 @@ function OptionalWallet({
               {m.walletNameRequired(label)}
             </p>
           )}
-          <AmountInput value={value.balance} onChange={(balance) => onChange({ ...value, balance })} />
+          <AmountInput value={value.balance} onChange={(balance) => onChange({ ...value, balance })} noMinus={t.validation.firstBalanceMinus} />
         </div>
       )}
     </section>

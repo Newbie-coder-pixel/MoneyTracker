@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { onboard, typeAmount } from './helpers.ts'
+import { formClosed, onboard, typeAmount } from './helpers.ts'
 
 // Rp 100.000 is spent today, 3 December, and Rp 250.000 is dated tomorrow. Until then that
 // one is listed as "Terjadwal" and counts nowhere. Each screen is left open across midnight:
@@ -12,7 +12,7 @@ async function addExpense(page: Page, amount: number, date?: string) {
   await page.getByRole('button', { name: /Lanjut/ }).click()
   if (date) await page.getByLabel('Tanggal').fill(date)
   await page.getByRole('button', { name: /Simpan/ }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await formClosed(page)
 }
 
 async function setTotalBudget(page: Page, amount: number) {
@@ -20,6 +20,7 @@ async function setTotalBudget(page: Page, amount: number) {
   await page.getByRole('button', { name: /Atur total anggaran/ }).click()
   await page.getByRole('dialog').locator('input[inputmode="numeric"]').fill(String(amount))
   await page.getByRole('dialog').getByRole('button', { name: 'Simpan' }).click()
+  await formClosed(page)
   await page.getByRole('button', { name: 'Kembali' }).click()
 }
 

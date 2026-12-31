@@ -3,6 +3,7 @@ import { AsyncButton } from '../../components/AsyncButton'
 import { downloadFile } from '../../components/download'
 import { showToast } from '../../components/toast'
 import { exportAsIs } from '../../db/backup'
+import { useMoney } from '../../hooks/useMoney'
 import { useT } from '../../i18n/useT'
 import { backupFileName, type BrokenRow } from '../../lib/backup'
 import { brokenRowLabel } from './brokenRow'
@@ -13,6 +14,7 @@ export type Broken = BrokenRow & { path?: string }
 /** Why there is no backup file: which data is broken and how to correct it, or else an emergency copy (FR-9.1). */
 export function BrokenRowNote({ broken }: { broken: Broken }) {
   const m = useT().backup
+  const money = useMoney()
   const { path } = broken
 
   const saveAsIs = async () => {
@@ -27,7 +29,7 @@ export function BrokenRowNote({ broken }: { broken: Broken }) {
       <p>{m.brokenIntro}</p>
       <div className="rounded-lg border border-border bg-surface p-3">
         <p className="label-caps">{m.tables[broken.table]}</p>
-        <p className="mt-1 font-semibold break-words">{brokenRowLabel(broken)}</p>
+        <p className="mt-1 font-semibold break-words">{brokenRowLabel(broken, money)}</p>
         <p>{m.problem(m.fields[broken.field])}</p>
       </div>
       <p>

@@ -2,9 +2,9 @@ import { useMemo } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Budget, Category, Transaction, Wallet } from '../../db/types'
 import { TOTAL_BUDGET_ID } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { eachDay, formatDayLong } from '../../lib/dates'
-import { formatCompact, formatRupiah } from '../../lib/money'
 import { monthPeriodByKey, monthPeriodName, monthPeriodOf, monthPeriodShortName, percentChange, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { cumulativeExpense, elapsedDays, expenseByCategory, flowTotals } from '../../lib/stats'
 import { summarizeRange } from '../../lib/periodSummary'
@@ -22,13 +22,13 @@ type Props = {
   categories: Map<string, Category>
   walletId?: string
   wallets?: Wallet[]
-  hideBalance: boolean
 }
 
-export function MonthlyView({ period, startDay, txs, budgets, categories, walletId, wallets, hideBalance }: Props) {
+export function MonthlyView({ period, startDay, txs, budgets, categories, walletId, wallets }: Props) {
   const colors = useChartColors()
   const today = useToday()
   const t = useT()
+  const money = useMoney()
 
   const data = useMemo(() => {
     const filter = { walletId }
@@ -87,17 +87,17 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
   return (
     <div className="space-y-4">
       <section className="card grid grid-cols-2 overflow-hidden [&>div:nth-child(-n+2)]:border-b [&>div:nth-child(odd)]:border-r">
-        <Stat label={t.types.income} value={`+${formatRupiah(data.totals.income)}`} className="text-income" />
-        <Stat label={t.types.expense} value={`-${formatRupiah(data.totals.expense)}`} className="text-expense" />
+        <Stat label={t.types.income} value={`+${money.rupiah(data.totals.income)}`} className="text-income" />
+        <Stat label={t.types.expense} value={`-${money.rupiah(data.totals.expense)}`} className="text-expense" />
         <Stat
           label={t.stats.remainingBalance}
-          value={balance === null ? '…' : hideBalance ? t.common.hiddenAmount : formatRupiah(balance)}
+          value={balance === null ? '…' : money.rupiah(balance)}
           hint={isCurrent ? t.stats.walletNow : t.stats.endOfPeriod}
-          className={balance !== null && balance < 0 && !hideBalance ? 'text-expense' : ''}
+          className={balance !== null && balance < 0 && !money.hidden ? 'text-expense' : ''}
         />
         <Stat
           label={t.stats.dailyAverage}
-          value={formatRupiah(data.average)}
+          value={money.rupiah(data.average)}
           hint={data.elapsed ? t.stats.averageHint(data.elapsed, data.elapsed < data.days) : undefined}
         />
         <div className="col-span-2 flex justify-center border-t border-border py-3">
@@ -111,7 +111,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
             items={[
               { label: name, color: colors.expense },
               { label: data.previousName, color: colors.muted },
-              ...(data.totalBudget !== null ? [{ label: t.stats.budgetLegend(formatCompact(data.totalBudget)), color: colors.muted, dashed: true }] : []),
+              ...(data.totalBudget !== null ? [{ label: t.stats.budgetLegend(money.compact(data.totalBudget)), color: colors.muted, dashed: true }] : []),
             ]}
           />
         </div>
@@ -127,7 +127,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
                 tick={{ fill: colors.muted, fontSize: 11 }}
                 tickFormatter={(d: number) => t.dates.dayOfMonth(Number(data.line[d - 1]?.date.slice(8)))}
               />
-              <YAxis width={40} tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 11 }} tickFormatter={formatCompact} />
+              <YAxis width={40} tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 11 }} tickFormatter={money.compact} />
               <Tooltip
                 cursor={{ stroke: colors.muted, strokeWidth: 1 }}
                 content={
@@ -171,7 +171,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
             <BarChart data={data.trend} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barGap={2}>
               <CartesianGrid vertical={false} stroke={colors.grid} strokeDasharray="3 3" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 12 }} />
-              <YAxis width={40} tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 11 }} tickFormatter={formatCompact} />
+              <YAxis width={40} tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 11 }} tickFormatter={money.compact} />
               <Tooltip
                 cursor={{ fill: colors.grid, opacity: 0.5 }}
                 content={
@@ -203,8 +203,8 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
             {data.trend.map((m) => (
               <tr key={m.key} className="border-t border-border">
                 <td className="py-1.5">{m.label}</td>
-                <td className="py-1.5 text-right text-income">{formatCompact(m.income)}</td>
-                <td className="py-1.5 text-right text-expense">{formatCompact(m.expense)}</td>
+                <td className="py-1.5 text-right text-income">{money.compact(m.income)}</td>
+                <td className="py-1.5 text-right text-expense">{money.compact(m.expense)}</td>
               </tr>
             ))}
           </tbody>

@@ -12,18 +12,22 @@ import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
 import { useCategoryMap, useWallets } from '../../db/hooks'
-import { confirmOccurrence, setRecurringPaused, skipOccurrence } from '../../db/recurring'
+import { confirmOccurrence, recordMissed, setRecurringPaused, skipOccurrence } from '../../db/recurring'
 import { db } from '../../db/schema'
 import type { DateKey, Recurring, RecurringOccurrence, RecurringTemplate, Wallet } from '../../db/types'
 import { FROM_PARENT } from '../../hooks/useBack'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { diffDays, formatDayShort } from '../../lib/dates'
-import { formatRupiah } from '../../lib/money'
-import { describeSchedule, isActiveSchedule, monthlyEquivalent, nextOccurrence } from '../../lib/recurring'
+import { describeSchedule, isActiveSchedule, monthlyEquivalent, nextOccurrence, tooManyMissed } from '../../lib/recurring'
 import { ValidationError } from '../../lib/validation'
 import { schedulePushUpdate } from '../../pwa/push'
 import { refreshReminders } from '../reminders/refresh'
 import { useT } from '../../i18n/useT'
+import { TooManyMissedNote } from './TooManyMissedNote'
+
+/** How many waiting items are shown at a time: after a long absence there can be thousands. */
+const PENDING_SHOWN = 50
 
 type Filter = 'all' | 'expense' | 'income' | 'transfer'
 type Side = 'walletId' | 'toWalletId'
@@ -45,6 +49,7 @@ export function RecurringPage() {
   const [pausedDraft, setPausedDraft] = useState<Record<string, boolean>>({})
   const t = useT()
   const m = t.recurring
+  const money = useMoney()
   const data = useLiveQuery(async () => {
     const [schedules, pending] = await Promise.all([db.recurring.toArray(), db.recurringOccurrences.where('status').equals('pending').toArray()])
     return { schedules, pending: pending.sort((a, b) => (a.date < b.date ? -1 : 1)) }
@@ -62,6 +67,7 @@ export function RecurringPage() {
   // Only real differences count; toggling twice leaves nothing to save.
   const pauseChanges = data.schedules.filter((s) => s.id in pausedDraft && pausedDraft[s.id] !== !!s.paused)
   const active = data.schedules.filter((s) => !s.paused)
+  const missed = tooManyMissed(data.schedules, today)
   const monthlyTotal = active.filter((s) => s.template.type === 'expense').reduce((sum, s) => sum + monthlyEquivalent(s, s.template.amount), 0)
   const list = data.schedules
     .filter((s) => filter === 'all' || s.template.type === filter)
@@ -77,6 +83,7 @@ export function RecurringPage() {
   const savePauses = async () => {
     for (const s of pauseChanges) await setRecurringPaused(s.id, pausedDraft[s.id])
     setPausedDraft({})
+    await recordMissed()
     afterChange()
     showToast(t.common.changesSaved)
   }
@@ -93,20 +100,22 @@ export function RecurringPage() {
         }
       />
       <main className="space-y-4 p-4">
+        {missed && <TooManyMissedNote missed={missed} />}
         {data.pending.length > 0 && (
           <section className="space-y-2">
             <h2 className="label-caps">{m.needsConfirm(data.pending.length)}</h2>
-            {data.pending.map((o) => {
+            {data.pending.slice(0, PENDING_SHOWN).map((o) => {
               const s = byId.get(o.recurringId)
               return s ? <PendingCard key={o.id} occurrence={o} schedule={s} categoryName={categories.get(s.template.categoryId ?? '')?.name} wallets={wallets} today={today} onDone={afterChange} /> : null
             })}
+            {data.pending.length > PENDING_SHOWN && <p className="py-2 text-center text-sm text-text-muted">{m.needsConfirmRest(data.pending.length - PENDING_SHOWN)}</p>}
           </section>
         )}
 
         <section className="rounded-xl border border-border bg-surface p-4">
           <p className="label-caps">{m.totalRecurring}</p>
           <p className="mt-1 text-2xl font-bold tracking-tight">
-            {formatRupiah(monthlyTotal)} <span className="text-sm font-normal text-text-muted">{m.perMonth}</span>
+            {money.rupiah(monthlyTotal)} <span className="text-sm font-normal text-text-muted">{m.perMonth}</span>
           </p>
           <p className="text-sm text-text-muted">
             {m.counts(active.length, active.filter((s) => s.mode === 'auto').length, active.filter((s) => s.mode === 'confirm').length)}
@@ -163,7 +172,7 @@ export function RecurringPage() {
                     </span>
                     <span className={`ml-auto text-[15px] font-semibold ${s.template.type === 'income' ? 'text-income' : s.template.type === 'expense' ? 'text-expense' : ''}`}>
                       {s.template.type === 'income' ? '+' : s.template.type === 'expense' ? '-' : ''}
-                      {formatRupiah(s.template.amount)}
+                      {money.rupiah(s.template.amount)}
                     </span>
                   </div>
                   {isActiveSchedule(s) && archivedSides(s.template, wallets).length > 0 && (
@@ -204,6 +213,7 @@ function PendingCard({
   const [picked, setPicked] = useState<Partial<Record<Side, string>>>({})
   const t = useT()
   const m = t.recurring
+  const money = useMoney()
   const sides = archivedSides(template, wallets)
   // A pick only counts while its side is archived: another waiting item of this schedule may
   // have moved it to a different wallet, and then there is nothing left to replace.
@@ -234,7 +244,7 @@ function PendingCard({
           <AmountInput value={amount} onChange={setAmount} />
         </div>
       ) : (
-        <p className="mt-2 text-2xl font-bold tabular-nums">{formatRupiah(template.amount)}</p>
+        <p className="mt-2 text-2xl font-bold tabular-nums">{money.rupiah(template.amount)}</p>
       )}
       {sides.length > 0 && (
         <div className="mt-3 space-y-3">

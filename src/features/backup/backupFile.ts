@@ -1,8 +1,9 @@
 import { downloadFile } from '../../components/download'
+import { exportAsIs, exportBackup } from '../../db/backup'
 import { SCHEMA_VERSION } from '../../db/schema'
-import { setSetting } from '../../db/settings'
+import { getSettings, setSetting } from '../../db/settings'
 import { allMessages, t } from '../../i18n'
-import { checkBackup, type BackupCheck, type BackupFile } from '../../lib/backup'
+import { backupFileName, checkBackup, type BackupCheck, type BackupFile } from '../../lib/backup'
 import { checkProtected, openProtected, protectBackup, type ProtectedContent } from '../../lib/protectedBackup'
 
 /** A backup file that is ready to leave the phone. */
@@ -64,6 +65,14 @@ export async function prepareBackup(backup: BackupFile, fileName: string, passwo
     if (again.kind !== 'protected' || !(await openBackupFile(again.content, password)).ok) throw new Error('The file does not have a good backup in it')
   }
   return { file, backup, isProtected: password !== null }
+}
+
+/** For the error screen (PRD §5.3): a backup without a password, or with a broken row the data as it is. */
+export async function makeEmergencyBackup(): Promise<PreparedBackup> {
+  const check = await exportBackup()
+  const backup = check.ok ? check.file : await exportAsIs()
+  const { lastBackupAt, unconfirmedBackup } = await getSettings()
+  return prepareBackup(backup, backupFileName(backup, lastBackupAt, unconfirmedBackup), null)
 }
 
 /**

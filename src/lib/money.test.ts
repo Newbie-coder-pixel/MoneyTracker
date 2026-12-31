@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { setLang } from '../i18n'
+import { setLang, t } from '../i18n'
 import { LANGS } from '../i18n/lang'
-import { addCapped, amountText, applyKeypad, editAmount, formatCompact, formatNumber, formatRupiah, formatSignedRupiah, MAX_AMOUNT, parseAmount } from './money'
+import { addCapped, amountText, applyKeypad, editAmount, formatCompact, formatNumber, formatRupiah, formatSignedRupiah, MAX_AMOUNT, moneyFor, parseAmount, signOf } from './money'
 
 afterEach(() => setLang('id'))
 
@@ -22,6 +22,33 @@ describe('formatCompact', () => {
     expect(formatCompact(350000)).toBe('350rb')
     expect(formatCompact(1500000)).toBe('1,5jt')
     expect(formatCompact(900)).toBe('900')
+  })
+})
+
+describe('moneyFor (FR-4.4)', () => {
+  const [open, closed] = [moneyFor(false), moneyFor(true)]
+
+  it('writes amounts as they are with the eye open', () => {
+    expect([open.rupiah(-20_000), open.signed(20_000), open.compact(350_000), open.number(25_000)]).toEqual(['-Rp 20.000', '+Rp 20.000', '350rb', '25.000'])
+  })
+
+  it('writes the same dots for every amount with the eye closed, also for one below 0', () => {
+    for (const write of [closed.rupiah, closed.signed]) expect([-20_000, 0, 5, 1_250_000].map(write)).toEqual(Array(4).fill('Rp ••••••'))
+    for (const write of [closed.compact, closed.number]) expect([-20_000, 0, 5, 1_250_000].map(write)).toEqual(Array(4).fill('••••'))
+  })
+
+  it.each(LANGS)('hides the amounts in a text that was stored in $nativeName, whatever the language is now', ({ code }) => {
+    setLang(code)
+    const { creditBody, billBody } = t().reminders
+    const texts = [5, 900, 25_000, 1_250_000, MAX_AMOUNT, -25_000].flatMap((amount) => [creditBody, billBody].map((write) => write(formatRupiah(amount))))
+    const hidden = [creditBody, billBody].map((write) => write('Rp ••••••'))
+    for (const now of LANGS) {
+      setLang(now.code)
+      expect(texts.map(closed.text)).toEqual(Array(6).fill(hidden).flat())
+    }
+    expect(texts.map(open.text)).toEqual(texts)
+    // Other numbers in it stay.
+    expect(closed.text('Kos 2026, 30 Des, 80%')).toBe('Kos 2026, 30 Des, 80%')
   })
 })
 
@@ -46,7 +73,7 @@ describe('keypad', () => {
 })
 
 /** The same amount in both notations, with and without what a bank writes around it. */
-const WHOLE = ['25.000', '25,000', '25000', 'Rp 25.000', 'Rp25,000', 'Rp. 25.000', 'IDR 25,000', '25.000 IDR', ' 25.000 ', 'Rp\u00a025.000', '\u200e25.000', '25 000', '-Rp 25.000', '+25.000']
+const WHOLE = ['25.000', '25,000', '25000', 'Rp 25.000', 'Rp25,000', 'Rp. 25.000', 'IDR 25,000', '25.000 IDR', ' 25.000 ', 'Rp\u00a025.000', '\u200e25.000', '25 000', '-Rp 25.000', 'Rp -25.000', '+25.000']
 /** Decimals that are only zeros are no decimals. */
 const ZEROS = ['25.000,00', '25,000.00', '25000,00', '25000.00', 'Rp 25.000,00', 'Rp 25.000,-', '25.000,0', '25.000.00', '25,000,00']
 const DECIMALS = ['25.000,50', '25,000.50', '25000,50', '25000.50', 'Rp 25.000,50', '25.000,05', '25.000.50', '2,5', '1.5']
@@ -69,6 +96,29 @@ describe('parseAmount (FR-1.8)', () => {
   it('is 0 without anything typed, and never more than the most a form takes', () => {
     for (const text of ['', ' ', '0', '0,00']) expect(parseAmount(text), text).toBe(0)
     expect(parseAmount('1.000.000.000.000')).toBe(MAX_AMOUNT)
+  })
+})
+
+describe('signOf (FR-1.8)', () => {
+  it('sees a minus or plus before or after "Rp", so that no field drops it without knowing', () => {
+    for (const text of ['-25.000', '\u221225.000', '-Rp 25.000', 'Rp -25.000', 'Rp-25,000', 'IDR -25,000', ' - 25.000', '\u200e-25.000', '-25.000,50', '-']) expect(signOf(text), text).toBe('-')
+    for (const text of ['+25.000', '+Rp 25.000', 'Rp +25.000']) expect(signOf(text), text).toBe('+')
+    // The "-" of "Rp 25.000,-" stands for no cents.
+    for (const text of ['', '25.000', 'Rp 25.000', 'Rp 25.000,-', '25.000-30.000']) expect(signOf(text), text).toBeNull()
+  })
+
+  it('comes with an edit, and is not in the text any more', () => {
+    expect(editAmount('1.000', '-Rp 25.000', 'insertFromPaste', '-Rp 25.000')).toEqual({ amount: 25_000, typed: null, finished: true, sign: '-' })
+    expect(editAmount('', 'Rp -25.000,50', 'insertFromPaste', null)).toEqual({ amount: NaN, typed: 'Rp 25.000,50', finished: true, sign: '-' })
+    expect(editAmount('25.000', '-25.000', 'insertText', '-')).toEqual({ amount: 25_000, typed: '25.000', finished: false, sign: '-' })
+    expect(editAmount('25.000', '25.0005', 'insertText', '5')).toEqual({ amount: 250_005, typed: null, finished: false, sign: null })
+  })
+
+  it('stays with an amount below 0 in a field that has no button for it', () => {
+    expect(amountText(-5_000, null, true)).toBe('-5.000')
+    expect(amountText(-5_000, '-5000', true)).toBe('-5000')
+    expect(amountText(0, '-', true)).toBe('-')
+    expect(amountText(5_000, null, true)).toBe('5.000')
   })
 })
 
@@ -156,7 +206,7 @@ describe.each(LANGS)('an amount field when the app is in $nativeName', ({ code }
         // Over another amount, also one that starts or ends the same.
         for (const before of [0, 25_000, 1_000]) {
           const f = field(before)
-          expect(f.paste(text, told), text).toEqual({ amount: NaN, typed: text, finished: true })
+          expect(f.paste(text, told), text).toMatchObject({ amount: NaN, typed: text, finished: true })
           expect(f.leave(), text).toBe(text)
         }
       }

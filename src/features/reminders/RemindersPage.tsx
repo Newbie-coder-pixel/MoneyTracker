@@ -12,10 +12,11 @@ import { useDelayed } from '../../components/useDelayed'
 import { beginProgress } from '../../components/progress'
 import { TimeWheel } from '../../components/TimeWheel'
 import { showToast } from '../../components/toast'
-import { setReminderStatus } from '../../db/reminders'
+import { dueReminders, setReminderStatus } from '../../db/reminders'
 import { db } from '../../db/schema'
 import { setSetting, useSettings } from '../../db/settings'
 import type { Reminder } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { buildIcs } from '../../lib/ics'
 import { todayKey } from '../../lib/dates'
@@ -48,15 +49,13 @@ function relative(ms: number): string {
 export function RemindersPage() {
   const settings = useSettings()
   const today = useToday()
-  const reminders = useLiveQuery(
-    async () => (await db.reminders.where('status').equals('active').toArray()).filter((r) => r.dueAt <= Date.now()).sort((a, b) => b.dueAt - a.dueAt),
-    [today],
-  )
+  const reminders = useLiveQuery(() => dueReminders(), [today])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [draftTime, setDraftTime] = useState<string | null>(null)
   const msg = useT()
   const m = msg.reminders
+  const money = useMoney()
   const status = notificationStatus()
   const pushOn = !!settings?.pushEnabled && status === 'granted'
   const pushSpinner = useDelayed(busy)
@@ -154,7 +153,7 @@ export function RemindersPage() {
                       <span className="text-text-muted">{relative(r.dueAt)}</span>
                     </p>
                     <p className="mt-1 font-semibold">{r.title}</p>
-                    <p className="text-sm text-text-muted">{r.body}</p>
+                    <p className="text-sm text-text-muted">{money.text(r.body)}</p>
                   </div>
                   <AsyncButton
                     icon={<X className="size-5" aria-hidden="true" />}

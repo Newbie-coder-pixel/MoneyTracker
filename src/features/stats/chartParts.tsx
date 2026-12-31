@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { formatRupiah } from '../../lib/money'
+import { useMoney } from '../../hooks/useMoney'
 import { useT } from '../../i18n/useT'
 
 type TooltipRow = { label: string; value: number; color: string; dashed?: boolean }
@@ -15,6 +15,7 @@ type TooltipProps = {
 
 /** Shared Recharts tooltip: text stays in text tokens, a swatch carries identity. */
 export function ChartTooltip({ active, label, payload, title, rows }: TooltipProps) {
+  const money = useMoney()
   const datum = payload?.[0]?.payload
   if (!active || !datum || label === undefined) return null
   return (
@@ -24,7 +25,7 @@ export function ChartTooltip({ active, label, payload, title, rows }: TooltipPro
         <p key={row.label} className="flex items-center gap-2 text-text-muted">
           <Swatch color={row.color} dashed={row.dashed} />
           <span className="flex-1">{row.label}</span>
-          <span className="font-semibold text-text tabular-nums">{formatRupiah(row.value)}</span>
+          <span className="font-semibold text-text tabular-nums">{money.rupiah(row.value)}</span>
         </p>
       ))}
     </div>

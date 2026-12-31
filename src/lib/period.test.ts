@@ -27,6 +27,9 @@ describe('dates', () => {
     // Europe/US DST shifts shouldn't matter; check a long span stays exact.
     expect(diffDays('2026-01-01', '2027-01-01')).toBe(365)
     expect(eachDay('2026-03-27', '2026-03-31')).toHaveLength(5)
+    expect(eachDay('2026-03-31', '2026-03-30')).toEqual([])
+    // The next day is in the year 10000, which as text comes before 9999. A link in a crafted file could ask for it.
+    expect(eachDay('9999-12-30', '9999-12-31')).toEqual(['9999-12-30', '9999-12-31'])
   })
 
   it('clamps month arithmetic to the last day', () => {

@@ -1,22 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Bell } from 'lucide-react'
 import { Link } from 'react-router'
-import { db } from '../../db/schema'
+import { dueReminders } from '../../db/reminders'
 import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
 
 /** Header bell with a badge of active, due reminders (FR-8.10). */
 export function ReminderBell() {
   const today = useToday()
-  const count = useLiveQuery(
-    () =>
-      db.reminders
-        .where('status')
-        .equals('active')
-        .filter((r) => r.dueAt <= Date.now())
-        .count(),
-    [today],
-  )
+  const count = useLiveQuery(async () => (await dueReminders()).length, [today])
   const t = useT()
   return (
     <Link

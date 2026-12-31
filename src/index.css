@@ -238,6 +238,33 @@ h2 {
   }
 }
 
+/* The PIN lock and the cover for the app switcher (components/lockState.ts). The lock takes the
+   app away from screen readers and the keyboard too. The cover only takes it out of sight: hidden
+   for real, a field would lose the focus and the keyboard would close. Open dialogs are named
+   apart, because they are not drawn as part of the page. */
+body:has(> #lock[open]) > :not(#lock),
+body:has(> #lock[open]) > :not(#lock) *,
+body:has(> #lock[open]) dialog:not(#lock)::backdrop {
+  visibility: hidden !important;
+}
+html.covered body > :not(#cover),
+html.covered dialog,
+html.covered dialog::backdrop {
+  opacity: 0 !important;
+}
+#cover {
+  display: none;
+}
+html.covered #cover {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
 @layer base {
   /* An iPhone zooms the page when a field with text smaller than 16 px is tapped, and stays zoomed in. Never give one a smaller text size. */
   input,

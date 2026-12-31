@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { addShareMenu, addWallet, allData, backUp, button, deleteAll, deleteAllHere, download, firstScreens, main, makeFile, onboard, paste, pickFile, setPin, spend, typePassword, typePin } from './helpers.ts'
+import { addShareMenu, addWallet, allData, backUp, button, deleteAll, deleteAllHere, download, firstScreens, hideApp, leaveFor, main, makeFile, onboard, paste, pickFile, setPin, showApp, spend, typePassword, typePin } from './helpers.ts'
 
 const PASSWORD = 'kopi café 77'
 const WRONG = 'Password salah, atau filenya rusak. Data di HP ini tidak diubah.'
@@ -22,6 +22,22 @@ function downloads(page: Page) {
   const names: string[] = []
   page.on('download', (file) => names.push(file.suggestedFilename()))
   return names
+}
+
+/**
+ * An iPhone puts a text replacement ("omw") in the place of the word, which it selects first. Refused,
+ * that word has to stay, and what is typed next goes on after it.
+ */
+async function expectNoReplacement(field: Locator) {
+  await field.fill('kopi omw')
+  const refused = await field.evaluate((el: HTMLInputElement | HTMLTextAreaElement) => {
+    el.focus()
+    el.setSelectionRange(5, 8)
+    return !el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertReplacementText', data: 'On my way!', cancelable: true, bubbles: true }))
+  })
+  expect(refused).toBe(true)
+  await field.page().keyboard.type(' 77')
+  await expect(field).toHaveValue('kopi omw 77')
 }
 
 async function openFile(page: Page, text: string) {
@@ -57,6 +73,9 @@ async function expectTheEyeToWork(field: Locator) {
     await expect(field).not.toHaveAttribute('data-filled-in')
     await expect(field).toHaveValue(PASSWORD)
   }
+  // With the eye on it is plain text, which an iPhone has replacements for.
+  await expectNoReplacement(field)
+  await field.fill(PASSWORD)
 }
 
 test('a damaged backup is rejected before anything is restored', async ({ page }) => {
@@ -206,15 +225,7 @@ test('a typed password is one line that can always be read, with nothing but wha
   expect((await field.boundingBox())!.height).toBe(height)
   expect(await field.evaluate((el) => [el.scrollWidth > el.clientWidth, el.scrollHeight > el.clientHeight])).toEqual([true, false])
 
-  // An iPhone puts a text replacement ("omw") in the place of the word that it selects first. Refused, that word has to stay.
-  await field.fill('kopi omw')
-  const refused = await field.evaluate((el: HTMLTextAreaElement) => {
-    el.setSelectionRange(5, 8)
-    return !el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertReplacementText', data: 'On my way!', cancelable: true, bubbles: true }))
-  })
-  expect(refused).toBe(true)
-  await page.keyboard.type(' 77')
-  await expect(field).toHaveValue('kopi omw 77')
+  await expectNoReplacement(field)
   for (const [name, value] of [['autocomplete', 'off'], ['autocapitalize', 'none'], ['autocorrect', 'off'], ['spellcheck', 'false'], ['writingsuggestions', 'false']]) await expect(field).toHaveAttribute(name, value)
 })
 
@@ -386,7 +397,7 @@ test('a generated password is shown in full, can be copied, opens the file and i
 })
 
 for (const kind of ['generated', 'typed'] as const) {
-  test(`saving a ${kind} password takes longer than the lock allows: the same one is there on the way back, until its file has left the phone`, async ({ page }) => {
+  test(`saving a ${kind} password takes longer than the lock allows: everything is as it was, and the password stays the same until its file has left the phone`, async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-30T21:50:00+07:00') })
     await onboard(page, 250_000)
     await setPin(page, '4321')
@@ -398,35 +409,27 @@ for (const kind of ['generated', 'typed'] as const) {
       await typed(page).fill("kucing it's--ok")
     }
     const text = kind === 'typed' ? "kucing it's--ok" : await generated(page).innerText()
-    /** What the form shows is this password, and it is not said to be saved. */
+    /** What the form shows is this password. */
     const expectTheSame = async () => {
       if (kind === 'typed') await expect(typed(page)).toHaveValue(text)
       else await expect(generated(page)).toHaveText(text)
-      await expect(saved(page)).not.toBeChecked()
     }
     await saved(page).check()
 
     // Two minutes in the app where the password is saved.
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    await page.clock.runFor('02:00')
-    await page.evaluate(() => {
-      Reflect.deleteProperty(document, 'visibilityState')
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    await expect(page.getByRole('button', { name: /Backup sekarang/ })).toHaveCount(0)
-    await expect(page.getByText(text)).toHaveCount(0)
+    await leaveFor(page, '02:00')
+    await expect(page.getByRole('heading', { name: 'Masukkan PIN' })).toBeVisible()
+    await expect(kind === 'typed' ? typed(page) : generated(page)).toBeHidden()
     expect(await everythingStored(page)).not.toContain(text)
     await typePin(page, '4321')
-    await startBackup(page)
     await expectTheSame()
+    await expect(saved(page)).toBeChecked()
 
-    // Also after "Batal", and for a file that is made but hasn't left the phone.
+    // Also after "Batal", and for a file that is made but hasn't left the phone. Then it has to be said again.
     await button(page, 'Batal').click()
     await startBackup(page)
     await expectTheSame()
+    await expect(saved(page)).not.toBeChecked()
     await saved(page).check()
     await button(page, 'Buat file dengan password').click()
     await expect(button(page, 'Unduh')).toBeVisible()
@@ -434,9 +437,14 @@ for (const kind of ['generated', 'typed'] as const) {
     await startBackup(page)
     await expectTheSame()
 
-    // Once a file with it has left the phone, also when nobody says that it is saved, the next file gets another one.
+    // The file that was made is still there after a lock as well. Once it has left the phone, also when nobody says
+    // that it is saved, the next one gets another password.
     await saved(page).check()
     await button(page, 'Buat file dengan password').click()
+    await expect(button(page, 'Unduh')).toBeVisible()
+    await leaveFor(page, '02:00')
+    await expect(button(page, 'Unduh')).toBeHidden()
+    await typePin(page, '4321')
     const file = await download(page, 'Unduh')
     await button(page, 'Batal').click()
     await startBackup(page)
@@ -449,6 +457,35 @@ for (const kind of ['generated', 'typed'] as const) {
     await expect(button(page, 'Ganti data dengan backup')).toBeVisible()
   })
 }
+
+test('the share menu and the file picker take longer than the lock allows: the file is shared, and the picked one is there', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-30T21:50:00+07:00') })
+  await onboard(page, 250_000)
+  await setPin(page, '4321')
+  const { promise: closed, resolve: close } = Promise.withResolvers<void>()
+  const menu = await addShareMenu(page, closed)
+  await page.goto('/lainnya/backup')
+  await typePin(page, '4321')
+  await makeFile(page)
+  await button(page, 'Bagikan').click()
+  await expect.poll(() => menu.opened.length).toBe(1)
+  // In WhatsApp, which the share menu opened.
+  await leaveFor(page, '03:00')
+  close()
+  await expect(page.getByText('Terakhir:')).toBeHidden()
+  await typePin(page, '4321')
+  await expect(page.getByText('Terakhir: 30 Des 2026')).toBeVisible()
+
+  // The file picker is another app too. What it brings back arrives underneath the lock.
+  await hideApp(page)
+  await page.clock.runFor('02:00')
+  await pickFile(page, { name: menu.opened[0].name, mimeType: 'application/json', buffer: Buffer.from(menu.opened[0].text) })
+  await showApp(page)
+  await expect(page.getByRole('heading', { name: 'Masukkan PIN' })).toBeVisible()
+  await expect(button(page, 'Ganti data dengan backup')).toBeHidden()
+  await typePin(page, '4321')
+  await expect(button(page, 'Ganti data dengan backup')).toBeVisible()
+})
 
 test('a typed password is forgotten when the app is started again and when all data is deleted', async ({ page }) => {
   await onboard(page, 250_000)
@@ -607,7 +644,7 @@ test('the reminder comes after more than 7 days and stays until the download is 
   await page.goto('/')
   await expect(reminder).toBeVisible()
 
-  // The app was started again, as after the PIN lock or a visit to the downloads: it can still be confirmed.
+  // The app was started again, as after a visit to the downloads: it can still be confirmed.
   await page.getByRole('link', { name: 'Backup sekarang' }).click()
   await expect(page.getByText('File backup dari 9 Des 2026')).toBeVisible()
   await button(page, 'Sudah tersimpan').click()

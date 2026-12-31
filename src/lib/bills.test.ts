@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Recurring, Wallet } from '../db/types'
-import { dueDatesForPush, upcomingBills } from './bills'
+import { dueDatesForPush, upcomingBills, type BillInput } from './bills'
 
 const kos: Recurring = {
   id: 'kos',
@@ -32,6 +32,29 @@ const card: Wallet = {
 }
 
 describe('upcomingBills', () => {
+  it('goes through the transactions once, not again for every card', () => {
+    const [cards, days] = [300, 28]
+    let looks = 0
+    const counted = (tx: BillInput['txs'][number]) => ({ ...tx, get walletId() { return (looks++, tx.walletId) } })
+    const txs = Array.from({ length: cards * 10 }, (_, i) => counted({ type: 'expense', amount: 1_000 + (i % cards), walletId: `cc${i % cards}`, date: `2026-09-${String((i % days) + 1).padStart(2, '0')}` }))
+    const input = { recurring: [], handled: new Set<string>(), cards: Array.from({ length: cards }, (_, i) => ({ ...card, id: `cc${i}`, name: `Kartu ${i}`, statementDay: 28 })), txs }
+    const bills = upcomingBills(input, '2026-09-29', 7)
+    expect(bills).toHaveLength(cards)
+    expect(bills.find((b) => b.name === 'Kartu 7')?.amount).toBe(10 * 1_007)
+    expect(looks).toBeLessThan(txs.length * 30)
+    looks = 0
+    expect(dueDatesForPush(input, '2026-09-29', 7)).toHaveLength(cards)
+    expect(looks).toBeLessThan(txs.length * 30)
+  })
+
+  it('counts a transfer between two cards for both, and one from a card to itself for neither', () => {
+    const cards = [card, { ...card, id: 'visa', name: 'Visa' }]
+    const move = (amount: number, walletId: string, toWalletId: string) => ({ type: 'transfer' as const, amount, walletId, toWalletId, date: '2026-09-10' })
+    const amounts = (...txs: BillInput['txs']) => Object.fromEntries(upcomingBills({ recurring: [], handled: new Set(), cards, txs }, '2026-09-29', 7).map((b) => [b.name, b.amount]))
+    expect(amounts(move(200_000, 'cc', 'visa'), { type: 'expense', amount: 500_000, walletId: 'visa', date: '2026-09-11' })).toEqual({ 'BCA Card': 200_000, Visa: 300_000 })
+    expect(amounts(move(200_000, 'cc', 'cc'))).toEqual({})
+  })
+
   it('lists recurring expenses and unpaid card bills within the window, sorted', () => {
     const bills = upcomingBills(
       { recurring: [kos], handled: new Set(), cards: [card], txs: [{ type: 'expense', amount: 200_000, walletId: 'cc', date: '2026-09-10' }] },

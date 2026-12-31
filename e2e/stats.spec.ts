@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { onboard, typeAmount } from './helpers.ts'
+import { formClosed, onboard, typeAmount } from './helpers.ts'
 
 test('Statistik Bulanan shows the real wallet balance instead of a selisih', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T10:00:00+07:00'))
@@ -10,7 +10,7 @@ test('Statistik Bulanan shows the real wallet balance instead of a selisih', asy
   await typeAmount(page, 500_000)
   await page.getByRole('button', { name: /Lanjut/ }).click()
   await page.getByRole('button', { name: /Simpan/ }).click()
-  await expect(page.getByText('Tersimpan')).toBeVisible()
+  await formClosed(page)
 
   await page.getByRole('link', { name: 'Statistik' }).click()
   await page.getByRole('button', { name: 'Bulanan' }).click()

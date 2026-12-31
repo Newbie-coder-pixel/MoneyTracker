@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Recurring, Wallet } from '../db/types'
-import { catchUp, describeSchedule, dueDates, nextOccurrence, occurrencesBetween, type Schedule } from './recurring'
+import type { DateKey, Frequency, Recurring, RecurringOccurrence, Wallet } from '../db/types'
+import { upcomingBills } from './bills'
+import { daysInMonth, eachDay, isDateKey, isoWeekday, minKey, parseDateKey } from './dates'
+import { catchUp, describeSchedule, dueDates, MAX_MISSED, nextOccurrence, occurrencesBetween, tooManyMissed, type Schedule } from './recurring'
 
 const monthly = (over: Partial<Schedule> = {}): Schedule => ({
   frequency: 'monthly',
@@ -61,7 +63,57 @@ describe('catchUp', () => {
 
   it('skips the dates of a paused schedule for good, and does nothing twice a day', () => {
     expect(run({ paused: true })).toMatchObject({ transactions: [], occurrences: [], schedules: [{ lastProcessedDate: '2026-10-05' }] })
-    expect(run({ lastProcessedDate: '2026-10-05' })).toEqual({ transactions: [], occurrences: [], schedules: [] })
+    expect(run({ lastProcessedDate: '2026-10-05' })).toEqual({ transactions: [], occurrences: [], schedules: [], finished: true })
+  })
+
+  it('can be done in steps, which together come to the same', () => {
+    const daily: Recurring = { ...kos, id: 'kopi', frequency: 'daily', dayOfMonth: undefined, startDate: '2026-09-20' }
+    const paused: Recurring = { ...kos, id: 'jeda', paused: true }
+    const all = (most: number) => {
+      const skipped: RecurringOccurrence = { id: 'x', recurringId: 'kopi', date: '2026-09-22', status: 'skipped', createdAt: 1, updatedAt: 1 }
+      const data = { recurring: [kos, daily, paused], recurringOccurrences: [skipped], wallets }
+      const dates: string[] = []
+      for (let step = 1; ; step++) {
+        const { transactions, occurrences, schedules, finished } = catchUp(data, '2026-10-05', () => 'id', 9, most)
+        expect(occurrences.length).toBeLessThanOrEqual(most)
+        expect(transactions).toHaveLength(occurrences.length)
+        dates.push(...occurrences.map((o) => `${o.recurringId} ${o.date}`))
+        data.recurringOccurrences.push(...occurrences)
+        data.recurring = data.recurring.map((r) => schedules.find((s) => s.id === r.id) ?? r)
+        if (finished) return { dates, data, step }
+      }
+    }
+    const once = all(Infinity)
+    expect(once).toMatchObject({ step: 1, dates: { length: 3 + 15 } })
+    for (const most of [1, 3, 7, 18]) {
+      const steps = all(most)
+      expect(steps.dates).toEqual(once.dates)
+      expect(steps.data.recurring).toEqual(once.data.recurring)
+      expect(steps.step).toBeGreaterThan(1)
+    }
+  })
+})
+
+describe('tooManyMissed', () => {
+  const daily = (id: string, startDate: DateKey, over: Partial<Recurring> = {}) => ({ id, name: id, frequency: 'daily', interval: 1, startDate, paused: false, ...over }) as Recurring
+  const tenYears = '2016-10-06'
+
+  it('is only for more than any real use comes to', () => {
+    // Ten daily schedules in a phone that nobody opened for five years.
+    expect(tooManyMissed(Array.from({ length: 10 }, (_, i) => daily(`${i}`, tenYears, { lastProcessedDate: '2021-10-05' })), '2026-10-05')).toBeNull()
+    expect(tooManyMissed([], '2026-10-05')).toBeNull()
+  })
+
+  it('counts the dates of all schedules together, and names the one with the most', () => {
+    const schedules = [daily('new', tenYears), daily('old', '1900-01-01'), daily('done', '1900-01-01', { lastProcessedDate: '9999-12-31' })]
+    expect(tooManyMissed(schedules, '2026-10-05')).toEqual({ dates: 3652 + 46_299, name: 'old', startDate: '1900-01-01' })
+    // One that is paused, or has ended after a number of times, has nothing to catch up with.
+    expect(tooManyMissed([daily('paused', '1900-01-01', { paused: true }), daily('ended', '1900-01-01', { maxCount: 12 })], '2026-10-05')).toBeNull()
+  })
+
+  it('starts right after the limit', () => {
+    const dates = (n: number) => tooManyMissed([daily('a', '1900-01-01', { maxCount: n })], '2026-10-05')?.dates
+    expect([dates(MAX_MISSED), dates(MAX_MISSED + 1)]).toEqual([undefined, MAX_MISSED + 1])
   })
 })
 
@@ -111,6 +163,96 @@ describe('nextOccurrence', () => {
   it('finds the next date on or after today', () => {
     expect(nextOccurrence(monthly({ dayOfMonth: 1, startDate: '2026-01-01' }), '2026-09-29')).toBe('2026-10-01')
     expect(nextOccurrence(monthly({ dayOfMonth: 1, startDate: '2026-01-01', maxCount: 2 }), '2026-09-29')).toBeNull()
+  })
+
+  it('finds it however far away it is', () => {
+    expect(nextOccurrence({ frequency: 'daily', interval: 1, startDate: '2029-05-05' }, '2026-09-29')).toBe('2029-05-05')
+    expect(nextOccurrence({ frequency: 'yearly', interval: 40, startDate: '1990-05-05' }, '2026-09-29')).toBe('2030-05-05')
+  })
+})
+
+describe('occurrencesBetween', () => {
+  const FREQUENCIES: Frequency[] = ['daily', 'weekly', 'monthly', 'yearly']
+  const CALENDAR = eachDay('2020-01-01', '2040-12-31').map((date) => {
+    const { year, month, day } = parseDateKey(date)
+    return { date, month, day, weekday: isoWeekday(date), lastDay: daysInMonth(year, month) }
+  })
+
+  /** The same dates found by going through the calendar, day by day. */
+  function inCalendar(s: Schedule, from: DateKey, to: DateKey): DateKey[] {
+    const start = parseDateKey(s.startDate)
+    const last = minKey(to, s.endDate ?? to)
+    const [weekday, dayOfMonth, monthOfYear] = [s.dayOfWeek ?? isoWeekday(s.startDate), s.dayOfMonth ?? start.day, s.monthOfYear ?? start.month]
+    const isDue = {
+      daily: () => true,
+      weekly: (d) => d.weekday === weekday,
+      monthly: (d) => d.day === Math.min(dayOfMonth, d.lastDay),
+      yearly: (d) => d.month === monthOfYear && d.day === Math.min(dayOfMonth, d.lastDay),
+    } satisfies Record<Frequency, (day: (typeof CALENDAR)[number]) => boolean>
+    const all = CALENDAR.filter((d) => d.date >= s.startDate && d.date <= last && isDue[s.frequency](d)).filter((_, i) => i % s.interval === 0)
+    return all.slice(0, s.maxCount ?? all.length).flatMap(({ date }) => (date >= from ? [date] : []))
+  }
+
+  it('has the same dates as the calendar, for all kinds of schedules', () => {
+    // The same "random" numbers on every run.
+    let seed = 7
+    const upTo = (n: number) => (seed = (seed * 48271) % 2147483647) % n
+    const date = (years: number) => {
+      const [year, month] = [2020 + upTo(years), 1 + upTo(12)]
+      return `${year}-${String(month).padStart(2, '0')}-${String(1 + upTo(daysInMonth(year, month))).padStart(2, '0')}`
+    }
+    let found = 0
+    for (let i = 0; i < 1500; i++) {
+      const frequency = FREQUENCIES[i % 4]
+      const s: Schedule = { frequency, interval: 1 + upTo(i % 3 ? 3 : 14), startDate: date(4) }
+      if (upTo(4)) s.dayOfWeek = 1 + upTo(7)
+      if (upTo(4)) s.dayOfMonth = 1 + upTo(31)
+      if (upTo(4)) s.monthOfYear = 1 + upTo(12)
+      if (!upTo(3)) s.endDate = date(8)
+      if (!upTo(3)) s.maxCount = 1 + upTo(40)
+      const [a, b] = [date(8), date(8)]
+      const [from, to] = a < b ? [a, b] : [b, a]
+      const expected = inCalendar(s, from, to)
+      found += expected.length
+      expect(occurrencesBetween(s, from, to), JSON.stringify({ s, from, to })).toEqual(expected)
+      expect(nextOccurrence(s, from), JSON.stringify({ s, from })).toBe(inCalendar(s, from, '2040-12-31')[0] ?? null)
+    }
+    expect(found).toBeGreaterThan(10_000)
+  })
+
+  it('has the dates of today, however long ago the schedule started', () => {
+    for (const startDate of ['1700-01-01', '0999-12-30', '0500-06-15']) {
+      expect(occurrencesBetween({ frequency: 'daily', interval: 1, startDate }, '2026-12-30', '2027-01-02'), startDate).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+      expect(occurrencesBetween({ frequency: 'monthly', interval: 1, dayOfMonth: 31, startDate }, '2026-11-01', '2026-12-31'), startDate).toEqual(['2026-11-30', '2026-12-31'])
+    }
+  })
+
+  it('only has days that exist, and comes to an end, whatever numbers a file has', () => {
+    const [from, to] = ['2026-12-01', '2026-12-31']
+    for (const frequency of FREQUENCIES) {
+      for (const interval of [1, 1e6, 2 ** 31, 1e300, Number.MAX_VALUE]) {
+        for (const startDate of ['0000-01-01', '0050-12-31', '1900-02-28', '2026-12-05', '9999-12-31']) {
+          for (const maxCount of [undefined, -1, 0, 0.5, 1e300]) {
+            const s: Schedule = { frequency, interval, startDate, maxCount }
+            const label = JSON.stringify(s)
+            const dates = occurrencesBetween(s, from, to)
+            expect(dates.every((date) => isDateKey(date) && date >= from && date <= to), label).toBe(true)
+            expect(new Set(dates).size, label).toBe(dates.length)
+            const next = nextOccurrence(s, from)
+            expect(next === null || isDateKey(next), `${label}: ${next}`).toBe(true)
+          }
+        }
+      }
+    }
+  })
+
+  it('is quick for hundreds of schedules that run for more than a century', () => {
+    const recurring = Array.from({ length: 2000 }, (_, i) => ({ id: `${i}`, name: 'x', frequency: 'daily', interval: 1, startDate: '1900-01-01', lastProcessedDate: '9999-12-31', paused: false, template: { type: 'expense', amount: 1 } }) as Recurring)
+    const started = performance.now()
+    expect(upcomingBills({ recurring, handled: new Set(), cards: [], txs: [] }, '2026-10-05', 7)).toHaveLength(14_000)
+    expect(tooManyMissed(recurring.map((r) => ({ ...r, lastProcessedDate: undefined })), '2026-10-05')?.dates).toBe(2000 * 46_299)
+    // Going through every date since 1900 takes half a minute.
+    expect(performance.now() - started).toBeLessThan(2000)
   })
 })
 

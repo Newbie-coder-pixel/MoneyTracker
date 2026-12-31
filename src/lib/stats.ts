@@ -68,6 +68,9 @@ export function expenseByCategory(txs: StatTx[], period: Range, today: DateKey, 
 /** A category's share of all spending, in whole percents. */
 export const percentOf = (amount: number, total: number): number => Math.round((amount / total) * 100)
 
+/** That percentage as text. An amount that is there never has "0%" next to it. */
+export const percentText = (percent: number, amount: number): string => (percent === 0 && amount > 0 ? '<1%' : `${percent}%`)
+
 export function incomeByCategory(txs: StatTx[], period: Period, today: DateKey, filter: StatFilter = {}): { categoryId: string; amount: number }[] {
   const totals = new Map<string, number>()
   for (const tx of select(txs, period, today, filter)) {
@@ -80,9 +83,9 @@ export function flowTotals(txs: StatTx[], period: Period, today: DateKey, filter
   return sumFlows(select(txs, period, today, filter), today)
 }
 
-/** Net expense of one category in a period — what its budget measures. */
-export function categorySpent(txs: StatTx[], period: Period, today: DateKey, categoryId: string): number {
-  return expenseByCategory(txs, period, today).find((r) => r.categoryId === categoryId)?.amount ?? 0
+/** Net expense of each category in a period, to look up what a budget measures. A category without any isn't in it. */
+export function spentByCategory(txs: StatTx[], period: Period, today: DateKey): Map<string, number> {
+  return new Map(expenseByCategory(txs, period, today).map((row) => [row.categoryId, row.amount]))
 }
 
 function byDay(txs: StatTx[], days: DateKey[], today: DateKey, filter: StatFilter): Map<DateKey, StatTx[]> {

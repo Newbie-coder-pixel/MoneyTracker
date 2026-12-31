@@ -145,9 +145,9 @@ test('the report has the numbers of the other screens, for all wallets and for o
     {
       wallet: undefined,
       period: ['Rp 5.500.000', 'Pemasukan+Rp 8.000.000Pengeluaran-Rp 736.500', 'Rp 12.858.500'],
-      spending: ['Rp 700.000', 'Rp 34.000', 'Rp 2.500'],
+      spending: ['95% dari total', 'Rp 700.000', '5% dari total', 'Rp 34.000', '<1% dari total', 'Rp 2.500'],
       summary: row('Ringkasan', 'Saldo awal', 'Rp 5.500.000', 'Pemasukan', '+Rp 8.000.000', 'Pengeluaran', '-Rp 736.500', 'Saldo awal dompet', 'GoPay', '+Rp 100.000', 'Penyesuaian saldo', '-Rp 5.000', 'Saldo akhir', 'Sampai hari ini, 20 Des 2026', 'Rp 12.858.500'),
-      shares: row('Kategori', 'Porsi', 'Nominal', 'Perawatan Diri & Pakaian', '95%', 'Rp 700.000', 'Makan & Minum', '5%', 'Rp 34.000', 'Biaya Admin', '0%', 'Rp 2.500', 'Total', '100%', 'Rp 736.500'),
+      shares: row('Kategori', 'Porsi', 'Nominal', 'Perawatan Diri & Pakaian', '95%', 'Rp 700.000', 'Makan & Minum', '5%', 'Rp 34.000', 'Biaya Admin', '<1%', 'Rp 2.500', 'Total', '100%', 'Rp 736.500'),
       balances: row('Saldo per dompet hari ini (20 Des 2026)', 'Cash', 'Rp 495.000', 'BCA', 'Rp 11.897.500', 'GoPay', 'Rp 466.000', 'Saldo total', 'Rp 12.858.500', 'Transaksi (8)'),
       rows: [row('6 Des 2026 12:00', 'Transfer', 'BCA ke GoPay', 'Rp 400.000'), row('7 Des 2026 12:00', 'Makan & Minum', 'GoPay', 'Nasi goreng (pedas)', '-Rp 34.000'), row('22 Des 2026 12:00', 'Terjadwal', 'Tempat Tinggal', 'BCA', 'Kos', '-Rp 1.500.000')],
     },

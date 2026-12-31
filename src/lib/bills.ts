@@ -27,8 +27,15 @@ export interface BillInput {
 
 /** The latest statement of every active card that still has something to pay. */
 function openStatements({ cards, txs }: BillInput, today: DateKey): { card: Wallet; statement: CardStatement }[] {
-  return cards.flatMap((card) => {
-    const statement = card.type === 'credit' && !card.archived ? cardStatement(card, txs, today) : null
+  // Every card gets its own transactions only: going through all of them for each card takes seconds once there are many of both.
+  const active = cards.filter((card) => card.type === 'credit' && !card.archived)
+  const own = new Map(active.map((card) => [card.id, [] as BillInput['txs']]))
+  for (const tx of txs) {
+    own.get(tx.walletId)?.push(tx)
+    if (tx.toWalletId && tx.toWalletId !== tx.walletId) own.get(tx.toWalletId)?.push(tx)
+  }
+  return active.flatMap((card) => {
+    const statement = cardStatement(card, own.get(card.id) ?? [], today)
     return statement && !statement.paid ? [{ card, statement }] : []
   })
 }

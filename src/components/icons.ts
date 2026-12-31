@@ -90,6 +90,7 @@ export const ICONS: Record<string, LucideIcon> = {
 
 export const ICON_NAMES = Object.keys(ICONS)
 
+/** `hasOwn`, because every object has a "constructor" and the like, and those are no icons. */
 export function iconFor(name: string): LucideIcon {
-  return ICONS[name] ?? Ellipsis
+  return Object.hasOwn(ICONS, name) ? ICONS[name] : Ellipsis
 }

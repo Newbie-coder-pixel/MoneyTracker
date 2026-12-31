@@ -1,7 +1,7 @@
 import { db } from '../../db/schema'
 import type { BrokenRow } from '../../lib/backup'
 import { formatDayShortYear, isDateKey } from '../../lib/dates'
-import { formatRupiah } from '../../lib/money'
+import type { Money } from '../../lib/money'
 
 type Fields = Record<string, unknown>
 
@@ -9,12 +9,12 @@ const fieldsOf = (value: unknown) => (value && typeof value === 'object' ? value
 
 /**
  * How the user can recognise a row that no backup can hold: its date, amount and name. The
- * broken part may be one of them, so that is shown the way it is stored.
+ * broken part may be one of them, so that is shown the way it is stored, unless amounts are hidden.
  */
-export function brokenRowLabel({ row, index }: BrokenRow): string {
+export function brokenRowLabel({ row, index }: BrokenRow, money: Money): string {
   const { date, period, amount, template, name, title, note, key } = fieldsOf(row)
   const sum = amount ?? fieldsOf(template).amount
-  const parts = [isDateKey(date) ? formatDayShortYear(date) : (date ?? period), Number.isFinite(sum) ? formatRupiah(sum as number) : sum, name || title || note || key]
+  const parts = [isDateKey(date) ? formatDayShortYear(date) : (date ?? period), Number.isFinite(sum) || (money.hidden && sum) ? money.rupiah(sum as number) : sum, name || title || note || key]
   return parts.filter((part) => (typeof part === 'string' && part) || typeof part === 'number').join(' • ') || `#${index + 1}`
 }
 

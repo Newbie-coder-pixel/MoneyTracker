@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction } from '../db/types'
 import { weekPeriodOf } from './period'
-import { categorySpent, cumulativeExpense, dailyFlows, expenseByCategory, flowTotals, incomeByCategory, sumFlows } from './stats'
+import { cumulativeExpense, dailyFlows, expenseByCategory, flowTotals, incomeByCategory, percentOf, percentText, spentByCategory, sumFlows } from './stats'
 import { eachDay } from './dates'
 
 const tx = (over: Partial<Transaction>): Transaction => ({
@@ -103,7 +103,7 @@ describe('a transaction dated after today ("Terjadwal")', () => {
     expect(flowTotals(txs, week, before)).toEqual({ income: 0, expense: 25_000 })
     expect(expenseByCategory(txs, week, before)).toEqual([{ categoryId: 'food', amount: 25_000 }])
     expect(incomeByCategory(txs, week, before)).toEqual([])
-    expect(categorySpent(txs, week, before, 'food')).toBe(25_000)
+    expect(spentByCategory(txs, week, before).get('food')).toBe(25_000)
     expect(dailyFlows(txs, days, before).map((d) => [d.expense, d.income])).toEqual([[0, 0], [25_000, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]])
     expect(cumulativeExpense(txs, days, before)).toEqual([0, 25_000, 25_000, 25_000, 25_000, 25_000, 25_000])
   })
@@ -114,7 +114,7 @@ describe('a transaction dated after today ("Terjadwal")', () => {
     expect(flowTotals(txs, week, arrived)).toEqual({ income: 900_000, expense: 420_000 })
     expect(expenseByCategory(txs, week, arrived)).toEqual([{ categoryId: 'food', amount: 420_000 }])
     expect(incomeByCategory(txs, week, arrived)).toEqual([{ categoryId: 'salary', amount: 900_000 }])
-    expect(categorySpent(txs, week, arrived, 'food')).toBe(420_000)
+    expect(spentByCategory(txs, week, arrived).get('food')).toBe(420_000)
     expect(dailyFlows(txs, days, arrived)[3]).toEqual({ date: '2026-10-01', expense: 395_000, income: 900_000 })
     expect(cumulativeExpense(txs, days, arrived)).toEqual([0, 25_000, 25_000, 420_000, 420_000, 420_000, 420_000])
   })
@@ -139,5 +139,17 @@ describe('elapsedDays / peakDay / foldCategories', () => {
     const rows = [5, 4, 3, 2, 1].map((amount, i) => ({ categoryId: String(i), amount }))
     expect(foldCategories(rows, 3)).toEqual([...rows.slice(0, 3), { categoryId: OTHER_SLICE, amount: 3 }])
     expect(foldCategories(rows.slice(0, 4), 3)).toHaveLength(4) // folding a single row gains nothing
+  })
+})
+
+describe('percentText', () => {
+  it('never says 0% of something that is there', () => {
+    const share = (amount: number, total: number) => percentText(percentOf(amount, total), amount)
+    expect(share(2_500, 736_500)).toBe('<1%')
+    expect(share(1, 1_000_000_000)).toBe('<1%')
+    expect(share(5, 1_000)).toBe('1%') // 0,5% rounds up
+    expect(share(34_000, 736_500)).toBe('5%')
+    expect(share(700_000, 700_000)).toBe('100%')
+    expect(share(0, 700_000)).toBe('0%')
   })
 })

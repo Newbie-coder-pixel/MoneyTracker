@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { addWallet, onboard, typeAmount } from './helpers.ts'
+import { addWallet, formClosed, onboard, typeAmount } from './helpers.ts'
 
 test('an expense in a new "Lainnya" category lowers the balance and survives a reload', async ({ page }) => {
   await onboard(page, 500_000)
@@ -14,6 +14,7 @@ test('an expense in a new "Lainnya" category lowers the balance and survives a r
   await page.getByRole('button', { name: /Lanjut/ }).click()
   await expect(page.getByText('Kopi')).toBeVisible()
   await page.getByRole('button', { name: /Simpan/ }).click()
+  await formClosed(page)
 
   await expect(page.getByText('Tersimpan')).toBeVisible()
   await expect(page.getByText('Rp 480.000').first()).toBeVisible()
@@ -43,6 +44,7 @@ test('deleting a transaction can be undone', async ({ page }) => {
   await typeAmount(page, 30_000)
   await page.getByRole('button', { name: /Lanjut/ }).click()
   await page.getByRole('button', { name: /Simpan/ }).click()
+  await formClosed(page)
   await expect(page.getByText('Rp 70.000').first()).toBeVisible()
 
   await page.getByText('Kesehatan').click()
@@ -68,6 +70,7 @@ test('a date before the opening balance warns that the balance will not change',
 
   // And that is what happens: it counts as spending, the balance stays.
   await page.getByRole('button', { name: /Simpan/ }).click()
+  await formClosed(page)
   const main = page.getByRole('main')
   await expect(main).toContainText('Bulan ini-Rp 30.000')
   await expect(main).toContainText('CashRp 500.000')

@@ -26,6 +26,9 @@ export class ValidationError extends Error {}
 /** What is wrong when one of these amounts from a form is not one (NaN, see `parseAmount`), or null. One that isn't there is fine. */
 export const amountProblem = (...amounts: (number | undefined)[]): string | null => (amounts.some(Number.isNaN) ? t().validation.amountWhole(formatNumber(25_000)) : null)
 
+/** What is wrong with a debt from a form that is below 0, or null: a pasted minus could mean either way (FR-1.8). */
+export const debtProblem = (debt: number): string | null => (debt < 0 ? t().validation.debtMinus(formatNumber(25_000)) : null)
+
 /** What is wrong with these dates from a form, or null (FR-1.8). One that isn't there is fine. */
 export function dateProblem(...dates: (DateKey | undefined)[]): string | null {
   if (dates.every((date) => date === undefined || (isDateKey(date) && date >= MIN_DATE && date <= MAX_DATE))) return null

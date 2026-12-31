@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { budgetsForNewPeriod, evaluateThresholds } from '../lib/budget'
 import { todayKey } from '../lib/dates'
 import { monthPeriodOf, periodConfig, type Period } from '../lib/period'
-import { categorySpent, flowTotals } from '../lib/stats'
+import { flowTotals, spentByCategory } from '../lib/stats'
 import { newId } from './ids'
 import { upsertReminder } from './reminders'
 import { db } from './schema'
@@ -83,10 +83,8 @@ export async function copyPreviousBudgets(period: Period, previousKey: string): 
 /** Budgets of the period with their net spend up to today ("Terjadwal" transactions don't count yet). */
 export async function budgetsWithSpend(period: Period, today: DateKey): Promise<{ budget: Budget; spent: number }[]> {
   const [budgets, txs] = await Promise.all([db.budgets.where('period').equals(period.key).toArray(), transactionsInPeriod(period)])
-  return budgets.map((budget) => ({
-    budget,
-    spent: budget.categoryId === TOTAL_BUDGET_ID ? flowTotals(txs, period, today).expense : categorySpent(txs, period, today, budget.categoryId),
-  }))
+  const spent = spentByCategory(txs, period, today).set(TOTAL_BUDGET_ID, flowTotals(txs, period, today).expense)
+  return budgets.map((budget) => ({ budget, spent: spent.get(budget.categoryId) ?? 0 }))
 }
 
 /**

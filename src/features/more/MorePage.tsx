@@ -57,8 +57,7 @@ export function MorePage() {
   const today = useToday()
   const status = useLiveQuery(async () => {
     const [pending, settings, wallets] = await Promise.all([db.recurringOccurrences.where('status').equals('pending').count(), getSettings(), db.wallets.toArray()])
-    const installedAt = wallets.length ? Math.min(...wallets.map((w) => w.createdAt)) : undefined
-    const age = backupAgeDays(settings.lastBackupAt, installedAt, Date.now())
+    const age = backupAgeDays(settings.lastBackupAt, wallets, Date.now())
     return { pending, backupStale: age !== null && age > BACKUP_REMINDER_DAYS }
   }, [today])
   const t = useT()

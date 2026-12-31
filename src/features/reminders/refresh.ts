@@ -1,11 +1,11 @@
 import { onTransactionsChanged } from '../../db/events'
-import { clearReminders, upsertReminder } from '../../db/reminders'
+import { clearReminders, upsertReminder, type ReminderInput } from '../../db/reminders'
 import { db } from '../../db/schema'
 import { getSettings } from '../../db/settings'
 import { t } from '../../i18n'
 import { upcomingBills } from '../../lib/bills'
 import { addDays, dateFromKey, formatDayShort, todayKey } from '../../lib/dates'
-import { formatRupiah } from '../../lib/money'
+import { moneyFor } from '../../lib/money'
 import { serial } from '../../lib/serial'
 
 /** Local epoch ms for a date at HH:mm. */
@@ -37,38 +37,34 @@ export const refreshReminders = serial(async (now: Date = new Date()): Promise<v
 
   const handled = new Set(occurrences.filter((o) => o.status !== 'pending').map((o) => `${o.recurringId}:${o.date}`))
   const bills = upcomingBills({ recurring, handled, cards: wallets, txs }, today, 4)
-  const keep = { bill: new Set<string>(), credit: new Set<string>() }
+  const wanted: ReminderInput[] = []
   for (const bill of bills) {
     const isCredit = bill.kind === 'credit'
     const showFrom = addDays(bill.date, isCredit ? -3 : -1)
     if (showFrom > today) continue
-    const kind = isCredit ? 'credit' : 'bill'
-    // Overdue is a new reminder every day: dismissing it lasts until tomorrow, paying ends it.
-    const refId = bill.overdue ? `${bill.key}:overdue:${today}` : bill.key
-    keep[kind].add(refId)
+    // Stored with its amount: the reminder center hides it when the eye is closed (`Money.text`).
+    const amount = moneyFor(false).rupiah(bill.amount)
     const when = bill.date === today ? m.whenToday : bill.date === addDays(today, 1) ? m.whenTomorrow : formatDayShort(bill.date)
-    await upsertReminder({
-      kind,
-      refId,
+    wanted.push({
+      kind: isCredit ? 'credit' : 'bill',
+      // Overdue is a new reminder every day: dismissing it lasts until tomorrow, paying ends it.
+      refId: bill.overdue ? `${bill.key}:overdue:${today}` : bill.key,
       title: bill.overdue
         ? m.creditOverdueTitle(bill.name, formatDayShort(bill.date), bill.carriedOver)
         : isCredit
           ? m.creditTitle(bill.name, when)
           : m.billTitle(bill.name, when),
-      body: isCredit ? m.creditBody(formatRupiah(bill.amount)) : m.billBody(formatRupiah(bill.amount)),
+      body: isCredit ? m.creditBody(amount) : m.billBody(amount),
       dueAt: bill.overdue ? at(addDays(bill.date, 1), '00:00') : at(showFrom, '08:00'),
       link: isCredit ? `/lainnya/dompet/${bill.refId}` : '/lainnya/rutin',
     })
   }
-  await clearReminders('bill', keep.bill)
-  await clearReminders('credit', keep.credit)
 
   // Daily: counts only transactions entered by hand today, whatever their date (FR-8.1a).
   const startOfDay = at(today, '00:00')
   const loggedToday = txs.some((tx) => tx.createdAt >= startOfDay && !tx.recurringId)
-  const due = now.getTime() >= at(today, settings.dailyReminderTime)
-  if (due && !loggedToday) {
-    await upsertReminder({
+  if (!loggedToday && now.getTime() >= at(today, settings.dailyReminderTime)) {
+    wanted.push({
       kind: 'daily',
       refId: today,
       title: m.dailyTitle,
@@ -77,8 +73,12 @@ export const refreshReminders = serial(async (now: Date = new Date()): Promise<v
       link: '/?add=expense',
     })
   }
-  // Older daily reminders, or today's once something was logged, are no longer relevant.
-  await clearReminders('daily', new Set(due && !loggedToday ? [today] : []))
+  // One transaction, so that the bell and the reminder center follow once, not after every single reminder.
+  await db.transaction('rw', db.reminders, async () => {
+    for (const reminder of wanted) await upsertReminder(reminder)
+    // What isn't wanted any more: a paid bill, and the daily one of yesterday or once something was logged.
+    for (const kind of ['bill', 'credit', 'daily'] as const) await clearReminders(kind, new Set(wanted.filter((r) => r.kind === kind).map((r) => r.refId)))
+  })
 })
 
 onTransactionsChanged(() => void refreshReminders())

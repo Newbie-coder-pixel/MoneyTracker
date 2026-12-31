@@ -1,5 +1,6 @@
 import type { DateKey, Transaction, TransactionType } from '../db/types'
 import { sumFlows } from './stats'
+import { storedNote } from './systemNotes'
 
 export interface TxFilter {
   q?: string
@@ -83,7 +84,7 @@ export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName
     if (f.max !== undefined && abs > f.max) return false
     if (q) {
       const name = tx.categoryId ? (categoryName(tx.categoryId) ?? '') : ''
-      if (!tx.note.toLowerCase().includes(q) && !name.toLowerCase().includes(q)) return false
+      if (!storedNote(tx).toLowerCase().includes(q) && !name.toLowerCase().includes(q)) return false
     }
     return true
   })

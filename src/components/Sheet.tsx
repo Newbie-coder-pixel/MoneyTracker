@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useT } from '../i18n/useT'
+import { useLockState } from './lockState'
 
 type SheetProps = {
   open: boolean
@@ -16,14 +17,16 @@ type SheetProps = {
 export function Sheet({ open, onClose, title, subtitle, bareHeader = false, children }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const locked = useLockState() === 'locked'
   const t = useT()
 
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
+    // Opened now it would be above the PIN screen, so it waits. One that is open already stays open underneath.
+    if (open && !dialog.open && !locked) dialog.showModal()
     if (!open && dialog.open) dialog.close()
-  }, [open])
+  }, [open, locked])
 
   return (
     <dialog

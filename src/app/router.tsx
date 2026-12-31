@@ -5,6 +5,7 @@ import { HomePage } from '../features/home/HomePage'
 import { MorePage } from '../features/more/MorePage'
 import { HistoryPage } from '../features/transactions/HistoryPage'
 import { useT } from '../i18n/useT'
+import { AppError, ScreenError } from './ErrorScreen'
 import { RootLayout } from './RootLayout'
 import { SubPageLayout } from './SubPageLayout'
 import { TabLayout } from './TabLayout'
@@ -48,6 +49,7 @@ if (typeof window !== 'undefined') {
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
+    errorElement: <AppError />,
     // Opening a split-out screen directly (reload, deep link) waits a moment for its chunk.
     HydrateFallback: () => (
       <>
@@ -59,28 +61,38 @@ export const router = createBrowserRouter([
       {
         element: <TabLayout />,
         children: [
-          { path: '/', element: <HomePage /> },
-          { path: '/riwayat', element: <HistoryPage /> },
-          { path: '/statistik', lazy: pages.stats },
-          { path: '/lainnya', element: <MorePage /> },
+          {
+            errorElement: <ScreenError />,
+            children: [
+              { path: '/', element: <HomePage /> },
+              { path: '/riwayat', element: <HistoryPage /> },
+              { path: '/statistik', lazy: pages.stats },
+              { path: '/lainnya', element: <MorePage /> },
+            ],
+          },
         ],
       },
       {
         // Opened from Lainnya: back arrow, no bottom nav.
         element: <SubPageLayout />,
         children: [
-          { path: '/pengingat', lazy: pages.reminders },
-          { path: '/lainnya/budget', lazy: pages.budget },
-          { path: '/lainnya/rutin', lazy: pages.recurring },
-          { path: '/lainnya/rutin/baru', lazy: pages.recurringForm },
-          { path: '/lainnya/rutin/:id', lazy: pages.recurringForm },
-          { path: '/lainnya/dompet', lazy: pages.wallets },
-          { path: '/lainnya/dompet/baru', lazy: pages.walletForm },
-          { path: '/lainnya/dompet/:id', lazy: pages.walletDetail },
-          { path: '/lainnya/dompet/:id/ubah', lazy: pages.walletForm },
-          { path: '/lainnya/kategori', lazy: pages.categories },
-          { path: '/lainnya/backup', lazy: pages.backup },
-          { path: '/lainnya/pengaturan', lazy: pages.settings },
+          {
+            errorElement: <ScreenError back />,
+            children: [
+              { path: '/pengingat', lazy: pages.reminders },
+              { path: '/lainnya/budget', lazy: pages.budget },
+              { path: '/lainnya/rutin', lazy: pages.recurring },
+              { path: '/lainnya/rutin/baru', lazy: pages.recurringForm },
+              { path: '/lainnya/rutin/:id', lazy: pages.recurringForm },
+              { path: '/lainnya/dompet', lazy: pages.wallets },
+              { path: '/lainnya/dompet/baru', lazy: pages.walletForm },
+              { path: '/lainnya/dompet/:id', lazy: pages.walletDetail },
+              { path: '/lainnya/dompet/:id/ubah', lazy: pages.walletForm },
+              { path: '/lainnya/kategori', lazy: pages.categories },
+              { path: '/lainnya/backup', lazy: pages.backup },
+              { path: '/lainnya/pengaturan', lazy: pages.settings },
+            ],
+          },
         ],
       },
       { path: '*', element: <NotFound /> },

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { onboard, typeAmount } from './helpers.ts'
+import { formClosed, onboard, typeAmount } from './helpers.ts'
 
 // A fixed "today" so the payday periods are predictable: Tuesday 1 Dec 2026, Jakarta time.
 const TODAY = new Date('2026-12-01T10:00:00+07:00')
@@ -10,6 +10,7 @@ async function addIncome(page: Page, category: string, amount: number) {
   await typeAmount(page, amount)
   await page.getByRole('button', { name: /Lanjut/ }).click()
   await page.getByRole('button', { name: /Simpan/ }).click()
+  await formClosed(page)
   await expect(page.getByText('Tersimpan')).toBeVisible()
 }
 
@@ -74,6 +75,7 @@ test('one period can start early, and the previous one ends the day before', asy
   await page.getByRole('button', { name: /^Periode mulai/ }).click()
   await page.getByRole('option', { name: /27 Nov/ }).click()
   await page.getByRole('button', { name: 'Simpan' }).click()
+  await formClosed(page)
   await expect(page.getByText('27 Nov – 31 Des', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Periode sebelumnya' }).click()

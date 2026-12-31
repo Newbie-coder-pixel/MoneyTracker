@@ -1,5 +1,5 @@
 import { addDays, todayKey } from '../lib/dates'
-import { catchUp, isBehind, transactionFromTemplate } from '../lib/recurring'
+import { catchUp, isBehind, tooManyMissed, transactionFromTemplate } from '../lib/recurring'
 import { serial } from '../lib/serial'
 import { scheduleProblem, ValidationError } from '../lib/validation'
 import { checkBudgets } from './budgets'
@@ -8,25 +8,53 @@ import { db } from './schema'
 import type { DateKey, Recurring } from './types'
 import { walletBlocker } from './wallets'
 
+/** How many dates are recorded in one transaction. Between two of them the screens can read. */
+const STEP = 500
+
 /**
  * Catch-up on app open and on every new day (FR-7.4): records every date since the last run
- * (`catchUp`). All in one transaction: two tabs take turns, a restore can't come in between, and
- * a run that fails leaves nothing half done.
+ * (`catchUp`), in steps so that a long backlog doesn't hold up the app. Each step is one
+ * transaction that says how far it got: two tabs take turns, and a run that fails leaves nothing
+ * half done and goes on from there the next time. More dates than `MAX_MISSED` are left alone. Each
+ * step looks at that again, because a restore or a new schedule may have come in between.
  */
 export const processRecurring = serial(async (today: DateKey = todayKey()): Promise<{ created: number; pending: number }> => {
+  const done = { created: 0, pending: 0 }
   // Every start of the app comes here, mostly with nothing left to do: don't read the whole history for that.
-  if (!(await db.recurring.toArray()).some((r) => isBehind(r, today))) return { created: 0, pending: 0 }
-  const { transactions, occurrences } = await db.transaction('rw', db.recurring, db.recurringOccurrences, db.transactions, db.wallets, async () => {
-    const [recurring, recurringOccurrences, wallets] = await Promise.all([db.recurring.toArray(), db.recurringOccurrences.toArray(), db.wallets.toArray()])
-    const missed = catchUp({ recurring, recurringOccurrences, wallets }, today, newId)
-    await db.transactions.bulkAdd(missed.transactions)
-    await db.recurringOccurrences.bulkAdd(missed.occurrences)
-    await db.recurring.bulkPut(missed.schedules)
-    return missed
-  })
-  if (transactions.length) await checkBudgets(transactions.map((tx) => tx.date))
-  return { created: transactions.length, pending: occurrences.length - transactions.length }
+  if (!(await db.recurring.toArray()).some((r) => isBehind(r, today))) return done
+  for (let finished = false; !finished; ) {
+    const step = await db.transaction('rw', db.recurring, db.recurringOccurrences, db.transactions, db.wallets, async () => {
+      const recurring = await db.recurring.toArray()
+      if (tooManyMissed(recurring, today)) return null
+      const [recurringOccurrences, wallets] = await Promise.all([db.recurringOccurrences.toArray(), db.wallets.toArray()])
+      const missed = catchUp({ recurring, recurringOccurrences, wallets }, today, newId, Date.now(), STEP)
+      await db.transactions.bulkAdd(missed.transactions)
+      await db.recurringOccurrences.bulkAdd(missed.occurrences)
+      await db.recurring.bulkPut(missed.schedules)
+      return missed
+    })
+    if (!step) break
+    finished = step.finished
+    done.created += step.transactions.length
+    done.pending += step.occurrences.length - step.transactions.length
+    if (step.transactions.length) await checkBudgets(step.transactions.map((tx) => tx.date))
+  }
+  return done
 })
+
+/**
+ * The same after a change to the schedules: one may be due today, and without a wrong one the others
+ * can go on (`tooManyMissed`). The change is stored by then, so a failure is only logged, and the
+ * next daily run goes on from there.
+ */
+export async function recordMissed(): ReturnType<typeof processRecurring> {
+  try {
+    return await processRecurring()
+  } catch (e) {
+    console.error('Recording the missed dates failed', e)
+    return { created: 0, pending: 0 }
+  }
+}
 
 export interface ConfirmChanges {
   /** "Ubah nominal": for this occurrence only. */

@@ -31,13 +31,19 @@ function beforeInput(field: HTMLElement, check: (e: InputEvent) => void) {
   return () => field.removeEventListener('beforeinput', check)
 }
 
+/** Refuses a text replacement. An iPhone has selected the word that it wanted to replace, and the next letter would take its place. */
+function keepWord(e: InputEvent, field: HTMLInputElement | HTMLTextAreaElement) {
+  e.preventDefault()
+  field.setSelectionRange(field.selectionEnd, field.selectionEnd)
+}
+
 /**
  * Keeps an iPhone from putting its text replacements ("omw") in the place of what is typed. It
  * does that in plain text but not in password fields, so the same password would differ there.
  */
 const onlyWhatIsTyped = (input: HTMLInputElement) =>
   beforeInput(input, (e) => {
-    if (e.inputType === 'insertReplacementText') e.preventDefault()
+    if (e.inputType === 'insertReplacementText') keepWord(e, input)
   })
 
 /**
@@ -46,12 +52,10 @@ const onlyWhatIsTyped = (input: HTMLInputElement) =>
  */
 const onlyWhatIsTypedOnOneLine = (field: HTMLTextAreaElement) =>
   beforeInput(field, (e) => {
-    const isReplacement = e.inputType === 'insertReplacementText' && !isSmartPunctuation(e.data)
-    if (!isReplacement && e.inputType !== 'insertLineBreak') return
+    if (e.inputType === 'insertReplacementText' && !isSmartPunctuation(e.data)) keepWord(e, field)
+    if (e.inputType !== 'insertLineBreak') return
     e.preventDefault()
-    // An iPhone has selected the word that it wanted to replace, and the next letter would take its place.
-    if (isReplacement) field.setSelectionRange(field.selectionEnd, field.selectionEnd)
-    else field.blur()
+    field.blur()
   })
 
 interface PasswordFieldProps {

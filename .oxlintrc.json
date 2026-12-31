@@ -9,6 +9,27 @@
     {
       "files": ["src/app/router.tsx"],
       "rules": { "react/only-export-components": "off" }
+    },
+    {
+      "files": ["src/app/**", "src/components/**", "src/features/**", "src/pwa/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/lib/money"],
+                "importNames": ["formatRupiah", "formatSignedRupiah", "formatCompact"],
+                "message": "The eye hides every amount on a screen (FR-4.4). Write it with useMoney()."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/backup/reportPdf*.ts"],
+      "rules": { "no-restricted-imports": "off" }
     }
   ]
 }

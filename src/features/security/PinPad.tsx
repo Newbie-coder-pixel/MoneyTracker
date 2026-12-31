@@ -1,6 +1,8 @@
 import { Delete } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Spinner } from '../../components/Spinner'
 import { useT } from '../../i18n/useT'
-import { PIN_MAX } from '../../lib/pin'
+import { PIN_MAX, PIN_MIN } from '../../lib/pin'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back'] as const
 
@@ -9,14 +11,18 @@ export function PinPad({
   value,
   onChange,
   onSubmit,
-  minLength,
   error,
+  countdown,
+  spinning = false,
 }: {
   value: string
   onChange: (v: string) => void
   onSubmit: (v: string) => void
-  minLength: number
   error?: string | null
+  /** Next to the error: how long it takes until the keys work again. */
+  countdown?: ReactNode
+  /** The PIN is being checked, and that takes a while. */
+  spinning?: boolean
 }) {
   const t = useT()
   const press = (key: (typeof KEYS)[number]) => {
@@ -37,28 +43,32 @@ export function PinPad({
           <span key={i} aria-hidden="true" className={`size-3 rounded-full border ${i < value.length ? 'border-primary bg-primary' : 'border-text-muted/50'}`} />
         ))}
       </div>
-      <p role="alert" className="min-h-5 text-center text-sm text-expense">
-        {error}
-      </p>
+      <div className="flex min-h-5 flex-wrap justify-center gap-x-2 text-center text-sm">
+        <p role="alert" className="text-expense">
+          {error}
+        </p>
+        {countdown}
+      </div>
       <div className="grid grid-cols-3 gap-3">
         {KEYS.map((key, i) =>
           key === '' ? (
             <button
               key={i}
               type="button"
-              disabled={value.length < minLength}
+              disabled={!!countdown || value.length < PIN_MIN}
               onClick={() => onSubmit(value)}
-              className="h-14 rounded-xl bg-primary text-base font-semibold text-on-primary disabled:opacity-30"
+              className="grid h-14 place-items-center rounded-xl bg-primary text-base font-semibold text-on-primary disabled:opacity-30"
             >
-              {t.controls.ok}
+              {spinning ? <Spinner className="size-5" /> : t.controls.ok}
             </button>
           ) : (
             <button
               key={i}
               type="button"
+              disabled={!!countdown}
               onClick={() => press(key)}
               aria-label={key === 'back' ? t.common.delete : key}
-              className="grid h-14 place-items-center rounded-xl border border-border bg-surface text-xl font-semibold active:bg-surface-muted"
+              className="grid h-14 place-items-center rounded-xl border border-border bg-surface text-xl font-semibold active:bg-surface-muted disabled:opacity-30"
             >
               {key === 'back' ? <Delete className="size-6" aria-hidden="true" /> : key}
             </button>

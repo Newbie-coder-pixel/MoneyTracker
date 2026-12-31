@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { onboard, typeAmount } from './helpers.ts'
+import { formClosed, onboard, typeAmount } from './helpers.ts'
 
 // `clock.install` keeps the clock running (unlike `setFixedTime`), so the app's own
 // timers cross midnight the way they do on a phone that was left open. Nothing here
@@ -86,7 +86,7 @@ test('midnight does not touch a transaction being filled in, but an empty one ge
   await page.getByRole('button', { name: /Lanjut/ }).click()
   await expect(page.getByText('Kemarin', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /Simpan/ }).click()
-  await expect(page.getByText('Tersimpan')).toBeVisible()
+  await formClosed(page)
 
   // Opened but still empty at the next midnight: it is an expense of the new day.
   await page.getByRole('button', { name: 'Pengeluaran' }).click()
@@ -112,6 +112,7 @@ test('a budget being filled in stays with its month when a new one starts', asyn
   await expect(page.getByRole('main').getByText(/Januari 2027/)).toBeVisible()
   await expect(sheet.getByText(/Desember 2026/)).toBeVisible()
   await sheet.getByRole('button', { name: 'Simpan' }).click()
+  await formClosed(page)
   await expect(page.getByText('Budget disimpan')).toBeVisible()
   await expect(page.getByText('Belum ada budget')).toBeVisible()
   await page.getByRole('button', { name: 'Bulan sebelumnya' }).click()

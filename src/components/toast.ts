@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react'
+import type { Money } from '../lib/money'
 
 export interface Toast {
   id: number
-  message: string
+  /** A function when there is an amount in it: that is hidden or shown as the eye says at that moment (FR-4.4). */
+  message: string | ((money: Money) => string)
   tone: 'default' | 'warning' | 'danger'
   action?: { label: string; onClick: () => void }
   /** ms; default 3000. */
@@ -19,7 +21,7 @@ export function dismissToast(id: number) {
   emit()
 }
 
-export function showToast(message: string, options: Partial<Omit<Toast, 'id' | 'message'>> = {}): number {
+export function showToast(message: Toast['message'], options: Partial<Omit<Toast, 'id' | 'message'>> = {}): number {
   const toast: Toast = { id: ++seq, message, tone: 'default', duration: 3000, ...options }
   // Keep at most 3 on screen.
   toasts = [...toasts.slice(-2), toast]

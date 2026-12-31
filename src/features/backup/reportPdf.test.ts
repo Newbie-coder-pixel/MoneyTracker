@@ -74,7 +74,7 @@ describe('the PDF report (FR-9.8)', () => {
 
       const spending = expenseByCategory(transactions, december, input.today, { walletId })
       const names: Record<string, string> = { food: 'Makan & Minum', shop: 'Belanja', fee: 'Biaya Admin' }
-      const shares = spending.flatMap((s) => [names[s.categoryId], `${Math.round((s.amount / expense) * 100)}%`, formatRupiah(s.amount)])
+      const shares = spending.flatMap((s) => [names[s.categoryId], `${Math.round((s.amount / expense) * 100) || '<1'}%`, formatRupiah(s.amount)])
       expect(text).toContain(row('Pengeluaran per kategori', 'Kategori', 'Porsi', 'Nominal', ...shares, 'Total', '100%', formatRupiah(expense)))
 
       const balances = computeBalances(wallets, transactions, input.today)

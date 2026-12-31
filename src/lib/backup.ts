@@ -1,5 +1,7 @@
 import {
   ADMIN_FEE_CATEGORY_ID,
+  NAME_LIMIT,
+  TEXT_LIMIT,
   TOTAL_BUDGET_ID,
   type Budget,
   type Category,
@@ -73,8 +75,14 @@ export function passwordAccount(fileName: string): string | undefined {
 type Row = Record<string, unknown>
 type Check = (value: unknown) => boolean
 
-const isString: Check = (v) => typeof v === 'string'
-const isText: Check = (v) => typeof v === 'string' && v.length > 0
+const isUpTo =
+  (limit: number): Check =>
+  (v) =>
+    typeof v === 'string' && v.length <= limit
+/** A name, or the id of something else; it may be empty. */
+const isName = isUpTo(NAME_LIMIT)
+const isNote = isUpTo(TEXT_LIMIT)
+const isText: Check = (v) => isName(v) && v !== ''
 const isFlag: Check = (v) => typeof v === 'boolean'
 const isNumber: Check = (v) => Number.isFinite(v)
 export const isObject = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -88,17 +96,19 @@ const isBetween =
     Number.isInteger(v) && (v as number) >= min && (v as number) <= max
 const isRupiah = isBetween(-MAX_AMOUNT, MAX_AMOUNT)
 const isPositiveRupiah = isBetween(1, MAX_AMOUNT)
+/** Not a name that every object has, such as "constructor": looked up by it, something is found that isn't data. */
+const isKey: Check = (v) => isName(v) && !((v as string) in Object.prototype)
+const isId: Check = (v) => isText(v) && isKey(v)
+const isColor = matches(/^#[0-9a-f]{6}$/i)
+/** A screen of the app itself. Browsers read a backslash as "/" and skip tabs and line breaks, so none of those. */
+export const isAppPath = matches(/^\/(?!\/)[^\s\\]{0,2000}$/)
+/** A moment that a date can have, in epoch ms. A later one can't be written as text. */
+const isMoment: Check = (v) => Number.isFinite(v) && Math.abs(v as number) <= 8.64e15
 /** One of the values of a type. They are keys here, so that it doesn't compile when one is left out. */
 const oneOf =
   <T extends string>(values: Record<T, true>): Check =>
   (v) =>
     typeof v === 'string' && Object.hasOwn(values, v)
-/** Fields a calculation can do without are only checked when they are there, so older backups pass. */
-const optional =
-  (check: Check): Check =>
-  (v) =>
-    v === undefined || check(v)
-
 const isTimeKey = matches(/^([01]\d|2[0-3]):[0-5]\d$/)
 const isPeriodKey = matches(/^\d{4}-(0[1-9]|1[0-2])$/)
 const isPeriodStarts: Check = (v) => isObject(v) && Object.entries(v).every(([key, start]) => isPeriodKey(key) && isDateKey(start))
@@ -106,7 +116,8 @@ const isPeriodStarts: Check = (v) => isObject(v) && Object.entries(v).every(([ke
 /**
  * Every setting: the check of its value, or 'phone' when it belongs to this phone. Those are
  * never in a backup or snapshot, are ignored when an old backup has them, and stay as they are
- * in every restore. The PIN is one of them. A new setting that isn't here doesn't compile.
+ * in every restore. The PIN is one of them. A new setting that isn't here doesn't compile, and
+ * one that a file has besides these is left out.
  */
 const SETTINGS = new Map<string, Check | 'phone'>(
   Object.entries({
@@ -116,12 +127,13 @@ const SETTINGS = new Map<string, Check | 'phone'>(
     paydayPromptDone: isFlag,
     hideBalance: isFlag,
     dailyReminderTime: isTimeKey,
-    lastBackupAt: isNumber,
+    lastBackupAt: isMoment,
     onboarded: isFlag,
     lastOpenedDate: isDateKey,
-    lastWalletId: isString,
+    lastWalletId: isName,
     pinHash: 'phone',
     pinSalt: 'phone',
+    pinTries: 'phone',
     biometricCredentialId: 'phone',
     pushEnabled: 'phone',
     pushClientId: 'phone',
@@ -139,106 +151,149 @@ export const withoutDeviceSettings = (data: AppData): AppData => ({ ...data, set
 
 type Field = keyof Messages['backup']['fields']
 
-/** What a row has at a path: `template.amount` is the amount in its template. */
-const valueAt = (row: Row, path: string) => path.split('.').reduce<unknown>((value, key) => (isObject(value) ? value[key] : undefined), row)
+/** One field: what to call it in a message, its check, and what becomes of a row that lacks it. */
+interface Rule {
+  name: Field
+  check: (value: unknown, row: Row) => boolean
+  /** 'refuse' the file, 'leave' the row without it, or fill it in: with this value, or with the place of the row. */
+  missing: 'refuse' | 'leave' | { value: unknown } | 'place'
+}
+/** The fields of an object inside a row. */
+interface Part<T> {
+  name: Field
+  fields: Rules<T>
+}
+/** A rule for every field of a type: one that is left out here, or is no field of it, doesn't compile. Only what the type calls optional may be left out of a row. */
+type Rules<T> = { [K in keyof T]-?: undefined extends T[K] ? Rule & { missing: 'leave' } : T[K] extends RecurringTemplate ? Part<T[K]> : Rule & { missing: Exclude<Rule['missing'], 'leave'> } }
+/** The same without the types, to go through them. */
+type AnyRules = Record<string, Rule | Part<Row>>
 
-/** What each row needs: where it is, what to call it in a message, and its check. The first broken one is reported. */
-const FIELDS: Record<BackupTable, [path: string, name: Field, check: (value: unknown, row: Row) => boolean][]> = {
-  wallets: [
-    ['id', 'id', isText],
-    ['name', 'name', isString],
-    ['type', 'type', oneOf<WalletType>({ cash: true, ewallet: true, bank: true, credit: true })],
-    ['initialBalance', 'initialBalance', isRupiah],
-    ['initialDate', 'initialDate', isDateKey],
-    ['creditLimit', 'limit', optional(isRupiah)],
-    ['statementDay', 'cardDay', optional(isBetween(1, 31))],
-    ['dueDay', 'cardDay', optional(isBetween(1, 31))],
-    ['includeInTotal', 'content', optional(isFlag)],
-    ['archived', 'content', optional(isFlag)],
-    ['order', 'content', optional(isNumber)],
-    ['createdAt', 'content', optional(isNumber)],
-  ],
-  categories: [
-    ['id', 'id', isText],
-    ['name', 'name', isString],
-    ['kind', 'type', oneOf<CategoryKind>({ expense: true, income: true })],
-    ['archived', 'content', optional(isFlag)],
-    ['order', 'content', optional(isNumber)],
-    ['createdAt', 'content', optional(isNumber)],
-  ],
-  transactions: [
-    ['id', 'id', isText],
-    ['type', 'type', oneOf<TransactionType>({ expense: true, income: true, transfer: true, adjustment: true, refund: true })],
+const required = (name: Field, check: Rule['check']) => ({ name, check, missing: 'refuse' }) as const
+const optional = (name: Field, check: Check) => ({ name, check, missing: 'leave' }) as const
+const filled = (name: Field, check: Check, value: unknown) => ({ name, check, missing: { value } }) as const
+const PLAIN_COLOR = '#78716c'
+const createdAt = filled('content', isMoment, 0)
+const order = { name: 'content', check: isNumber, missing: 'place' } as const
+
+/**
+ * What a row of each table has, in the order in which it is checked; the first field that is wrong
+ * gets reported. Fields that came with a later version, or that a calculation can do without, are
+ * filled in the way a new row has them, so that older backups pass.
+ */
+const RULES: { [T in BackupTable]: T extends 'settings' ? Record<keyof SettingRow, Rule> : Rules<AppData[T][number]> } = {
+  wallets: {
+    id: required('id', isId),
+    name: required('name', isName),
+    type: required('type', oneOf<WalletType>({ cash: true, ewallet: true, bank: true, credit: true })),
+    initialBalance: required('initialBalance', isRupiah),
+    initialDate: required('initialDate', isDateKey),
+    creditLimit: optional('limit', isRupiah),
+    statementDay: optional('cardDay', isBetween(1, 31)),
+    dueDay: optional('cardDay', isBetween(1, 31)),
+    color: filled('color', isColor, PLAIN_COLOR),
+    icon: filled('icon', isKey, 'wallet'),
+    includeInTotal: filled('content', isFlag, true),
+    archived: filled('content', isFlag, false),
+    order,
+    createdAt,
+  },
+  categories: {
+    id: required('id', isId),
+    name: required('name', isName),
+    kind: required('type', oneOf<CategoryKind>({ expense: true, income: true })),
+    icon: filled('icon', isKey, 'ellipsis'),
+    color: filled('color', isColor, PLAIN_COLOR),
+    isDefault: filled('content', isFlag, false),
+    systemKey: optional('content', oneOf<NonNullable<Category['systemKey']>>({ 'other-expense': true, 'other-income': true, 'admin-fee': true })),
+    archived: filled('content', isFlag, false),
+    order,
+    createdAt,
+  },
+  transactions: {
+    id: required('id', isId),
+    type: required('type', oneOf<TransactionType>({ expense: true, income: true, transfer: true, adjustment: true, refund: true })),
     // An adjustment is the signed difference between two balances, so no form limits it.
-    ['amount', 'amount', (v, { type }) => (type === 'adjustment' ? Number.isSafeInteger(v) : isPositiveRupiah(v))],
-    ['walletId', 'wallet', isText],
-    ['categoryId', 'categoryOrTarget', optional(isString)],
-    ['toWalletId', 'categoryOrTarget', optional(isString)],
-    ['date', 'date', isDateKey],
-    ['time', 'time', isTimeKey],
-    ['note', 'content', optional(isString)],
-    ['recurringId', 'schedule', optional(isString)],
-    ['occurrenceDate', 'schedule', optional(isDateKey)],
-    ['linkedId', 'content', optional(isString)],
-    ['createdAt', 'content', optional(isNumber)],
-  ],
-  budgets: [
-    ['id', 'id', isText],
-    ['categoryId', 'category', isText],
-    ['period', 'period', isPeriodKey],
-    ['amount', 'amount', isBetween(0, MAX_AMOUNT)],
-    ['autoRepeat', 'content', optional(isFlag)],
-  ],
-  recurring: [
-    ['id', 'id', isText],
-    ['template', 'template', isObject],
-    ['template.amount', 'amount', isPositiveRupiah],
-    ['template.walletId', 'wallet', isText],
-    ['template.type', 'type', oneOf<RecurringTemplate['type']>({ expense: true, income: true, transfer: true })],
-    ['template.categoryId', 'categoryOrTarget', optional(isString)],
-    ['template.toWalletId', 'categoryOrTarget', optional(isString)],
-    ['name', 'name', optional(isString)],
-    ['startDate', 'startDate', isDateKey],
-    ['endDate', 'endDate', optional(isDateKey)],
-    ['frequency', 'frequency', oneOf<Frequency>({ daily: true, weekly: true, monthly: true, yearly: true })],
-    ['interval', 'interval', optional(isBetween(1, Infinity))],
-    ['dayOfWeek', 'scheduleDay', optional(isBetween(1, 7))],
-    ['dayOfMonth', 'scheduleDay', optional(isBetween(1, 31))],
-    ['monthOfYear', 'scheduleDay', optional(isBetween(1, 12))],
-    ['maxCount', 'count', optional(isNumber)],
-    ['mode', 'mode', optional(oneOf<Recurring['mode']>({ auto: true, confirm: true }))],
-    ['paused', 'content', optional(isFlag)],
-    ['lastProcessedDate', 'date', optional(isDateKey)],
-  ],
-  recurringOccurrences: [
-    ['id', 'id', isText],
-    ['recurringId', 'schedule', isText],
-    ['date', 'date', isDateKey],
-    ['status', 'status', oneOf<OccurrenceStatus>({ pending: true, done: true, skipped: true })],
-    ['amountOverride', 'amount', optional(isPositiveRupiah)],
-  ],
-  reminders: [
-    ['id', 'id', isText],
-    ['kind', 'type', optional(oneOf<ReminderKind>({ daily: true, bill: true, credit: true, budget: true, backup: true }))],
-    ['status', 'status', optional(oneOf<Reminder['status']>({ active: true, done: true, dismissed: true }))],
-    ['dueAt', 'content', optional(isNumber)],
-  ],
-  settings: [
-    ['key', 'key', isText],
-    [
-      'value',
-      'value',
-      (v, { key }) => {
-        // A setting this version doesn't know is kept, not refused.
-        const check = SETTINGS.get(key as string)
-        return typeof check !== 'function' || check(v)
+    amount: required('amount', (v, row) => (row.type === 'adjustment' ? Number.isSafeInteger(v) : isPositiveRupiah(v))),
+    walletId: required('wallet', isText),
+    categoryId: optional('categoryOrTarget', isName),
+    toWalletId: optional('categoryOrTarget', isName),
+    date: required('date', isDateKey),
+    time: required('time', isTimeKey),
+    note: filled('content', isNote, ''),
+    recurringId: optional('schedule', isName),
+    occurrenceDate: optional('schedule', isDateKey),
+    linkedId: optional('content', isName),
+    createdAt,
+    updatedAt: createdAt,
+  },
+  budgets: {
+    id: required('id', isId),
+    categoryId: required('category', isText),
+    period: required('period', isPeriodKey),
+    amount: required('amount', isBetween(0, MAX_AMOUNT)),
+    autoRepeat: filled('content', isFlag, true),
+    alerted80: filled('content', isFlag, false),
+    alerted100: filled('content', isFlag, false),
+  },
+  recurring: {
+    id: required('id', isId),
+    template: {
+      name: 'template',
+      fields: {
+        amount: required('amount', isPositiveRupiah),
+        walletId: required('wallet', isText),
+        type: required('type', oneOf<RecurringTemplate['type']>({ expense: true, income: true, transfer: true })),
+        categoryId: optional('categoryOrTarget', isName),
+        toWalletId: optional('categoryOrTarget', isName),
+        note: filled('content', isNote, ''),
       },
-    ],
-  ],
+    },
+    name: filled('name', isName, ''),
+    startDate: required('startDate', isDateKey),
+    endDate: optional('endDate', isDateKey),
+    frequency: required('frequency', oneOf<Frequency>({ daily: true, weekly: true, monthly: true, yearly: true })),
+    interval: filled('interval', isBetween(1, Infinity), 1),
+    dayOfWeek: optional('scheduleDay', isBetween(1, 7)),
+    dayOfMonth: optional('scheduleDay', isBetween(1, 31)),
+    monthOfYear: optional('scheduleDay', isBetween(1, 12)),
+    maxCount: optional('count', isNumber),
+    mode: filled('mode', oneOf<Recurring['mode']>({ auto: true, confirm: true }), 'confirm'),
+    paused: filled('content', isFlag, false),
+    lastProcessedDate: optional('date', isDateKey),
+    createdAt,
+  },
+  recurringOccurrences: {
+    id: required('id', isId),
+    recurringId: required('schedule', isText),
+    date: required('date', isDateKey),
+    status: required('status', oneOf<OccurrenceStatus>({ pending: true, done: true, skipped: true })),
+    transactionId: optional('content', isName),
+    amountOverride: optional('amount', isPositiveRupiah),
+    createdAt,
+    updatedAt: createdAt,
+  },
+  reminders: {
+    id: required('id', isId),
+    kind: filled('type', oneOf<ReminderKind>({ daily: true, bill: true, credit: true, budget: true, backup: true }), 'daily'),
+    refId: filled('content', isNote, ''),
+    title: filled('content', isNote, ''),
+    body: filled('content', isNote, ''),
+    dueAt: filled('content', isMoment, 0),
+    status: filled('status', oneOf<Reminder['status']>({ active: true, done: true, dismissed: true }), 'dismissed'),
+    link: optional('content', isAppPath),
+    createdAt,
+  },
+  settings: {
+    key: required('key', isText),
+    value: required('value', (v, row) => {
+      const check = SETTINGS.get(row.key as string)
+      return typeof check !== 'function' || check(v)
+    }),
+  },
 }
 
 /** Every table, in the order they are checked and written. */
-export const BACKUP_TABLES = Object.keys(FIELDS) as BackupTable[]
+export const BACKUP_TABLES = Object.keys(RULES) as BackupTable[]
 
 /** What the database keeps unique: the id (or a setting's key), and in two tables a pair of fields as well. */
 export function rowKeys(table: BackupTable, row: object): string[] {
@@ -257,14 +312,51 @@ export interface BrokenRow {
   row: unknown
 }
 
+/** The first field that is wrong in a row, or in a part of it, or null. */
+function brokenField(rules: AnyRules, row: Row): Field | null {
+  for (const [key, rule] of Object.entries(rules)) {
+    const value = Object.hasOwn(row, key) ? row[key] : undefined
+    if ('fields' in rule) {
+      const broken = isObject(value) ? brokenField(rule.fields, value) : rule.name
+      if (broken) return broken
+    } else if ((value !== undefined || rule.missing === 'refuse') && !rule.check(value, row)) return rule.name
+  }
+  return null
+}
+
+/**
+ * A row with the fields that its table has and nothing else, and what it lacks filled in. The
+ * fields stay in the order they were in, so that a row with nothing to change stays the same text.
+ */
+function tidyRow(rules: AnyRules, row: Row, place: number): Row {
+  const tidy = Object.fromEntries(Object.entries(row).filter(([key, value]) => Object.hasOwn(rules, key) && value !== undefined))
+  for (const [key, rule] of Object.entries(rules)) {
+    const value = tidy[key]
+    if ('fields' in rule) {
+      if (isObject(value)) tidy[key] = tidyRow(rule.fields, value, place)
+    } else if (value === undefined) {
+      if (rule.missing === 'place') tidy[key] = place
+      else if (typeof rule.missing === 'object') tidy[key] = rule.missing.value
+    }
+  }
+  return tidy
+}
+
+/** The data with only the fields and settings that this version has, also when there is something wrong with it. */
+function tidyData(data: AppData): AppData {
+  const isKnown = (table: BackupTable, row: unknown) => table !== 'settings' || !isObject(row) || SETTINGS.has(row.key as string)
+  const tidy = (table: BackupTable) =>
+    (data[table] as unknown[]).filter((row) => isKnown(table, row)).map((row, place) => (isObject(row) ? tidyRow(RULES[table] as AnyRules, row, place) : row))
+  return Object.fromEntries(BACKUP_TABLES.map((table) => [table, tidy(table)])) as unknown as AppData
+}
+
 /** The first row that would break the app or can't be stored, or null. */
 function findBrokenRow(data: Record<BackupTable, unknown[]>): BrokenRow | null {
   for (const table of BACKUP_TABLES) {
     const seen = new Set<string>()
     for (const [index, row] of data[table].entries()) {
-      if (!isObject(row)) return { table, index, field: 'content', row }
-      const broken = FIELDS[table].find(([path, , check]) => !check(valueAt(row, path), row))
-      if (broken) return { table, index, field: broken[1], row }
+      const field = isObject(row) ? brokenField(RULES[table] as AnyRules, row) : 'content'
+      if (field || !isObject(row)) return { table, index, field: field ?? 'content', row }
       const keys = rowKeys(table, row)
       if (keys.some((key) => seen.has(key))) return { table, index, field: 'duplicate', row }
       keys.forEach((key) => seen.add(key))
@@ -297,9 +389,10 @@ function findBrokenRow(data: Record<BackupTable, unknown[]>): BrokenRow | null {
 export type BackupCheck = { ok: true; file: BackupFile } | { ok: false; error: string; broken?: BrokenRow }
 
 /**
- * Validates a parsed backup (FR-9.2), down to the fields each row needs and the rows it points
- * at, so a damaged file is refused before anything on the device is touched. An export goes
- * through the same check (FR-9.1): whatever the app itself can store has to pass, such as the
+ * Validates a parsed backup (FR-9.2), down to every field of each row and the rows it points
+ * at, so a damaged or harmful file is refused before anything on the device is touched. What
+ * comes out has only what the app knows, with missing fields filled in. An export goes through
+ * the same check (FR-9.1): whatever the app itself can store has to pass, such as the
  * transactions of a deleted schedule, an opening date in the future and a schedule on an
  * archived wallet.
  */
@@ -312,7 +405,16 @@ export function checkBackup(json: unknown, currentSchemaVersion: number): Backup
   if (missing) return { ok: false, error: m.missingTable(missing) }
   const broken = findBrokenRow(data as Record<BackupTable, unknown[]>)
   if (broken) return { ok: false, error: m.brokenRow(m.tables[broken.table], broken.index + 1, m.fields[broken.field]), broken }
-  return { ok: true, file: json as unknown as BackupFile }
+  return {
+    ok: true,
+    file: {
+      app: BACKUP_APP_ID,
+      schemaVersion: json.schemaVersion,
+      exportedAt: typeof json.exportedAt === 'string' ? json.exportedAt : '',
+      ...(json.unchecked ? { unchecked: true } : {}),
+      data: tidyData(data as unknown as AppData),
+    },
+  }
 }
 
 /**
@@ -325,20 +427,27 @@ export function backupMadeAt({ exportedAt = '', unchecked }: Partial<Pick<Backup
   return unchecked || Number.isNaN(madeAt) ? undefined : Math.min(madeAt, now)
 }
 
-/** The data without what the app keeps up by itself: reminders, how far the schedules are, and the last backup. */
-const ownData = (data: AppData): AppData => ({
-  ...data,
-  reminders: [],
-  recurring: data.recurring.map((r) => ({ ...r, lastProcessedDate: undefined })),
-  settings: data.settings.filter((row) => row.key !== 'lastBackupAt'),
-})
+/** The data as a backup has it, without what the app keeps up by itself: reminders, how far the schedules are, and the last backup. */
+function ownData(data: AppData): AppData {
+  const tidy = tidyData(data)
+  return {
+    ...tidy,
+    reminders: [],
+    recurring: tidy.recurring.map((r) => ({ ...r, lastProcessedDate: undefined })),
+    settings: tidy.settings.filter((row) => row.key !== 'lastBackupAt'),
+  }
+}
 
 /** Whether the data has changed since this backup was made. */
 export const isOutdated = (backup: BackupFile, data: AppData): boolean => JSON.stringify(ownData(backup.data)) !== JSON.stringify(ownData(data))
 
-/** Days since the last backup (or since install when never backed up); null if unknown. */
-export function backupAgeDays(lastBackupAt: number | undefined, installedAt: number | undefined, now: number): number | null {
-  const since = lastBackupAt ?? installedAt
-  if (since === undefined) return null
-  return Math.floor((now - since) / 86_400_000)
+/**
+ * Days since the last backup, or since the first wallet (about when the app was installed) when
+ * there is none; null if unknown. A moment that is still to come doesn't count: one from a file, or
+ * from a phone whose date was wrong, would keep the reminder away until then.
+ */
+export function backupAgeDays(lastBackupAt: number | undefined, wallets: Pick<Wallet, 'createdAt'>[], now: number): number | null {
+  const first = wallets.reduce((oldest, { createdAt }) => (createdAt < oldest ? createdAt : oldest), Infinity)
+  const since = [lastBackupAt, first].find((moment) => moment !== undefined && moment <= now)
+  return since === undefined ? null : Math.floor((now - since) / 86_400_000)
 }

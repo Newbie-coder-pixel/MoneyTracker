@@ -5,23 +5,33 @@ import { db } from '../../db/schema'
 import { ensureSeeded } from '../../db/seed'
 import { saveTransaction } from '../../db/transactions'
 import type { BackupTable, BrokenRow } from '../../lib/backup'
+import { moneyFor } from '../../lib/money'
 import { brokenRowLabel, brokenRowPath } from './brokenRow'
 
 const broken = (table: BackupTable, row: unknown): BrokenRow => ({ table, index: 6, field: 'content', row })
 
 describe('brokenRowLabel', () => {
+  const label = (row: BrokenRow) => brokenRowLabel(row, moneyFor(false))
+
   it('names a row by its date, amount and name', () => {
-    expect(brokenRowLabel(broken('transactions', { id: 't', date: '2026-12-10', amount: 25_000, note: 'Kopi' }))).toBe('10 Des 2026 • Rp 25.000 • Kopi')
-    expect(brokenRowLabel(broken('recurring', { name: 'Kos', template: { amount: 1_500_000 } }))).toBe('Rp 1.500.000 • Kos')
-    expect(brokenRowLabel(broken('budgets', { period: '2026-12', amount: 900_000 }))).toBe('2026-12 • Rp 900.000')
-    expect(brokenRowLabel(broken('wallets', { name: 'BCA' }))).toBe('BCA')
+    expect(label(broken('transactions', { id: 't', date: '2026-12-10', amount: 25_000, note: 'Kopi' }))).toBe('10 Des 2026 • Rp 25.000 • Kopi')
+    expect(label(broken('recurring', { name: 'Kos', template: { amount: 1_500_000 } }))).toBe('Rp 1.500.000 • Kos')
+    expect(label(broken('budgets', { period: '2026-12', amount: 900_000 }))).toBe('2026-12 • Rp 900.000')
+    expect(label(broken('wallets', { name: 'BCA' }))).toBe('BCA')
   })
 
   it('shows a broken date or amount as it is stored, and survives a row without any', () => {
-    expect(brokenRowLabel(broken('transactions', { date: '12026-01-10', amount: '25000', note: '' }))).toBe('12026-01-10 • 25000')
-    expect(brokenRowLabel(broken('transactions', { date: null, amount: Number.NaN }))).toBe('NaN')
-    expect(brokenRowLabel(broken('reminders', { date: {} }))).toBe('#7')
-    expect(brokenRowLabel(broken('settings', null))).toBe('#7')
+    expect(label(broken('transactions', { date: '12026-01-10', amount: '25000', note: '' }))).toBe('12026-01-10 • 25000')
+    expect(label(broken('transactions', { date: null, amount: Number.NaN }))).toBe('NaN')
+    expect(label(broken('reminders', { date: {} }))).toBe('#7')
+    expect(label(broken('settings', null))).toBe('#7')
+  })
+
+  it('says with the eye closed that there is an amount, but not which', () => {
+    const hidden = (row: unknown) => brokenRowLabel(broken('transactions', row), moneyFor(true))
+    expect(hidden({ date: '2026-12-10', amount: 25_000, note: 'Kopi' })).toBe('10 Des 2026 • Rp •••••• • Kopi')
+    expect(hidden({ date: '2026-12-10', amount: '25000', note: 'Kopi' })).toBe('10 Des 2026 • Rp •••••• • Kopi')
+    expect(hidden({ date: '2026-12-10', note: 'Kopi' })).toBe('10 Des 2026 • Kopi')
   })
 })
 

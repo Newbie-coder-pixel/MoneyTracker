@@ -159,7 +159,6 @@ export default function StatsPage() {
             categories={categories}
             walletId={walletId}
             wallets={wallets}
-            hideBalance={!!data.settings.hideBalance}
           />
         )}
       </main>

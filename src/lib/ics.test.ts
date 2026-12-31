@@ -26,6 +26,15 @@ describe('buildIcs', () => {
     expect(ics.split('\r\n').every((line) => line.length <= 75)).toBe(true)
   })
 
+  it('has no line that a schedule from a crafted file put there', () => {
+    const line = 'ATTACH:https://example.com/'
+    for (const end of ['\r\n', '\n', '\r']) {
+      const crafted = buildIcs({ startDate: '2026-09-30', schedules: [{ uid: `a${end}${line}`, title: `Kos${end}${line}`, startDate: '2026-10-01', frequency: 'monthly', interval: 1 }] })
+      const lines = crafted.replaceAll('\r\n ', '').split(/\r\n|\r|\n/)
+      expect(lines.filter((l) => /^(BEGIN|END|VERSION|PRODID|CALSCALE|X-WR-CALNAME|UID|DTSTAMP|DTSTART|RRULE|SUMMARY|ACTION|DESCRIPTION|TRIGGER)\b/.test(l) || l === '')).toEqual(lines)
+    }
+  })
+
   it('includes the daily alarm and escaped bill titles, with no amounts', () => {
     expect(ics).toContain('DTSTART:20260930T210000')
     expect(ics).toContain('RRULE:FREQ=DAILY')

@@ -10,7 +10,7 @@ import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
 import { useCategories, useWallets } from '../../db/hooks'
-import { deleteRecurring, processRecurring, saveRecurring } from '../../db/recurring'
+import { deleteRecurring, recordMissed, saveRecurring } from '../../db/recurring'
 import { db } from '../../db/schema'
 import type { Frequency, Recurring, RecurringTemplate } from '../../db/types'
 import { useBackTo } from '../../hooks/useBack'
@@ -119,7 +119,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
       if (!(e instanceof ValidationError)) throw e
       return setError(e.message)
     }
-    const { created, pending } = await processRecurring()
+    const { created, pending } = await recordMissed()
     await refreshReminders()
     schedulePushUpdate()
     showToast(existing ? m.updated : created + pending ? m.savedProcessed(created + pending) : m.saved)
@@ -276,6 +276,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
             confirmLabel={t.common.tapAgainToDelete}
             onConfirm={async () => {
               await deleteRecurring(existing.id)
+              await recordMissed()
               await refreshReminders()
               schedulePushUpdate()
               showToast(m.deleted)

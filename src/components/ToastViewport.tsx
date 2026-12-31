@@ -1,3 +1,4 @@
+import { useMoney } from '../hooks/useMoney'
 import { dismissToast, useToasts } from './toast'
 
 const TONES = {
@@ -9,6 +10,7 @@ const TONES = {
 /** Sits above the bottom nav; aria-live so screen readers announce "Tersimpan" etc. */
 export function ToastViewport() {
   const toasts = useToasts()
+  const money = useMoney()
   return (
     <div
       aria-live="polite"
@@ -20,7 +22,7 @@ export function ToastViewport() {
           role="status"
           className={`pointer-events-auto flex min-h-12 items-center gap-3 rounded-xl px-4 py-2 text-sm font-medium motion-safe:animate-[toast-in_150ms_ease-out] ${TONES[t.tone]}`}
         >
-          <span className="flex-1">{t.message}</span>
+          <span className="flex-1">{typeof t.message === 'string' ? t.message : t.message(money)}</span>
           {t.action && (
             <button
               type="button"

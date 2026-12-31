@@ -16,11 +16,11 @@ import { setPeriodStart } from '../../db/payday'
 import { useSettings } from '../../db/settings'
 import { compareNewestFirst } from '../../db/transactions'
 import type { TransactionType } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
 import { eachDay, formatDayLong, formatDayShort } from '../../lib/dates'
 import { advancedFilterCount, filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, narrowedBy, type TxFilter } from '../../lib/filter'
-import { formatNumber, formatRupiah, formatSignedRupiah } from '../../lib/money'
 import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, scheduledStart, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { summarizeRange, type RangeSummary } from '../../lib/periodSummary'
 import { amountProblem, dateProblem } from '../../lib/validation'
@@ -46,6 +46,7 @@ export function HistoryPage() {
   const wallets = useWalletMap()
   const sheet = useTransactionSheet()
   const t = useT()
+  const money = useMoney()
   const [filterOpen, setFilterOpen] = useState(false)
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [search, setSearch] = useState(filter.q ?? '')
@@ -78,12 +79,13 @@ export function HistoryPage() {
     return summaryText({
       scope,
       rule,
-      opening: summary.opening,
+      // Hidden, the text about it doesn't say either that it is below 0.
+      opening: money.hidden ? 0 : summary.opening,
       closing: summary.closing,
       walletFiltered: !!filter.walletId,
       homeTotal: totalBalance(allWallets, computeBalances(allWallets, all, today)),
     })
-  }, [summary, all, allWallets, filter.walletId, scope, rule, today])
+  }, [summary, all, allWallets, filter.walletId, scope, rule, today, money.hidden])
 
   const applyFilter = (next: TxFilter) => {
     setParams(filterToParams(next, params), { replace: true })
@@ -180,12 +182,7 @@ export function HistoryPage() {
 
         {scope.kind !== 'custom' && <PeriodNav scope={scope} onChange={setPeriod} onEditStart={setMovingStart} />}
 
-        <SummaryCard
-          totals={summary ?? totals}
-          summary={summary}
-          text={text}
-          hideBalance={!!settings?.hideBalance}
-        />
+        <SummaryCard totals={summary ?? totals} summary={summary} text={text} />
 
         {advanced > 0 && (
           <div className="flex flex-wrap gap-2 text-sm">
@@ -204,7 +201,7 @@ export function HistoryPage() {
             {filter.walletId && <ActiveChip label={wallets.get(filter.walletId)?.name ?? t.common.wallet} onClear={() => applyFilter({ ...filter, walletId: undefined })} />}
             {(filter.min !== undefined || filter.max !== undefined) && (
               <ActiveChip
-                label={`Rp ${filter.min !== undefined ? formatNumber(filter.min) : '0'} – ${filter.max !== undefined ? formatNumber(filter.max) : '∞'}`}
+                label={`Rp ${filter.min !== undefined ? money.number(filter.min) : '0'} – ${filter.max !== undefined ? money.number(filter.max) : '∞'}`}
                 onClear={() => applyFilter({ ...filter, min: undefined, max: undefined })}
               />
             )}
@@ -240,8 +237,8 @@ export function HistoryPage() {
                   {formatDayLong(group.date)}
                 </span>
                 <span className="flex gap-2 text-[13px] font-semibold">
-                  {group.expense > 0 && <span className="text-expense">-{formatRupiah(group.expense)}</span>}
-                  {group.income > 0 && <span className="text-income">+{formatRupiah(group.income)}</span>}
+                  {group.expense > 0 && <span className="text-expense">-{money.rupiah(group.expense)}</span>}
+                  {group.income > 0 && <span className="text-income">+{money.rupiah(group.income)}</span>}
                 </span>
               </h2>
               <ul className="card divide-y divide-border overflow-hidden">
@@ -309,39 +306,29 @@ function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistorySco
  * Reads top to bottom as the sum it is: sisa bulan lalu + pemasukan − pengeluaran
  * (± lainnya) = saldo akhir. Pemasukan comes first, in the same order as Statistik.
  */
-function SummaryCard({
-  totals,
-  summary,
-  text,
-  hideBalance,
-}: {
-  totals: { income: number; expense: number }
-  summary: RangeSummary | null
-  text: SummaryText | null
-  hideBalance: boolean
-}) {
+function SummaryCard({ totals, summary, text }: { totals: { income: number; expense: number }; summary: RangeSummary | null; text: SummaryText | null }) {
   const t = useT()
-  const money = (n: number) => (hideBalance ? t.common.hiddenAmount : formatRupiah(n))
-  const tone = (n: number) => (n < 0 && !hideBalance ? 'text-expense' : '')
+  const money = useMoney()
+  const tone = (n: number) => (n < 0 && !money.hidden ? 'text-expense' : '')
   return (
     <section aria-label={t.history.summary} className="card divide-y divide-border">
       {summary && text && (
-        <BalanceRow label={text.openingLabel} hint={text.openingHint} value={money(summary.opening)} valueClass={tone(summary.opening)} />
+        <BalanceRow label={text.openingLabel} hint={text.openingHint} value={money.rupiah(summary.opening)} valueClass={tone(summary.opening)} />
       )}
       <div className="grid grid-cols-2 divide-x divide-border py-3">
         <div className="px-4">
           <p className="label-caps">{t.types.income}</p>
-          <p className="truncate font-semibold text-income">+{formatRupiah(totals.income)}</p>
+          <p className="truncate font-semibold text-income">+{money.rupiah(totals.income)}</p>
         </div>
         <div className="px-4">
           <p className="label-caps">{t.types.expense}</p>
-          <p className="truncate font-semibold text-expense">-{formatRupiah(totals.expense)}</p>
+          <p className="truncate font-semibold text-expense">-{money.rupiah(totals.expense)}</p>
         </div>
       </div>
       {summary && summary.other !== 0 && (
-        <BalanceRow label={t.history.adjustmentsOther} hint={t.history.adjustmentsHint} value={hideBalance ? t.common.hiddenAmount : formatSignedRupiah(summary.other)} />
+        <BalanceRow label={t.history.adjustmentsOther} hint={t.history.adjustmentsHint} value={money.signed(summary.other)} />
       )}
-      {summary && text && <BalanceRow label={text.closingLabel} hint={text.closingHint} value={money(summary.closing)} valueClass={tone(summary.closing)} strong />}
+      {summary && text && <BalanceRow label={text.closingLabel} hint={text.closingHint} value={money.rupiah(summary.closing)} valueClass={tone(summary.closing)} strong />}
     </section>
   )
 }
@@ -520,7 +507,7 @@ function LimitField({ label, value, onChange, placeholder, className }: { label:
   return (
     <label className="label-caps">
       {label}
-      <input {...input} placeholder={placeholder} className={className} />
+      <input placeholder={placeholder} {...input} className={className} />
       <AmountProblem id={problemId}>{problem}</AmountProblem>
     </label>
   )

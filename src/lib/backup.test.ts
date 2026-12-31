@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { backupAgeDays, backupFileName, checkBackup, passwordAccount } from './backup'
+import withPin from '../../e2e/fixtures/backup-2026-08-20-with-pin.json'
+import { settingsFromRows } from '../db/settings'
+import type { RecurringTemplate } from '../db/types'
+import { backupAgeDays, backupFileName, BACKUP_TABLES, checkBackup, isOutdated, passwordAccount, type AppData, type BackupTable } from './backup'
 
 const wallet = { id: 'w1', name: 'Tunai', type: 'cash', initialBalance: 0, initialDate: '2026-01-01', archived: false }
 const category = { id: 'c1', name: 'Makan', kind: 'expense' }
@@ -113,11 +116,15 @@ describe('checkBackup', () => {
       expect(setting(key, good), key).toBeNull()
       expect(setting(key, bad), key).toBe('nilai')
     }
-    // A setting this version doesn't know is no reason to refuse the file.
+    // A setting this version doesn't know is no reason to refuse the file. It is left out.
     expect(setting('theme', 'dark')).toBeNull()
+    expect(check({ settings: [{ key: 'theme', value: 'dark' }, { key: 'hideBalance', value: true }] })).toMatchObject({ ok: true, file: { data: { settings: [{ key: 'hideBalance', value: true }] } } })
     // These stay on the phone they were made on, so what an old backup says about them doesn't matter.
     expect(setting('pinHash', 5)).toBeNull()
     expect(setting('pushEnabled', 'yes')).toBeNull()
+    // Neither does it when nothing is said, while a setting that counts has to have a value.
+    for (const key of ['theme', 'pinHash']) expect(setting(key, undefined), key).toBeNull()
+    expect(setting('hideBalance', undefined)).toBe('nilai')
   })
 
   it('refuses ids that are there twice', () => {
@@ -159,10 +166,181 @@ describe('checkBackup', () => {
   })
 })
 
+/** One row of every table with every field it can have, so that a field that is added has to be here too. */
+type Full<T> = { [K in keyof T]-?: T[K] extends RecurringTemplate ? Required<RecurringTemplate> : Exclude<T[K], undefined> }
+const FULL: { [T in Exclude<BackupTable, 'settings'>]: Full<AppData[T][number]> } = {
+  wallets: { id: 'w1', name: 'Visa', type: 'credit', color: '#dc2626', icon: 'credit-card', initialBalance: -5_000, initialDate: '2026-01-01', includeInTotal: true, creditLimit: 9_000_000, statementDay: 25, dueDay: 15, archived: false, order: 1, createdAt: 1_787_194_802_524 },
+  categories: { id: 'c1', name: 'Lainnya', kind: 'expense', icon: 'ellipsis', color: '#78716c', isDefault: true, systemKey: 'other-expense', archived: false, order: 1, createdAt: 1_787_194_802_524 },
+  transactions: { id: 't1', type: 'expense', amount: 25_000, categoryId: 'c1', walletId: 'w1', toWalletId: 'w1', date: '2026-10-15', time: '11:13', note: 'Kopi', recurringId: 'r1', occurrenceDate: '2026-10-15', linkedId: 't0', createdAt: 1_787_194_802_524, updatedAt: 1_787_194_802_524 },
+  budgets: { id: 'b1', categoryId: 'c1', period: '2026-10', amount: 100_000, autoRepeat: true, alerted80: false, alerted100: false },
+  recurring: {
+    id: 'r1',
+    name: 'Kos',
+    template: { type: 'expense', amount: 1_500_000, categoryId: 'c1', walletId: 'w1', toWalletId: 'w1', note: 'Kos' },
+    frequency: 'monthly',
+    interval: 1,
+    dayOfWeek: 1,
+    dayOfMonth: 31,
+    monthOfYear: 12,
+    startDate: '2026-08-31',
+    endDate: '2030-08-31',
+    maxCount: 12,
+    mode: 'auto',
+    paused: false,
+    lastProcessedDate: '2026-10-15',
+    createdAt: 1_787_194_802_524,
+  },
+  recurringOccurrences: { id: 'o1', recurringId: 'r1', date: '2026-08-31', status: 'done', transactionId: 't1', amountOverride: 5_000, createdAt: 1_787_194_802_524, updatedAt: 1_787_194_802_524 },
+  reminders: { id: 'm1', kind: 'bill', refId: 'recurring:r1:2026-10-31', title: 'Kos jatuh tempo besok', body: 'Nominal Rp 1.500.000.', dueAt: 1_787_194_802_524, status: 'active', link: '/lainnya/rutin', createdAt: 1_787_194_802_524 },
+}
+const TABLES = BACKUP_TABLES.filter((table) => table !== 'settings')
+const settings = [{ key: 'monthStartDay', value: 25 }, { key: 'periodOverrides', value: { '2026-12': '2026-11-27' } }, { key: 'lastBackupAt', value: 1_787_194_802_524 }]
+const fullFile = () => file({ ...Object.fromEntries(TABLES.map((table) => [table, [structuredClone(FULL[table])]])), settings })
+
+/** The same file with something else in one row; undefined takes the field away. */
+function changed(table: BackupTable, path: string, value: unknown) {
+  const json = structuredClone(fullFile()) as unknown as { data: Record<string, Record<string, unknown>[]> }
+  const keys = path.split('.')
+  const last = keys.pop()!
+  const row = keys.reduce((part, key) => part[key] as Record<string, unknown>, json.data[table][0])
+  if (value === undefined) delete row[last]
+  else row[last] = value
+  return json
+}
+const pathsOf = (table: Exclude<BackupTable, 'settings'>) =>
+  Object.entries(FULL[table]).flatMap(([key, value]): [string, unknown][] => (typeof value === 'object' ? [[key, value], ...Object.entries(value).map(([inner, v]): [string, unknown] => [`${key}.${inner}`, v])] : [[key, value]]))
+const kindOf = (value: unknown) => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value)
+
+describe('a crafted file (FR-9.2)', () => {
+  it('has no field that takes a value of another type', () => {
+    for (const table of TABLES) {
+      for (const [path, good] of pathsOf(table)) {
+        for (const bad of [null, true, 1, 'x', [], {}, [good], { value: good }]) {
+          if (kindOf(bad) !== kindOf(good)) expect(checkBackup(changed(table, path, bad), 1), `${table}.${path} = ${JSON.stringify(bad)}`).toMatchObject({ ok: false, broken: { table, index: 0 } })
+        }
+      }
+    }
+  })
+
+  it('has no text that is too long for a phone to show, while everything a form takes still passes', () => {
+    const long = (length: number) => 'aא'.repeat(length / 2)
+    const TEXTS: Record<string, number> = { 'wallets.name': 200, 'categories.name': 200, 'recurring.name': 200, 'transactions.note': 2_000, 'recurring.template.note': 2_000, 'reminders.title': 2_000, 'reminders.body': 2_000 }
+    for (const table of TABLES) {
+      for (const [path, good] of pathsOf(table)) {
+        const field = `${table}.${path}`
+        if (typeof good === 'string') expect(checkBackup(changed(table, path, path === 'link' ? `/${long(100_000)}` : long(100_000)), 1), field).toMatchObject({ ok: false, broken: { table, index: 0 } })
+        if (field in TEXTS) for (const [length, ok] of [[TEXTS[field], true], [TEXTS[field] + 2, false]] as const) expect(checkBackup(changed(table, path, long(length)), 1).ok, `${field} of ${length}`).toBe(ok)
+      }
+    }
+    expect(problem({ settings: [{ key: 'lastWalletId', value: long(100_000) }] })).toBe('nilai')
+  })
+
+  it('cannot lock the phone, with a setting that changes what every object has', () => {
+    const lock = JSON.parse('[{ "key": "__proto__", "value": { "pinHash": "x", "pinSalt": "y" } }]')
+    // On a phone that has such a row already, it does nothing either.
+    for (const rows of [lock, [...lock, { key: 'constructor', value: { pinHash: 'x' } }]]) expect(settingsFromRows(rows).pinHash).toBeUndefined()
+    const result = check({ settings: lock })
+    expect(result).toMatchObject({ ok: true, file: { data: { settings: [] } } })
+  })
+
+  it('cannot have a name or value that only the code behind it knows', () => {
+    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      expect(problem({ categories: [{ ...category, icon: name }] }), name).toBe('ikon')
+      expect(problem({ wallets: [{ ...wallet, icon: name }] }), name).toBe('ikon')
+      expect(problem({ wallets: [{ ...wallet, id: name }] }), name).toBe('id')
+    }
+    for (const color of ['url(https://example.com/x.png)', 'red', '#12345', '#1234567', '']) expect(problem({ categories: [{ ...category, color }] }), color).toBe('warna')
+    for (const link of ['https://example.com', '//example.com', '/\\example.com', '/\t/example.com', '/ /example.com', 'javascript:alert(1)', 'lainnya', '']) expect(problem({ reminders: [{ ...FULL.reminders, link }] }), link).toBe('isi')
+    for (const link of ['/', '/?add=expense', '/lainnya/dompet/w1']) expect(problem({ reminders: [{ ...FULL.reminders, link }] }), link).toBeNull()
+    // No date has such a moment, and writing one as text fails.
+    for (const moment of [8.64e15 + 1, -8.64e15 - 1, 1e300]) {
+      expect(problem({ settings: [{ key: 'lastBackupAt', value: moment }] })).toBe('nilai')
+      expect(problem({ transactions: [{ ...tx, createdAt: moment }] })).toBe('isi')
+      expect(problem({ reminders: [{ ...FULL.reminders, dueAt: moment }] })).toBe('isi')
+    }
+  })
+
+  it('loses every field that the app does not have', () => {
+    const extra = (json: object) => JSON.parse(JSON.stringify(json).replaceAll('{', '{"__proto__":{"archived":true},"extra":{"a":1},').replaceAll('"extra":{"a":1},}', '"extra":1}'))
+    const json = fullFile()
+    const { data } = json
+    const padded = { ...extra({}), ...json, data: { ...extra({}), ...Object.fromEntries(Object.entries(data).map(([table, rows]) => [table, (rows as object[]).map((row) => (table === 'settings' ? { extra: 1, ...row } : extra(row)))])) } }
+    const result = checkBackup(padded, 1)
+    expect(JSON.stringify(padded)).toContain('extra')
+    expect(JSON.stringify(result.ok && result.file)).toBe(JSON.stringify(json))
+  })
+})
+
+describe('a file that is fine (FR-9.2)', () => {
+  it('comes out as the same text, so that a backup can be compared with the data on the phone', () => {
+    for (const json of [fullFile(), withPin]) {
+      const result = checkBackup(structuredClone(json), 1)
+      expect(JSON.stringify(result.ok && result.file)).toBe(JSON.stringify(json))
+    }
+  })
+
+  it('gets what is missing filled in, and may leave out what is optional', () => {
+    const FILLED = {
+      wallets: { color: '#78716c', icon: 'wallet', includeInTotal: true, archived: false, order: 0, createdAt: 0 },
+      categories: { icon: 'ellipsis', color: '#78716c', isDefault: false, archived: false, order: 0, createdAt: 0 },
+      transactions: { note: '', createdAt: 0, updatedAt: 0 },
+      budgets: { autoRepeat: true, alerted80: false, alerted100: false },
+      recurring: { name: '', interval: 1, mode: 'confirm', paused: false, createdAt: 0, 'template.note': '' },
+      recurringOccurrences: { createdAt: 0, updatedAt: 0 },
+      reminders: { kind: 'daily', refId: '', title: '', body: '', dueAt: 0, status: 'dismissed', createdAt: 0 },
+    }
+    const OPTIONAL = {
+      wallets: ['creditLimit', 'statementDay', 'dueDay'],
+      categories: ['systemKey'],
+      transactions: ['categoryId', 'toWalletId', 'recurringId', 'occurrenceDate', 'linkedId'],
+      budgets: [],
+      recurring: ['template.categoryId', 'template.toWalletId', 'dayOfWeek', 'dayOfMonth', 'monthOfYear', 'endDate', 'maxCount', 'lastProcessedDate'],
+      recurringOccurrences: ['transactionId', 'amountOverride'],
+      reminders: ['link'],
+    }
+    for (const table of TABLES) {
+      const [filled, optional]: [Record<string, unknown>, string[]] = [FILLED[table], OPTIONAL[table]]
+      for (const [path] of pathsOf(table)) {
+        const result = checkBackup(changed(table, path, undefined), 1)
+        const label = `${table} without ${path}`
+        if (!(path in filled) && !optional.includes(path)) expect(result, label).toMatchObject({ ok: false, broken: { table, index: 0 } })
+        else expect(result.ok && result.file, label).toEqual(changed(table, path, filled[path]))
+      }
+    }
+  })
+
+  it('is not outdated by what the phone has besides, or lacks', () => {
+    const result = checkBackup(fullFile(), 1)
+    if (!result.ok) throw new Error(result.error)
+    const { note: _, ...bare } = FULL.transactions
+    const phone = { ...structuredClone(result.file.data), settings: [...result.file.data.settings, { key: 'theme', value: 'dark' }] } as unknown as AppData
+    expect(isOutdated(result.file, phone)).toBe(false)
+    const phoneWithout = { ...phone, transactions: [bare] } as unknown as AppData
+    const backupOfIt = checkBackup(file({ ...phoneWithout }), 1)
+    expect(isOutdated((backupOfIt as { file: typeof result.file }).file, phoneWithout)).toBe(false)
+    expect(isOutdated(result.file, { ...phone, transactions: [] })).toBe(true)
+  })
+})
+
 describe('backupAgeDays', () => {
-  it('computes backup age', () => {
-    expect(backupAgeDays(undefined, undefined, 0)).toBeNull()
-    expect(backupAgeDays(0, undefined, 31 * 86_400_000)).toBe(31)
+  const DAY = 86_400_000
+  const made = (...days: number[]) => days.map((day) => ({ createdAt: day * DAY }))
+
+  it('counts from the last backup, or else from the first wallet', () => {
+    expect(backupAgeDays(undefined, [], 0)).toBeNull()
+    expect(backupAgeDays(0, [], 31 * DAY)).toBe(31)
+    expect(backupAgeDays(9 * DAY, made(2, 5), 31 * DAY)).toBe(22)
+    expect(backupAgeDays(undefined, made(5, 2, 7), 31 * DAY)).toBe(29)
+  })
+
+  it('does not wait for a moment that is still to come, from a file or from a phone whose date was wrong', () => {
+    expect(backupAgeDays(40 * DAY, made(5), 31 * DAY)).toBe(26)
+    expect(backupAgeDays(8.64e15, made(40, 5), 31 * DAY)).toBe(26)
+    expect(backupAgeDays(undefined, made(40), 31 * DAY)).toBeNull()
+  })
+
+  it('can take any number of wallets', () => {
+    expect(backupAgeDays(undefined, made(...Array.from({ length: 1_000 }, () => 3), 1).concat(Array.from({ length: 300_000 }, () => ({ createdAt: 2 * DAY }))), 31 * DAY)).toBe(30)
   })
 })
 

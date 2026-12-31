@@ -15,6 +15,7 @@ import { saveWallet } from '../../db/wallets'
 import { useBackTo } from '../../hooks/useBack'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { toDateKey } from '../../lib/dates'
+import { formatNumber } from '../../lib/money'
 import { walletTypeInfo, WALLET_TYPES } from './walletTypes'
 import { useT } from '../../i18n/useT'
 
@@ -74,7 +75,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
           type,
           color,
           icon,
-          initialBalance: type === 'credit' ? -Math.abs(initial) : initial,
+          initialBalance: type === 'credit' ? 0 - initial : initial,
           initialDate,
           includeInTotal,
           creditLimit: type === 'credit' ? creditLimit : undefined,
@@ -124,7 +125,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
         </Field>
 
         <Field label={type === 'credit' ? m.initialDebt : m.initialBalance} hint={type === 'credit' ? m.initialDebtHint : undefined}>
-          <AmountInput value={initial} onChange={setInitial} signed={type !== 'credit'} />
+          <AmountInput value={initial} onChange={setInitial} signed={type !== 'credit'} noMinus={t.validation.debtMinus(formatNumber(25_000))} stored={!!existing} />
         </Field>
 
         <div className="space-y-2">
@@ -138,7 +139,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
         {type === 'credit' && (
           <section className="space-y-4 rounded-xl border border-border bg-surface p-4">
             <Field label={m.limit}>
-              <AmountInput value={creditLimit} onChange={setCreditLimit} />
+              <AmountInput value={creditLimit} onChange={setCreditLimit} stored={!!existing} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <SelectField label={m.statementDay} value={statementDay} onChange={setStatementDay} options={dayChoices} columns={7} />

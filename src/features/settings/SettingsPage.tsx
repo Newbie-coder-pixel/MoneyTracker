@@ -8,17 +8,18 @@ import { SaveBar } from '../../components/SaveBar'
 import { Sheet } from '../../components/Sheet'
 import { Spinner } from '../../components/Spinner'
 import { showToast } from '../../components/toast'
+import { useAsyncAction } from '../../components/useAsyncAction'
 import { usePendingPath } from '../../components/usePendingPath'
 import { savePayday } from '../../db/payday'
+import { removePin, savePin } from '../../db/pin'
 import { setSetting, useSettings } from '../../db/settings'
 import type { Settings } from '../../db/types'
 import { useTheme } from '../../hooks/useTheme'
-import { hashPin, newSalt, PIN_MIN, verifyPin } from '../../lib/pin'
 import { storageStatus, type StorageFacts } from '../../lib/storage'
 import type { ThemePreference } from '../../lib/theme'
 import { readStorageFacts, requestPersistentStorage } from '../../pwa/storage'
 import { isBiometricAvailable, registerBiometric } from '../security/biometric'
-import { unlock } from '../security/lockState'
+import { PinEntry } from '../security/PinEntry'
 import { PinPad } from '../security/PinPad'
 import { DeleteAllData } from './DeleteAllData'
 import { choiceFromSettings, choiceToSetting, samePayday, type PaydayChoice } from './payday'
@@ -134,8 +135,8 @@ export function SettingsPage() {
           </div>
           <label className="flex min-h-16 items-center gap-3 px-4 py-3">
             <span className="flex-1">
-              <span className="block font-medium">{m.hideBalance}</span>
-              <span className="block text-xs text-text-muted">{m.hideBalanceHint}</span>
+              <span className="block font-medium">{t.common.hideAmounts}</span>
+              <span className="block text-xs text-text-muted">{m.hideAmountsHint}</span>
             </span>
             <input type="checkbox" checked={hideBalance} onChange={(e) => setHideDraft(e.target.checked)} className="size-5 accent-primary" />
           </label>
@@ -239,6 +240,7 @@ export function SettingsPage() {
               className="size-5 accent-primary"
             />
           </label>
+          <p className="px-4 py-3 text-xs text-text-muted">{m.pinNote}</p>
         </Section>
 
         <Section title={m.data}>
@@ -307,24 +309,17 @@ function PinFlow({ flow, settings, onDone }: { flow: 'set' | 'change' | 'remove'
   const [value, setValue] = useState('')
   const [first, setFirst] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const { busy, showSpinner, run } = useAsyncAction()
   const m = useT().settings
+
+  const remove = async () => {
+    await removePin()
+    showToast(m.pinOff)
+    onDone()
+  }
 
   const submit = async (pin: string) => {
     setError(null)
-    if (pin.length < PIN_MIN) return
-    if (stage === 'current') {
-      const ok = !!settings.pinHash && !!settings.pinSalt && (await verifyPin(pin, settings.pinSalt, settings.pinHash))
-      setValue('')
-      if (!ok) return setError(m.wrongPin)
-      if (flow === 'remove') {
-        await setSetting('pinHash', undefined)
-        await setSetting('pinSalt', undefined)
-        await setSetting('biometricCredentialId', undefined)
-        showToast(m.pinOff)
-        return onDone()
-      }
-      return setStage('new')
-    }
     if (stage === 'new') {
       setFirst(pin)
       setValue('')
@@ -335,21 +330,25 @@ function PinFlow({ flow, settings, onDone }: { flow: 'set' | 'change' | 'remove'
       setStage('new')
       return setError(m.pinMismatch)
     }
-    // A leftover credential (e.g. kept through a restore) must not switch itself on with a new PIN.
-    if (flow === 'set') await setSetting('biometricCredentialId', undefined)
-    const salt = newSalt()
-    await setSetting('pinSalt', salt)
-    await setSetting('pinHash', await hashPin(pin, salt))
-    unlock() // don't lock the user out right after setting it
+    try {
+      await savePin(pin)
+    } catch (e) {
+      console.error('Saving the PIN failed', e)
+      setValue('')
+      return setError(m.pinNotSaved)
+    }
     showToast(m.pinSaved)
     onDone()
   }
 
-  const prompt = m.pinPrompts[stage]
   return (
     <div className="space-y-2 pb-2">
-      <p className="text-center font-medium">{prompt}</p>
-      <PinPad value={value} onChange={setValue} onSubmit={(v) => void submit(v)} minLength={PIN_MIN} error={error} />
+      <p className="text-center font-medium">{m.pinPrompts[stage]}</p>
+      {stage === 'current' ? (
+        <PinEntry settings={settings} onRight={flow === 'remove' ? remove : () => setStage('new')} />
+      ) : (
+        <PinPad value={value} onChange={(v) => !busy && setValue(v)} onSubmit={(v) => void run(() => submit(v))} error={error} spinning={showSpinner} />
+      )}
     </div>
   )
 }

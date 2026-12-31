@@ -5,6 +5,7 @@ import { ErrorNote } from '../../components/ErrorNote'
 import { useAsyncAction } from '../../components/useAsyncAction'
 import type { RestoreSource } from '../../db/restore'
 import { listSnapshots, loadSnapshot, SNAPSHOTS_KEPT, type Snapshot } from '../../db/snapshots'
+import { useMoney } from '../../hooks/useMoney'
 import { useT } from '../../i18n/useT'
 import { formatDateTime } from '../../lib/dates'
 import { RestoreReview } from './RestoreReview'
@@ -23,6 +24,7 @@ export function EarlierVersions({ onRestored, hideEmpty = false }: { onRestored:
   const [error, setError] = useState<string | null>(null)
   const { run } = useAsyncAction()
   const m = useT().backup
+  const money = useMoney()
 
   if (!versions || (hideEmpty && !versions.length)) return null
 
@@ -54,7 +56,7 @@ export function EarlierVersions({ onRestored, hideEmpty = false }: { onRestored:
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{formatDateTime(takenAt)}</span>
                   <span className="block text-xs text-text-muted">{m.versionBefore[before]}</span>
-                  <span className="block text-xs text-text-muted">{m.versionSummary(transactions, balanceText(balance))}</span>
+                  <span className="block text-xs text-text-muted">{m.versionSummary(transactions, balanceText(balance, money))}</span>
                 </span>
                 <ChevronDown className={`size-5 shrink-0 text-text-muted ${open?.snapshotId === id ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>

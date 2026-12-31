@@ -26,9 +26,9 @@ const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']
 
 const compactDate = (d: DateKey) => d.replaceAll('-', '')
 
-/** RFC 5545 text escaping. */
+/** RFC 5545 text escaping. For every text from the data, or a line break in a crafted file could add lines of its own (FR-9.2). */
 function escapeText(text: string): string {
-  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
+  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n?|\n/g, '\\n')
 }
 
 /** RFC 5545 line folding at 75 octets (approximated by characters; our text is short). */
@@ -78,7 +78,7 @@ export function buildIcs(input: { dailyTime?: TimeKey; startDate: DateKey; sched
   for (const s of input.schedules) {
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${s.uid}@money-tracker`,
+      `UID:${escapeText(s.uid)}@money-tracker`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${compactDate(s.startDate)}`,
       `RRULE:${rrule(s)}`,

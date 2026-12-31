@@ -5,10 +5,10 @@ import { getLocale, t } from '../i18n'
 // DST can never shift a transaction to another day. Date objects are created at local
 // noon, which is safe from DST edges.
 
-const pad = (n: number) => String(n).padStart(2, '0')
+const pad = (n: number, length = 2) => String(n).padStart(length, '0')
 
 export function toDateKey(date: Date): DateKey {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return makeDateKey(date.getFullYear(), date.getMonth() + 1, date.getDate())
 }
 
 export function toTimeKey(date: Date): TimeKey {
@@ -27,8 +27,9 @@ export function isDateKey(value: unknown): value is DateKey {
   return day >= 1 && day <= daysInMonth(year, month)
 }
 
+/** Four digits for the year too: keys are compared as text. */
 export function makeDateKey(year: number, month1: number, day: number): DateKey {
-  return `${year}-${pad(month1)}-${pad(day)}`
+  return `${pad(year, 4)}-${pad(month1)}-${pad(day)}`
 }
 
 export function parseDateKey(key: DateKey): { year: number; month: number; day: number } {
@@ -82,11 +83,9 @@ export function maxKey(a: DateKey, b: DateKey): DateKey {
   return a > b ? a : b
 }
 
-/** Inclusive list of every date from start to end. */
+/** Inclusive list of every date from start to end. Counted and not compared, because as text the year 10000 comes before 9999. */
 export function eachDay(start: DateKey, end: DateKey): DateKey[] {
-  const days: DateKey[] = []
-  for (let d = start; d <= end; d = addDays(d, 1)) days.push(d)
-  return days
+  return Array.from({ length: Math.max(0, diffDays(start, end) + 1) }, (_, i) => addDays(start, i))
 }
 
 // Formatters follow the chosen language; building one is slow, so each locale+style is cached.

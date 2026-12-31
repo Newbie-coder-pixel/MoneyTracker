@@ -45,12 +45,52 @@ export async function typePin(page: Page, pin: string) {
 /** Locks the app with a PIN; ends in Pengaturan. */
 export async function setPin(page: Page, pin: string) {
   await page.goto('/lainnya/pengaturan')
+  await choosePin(page, pin)
+}
+
+/** The same in Pengaturan, which is on the page already. */
+export async function choosePin(page: Page, pin: string) {
   await page.getByRole('button', { name: /Kunci dengan PIN/ }).click()
   await typePin(page, pin)
   await expect(page.getByText('Ulangi PIN baru')).toBeVisible()
   await typePin(page, pin)
   await expect(page.getByText('PIN disimpan')).toBeVisible()
 }
+
+/** Another app comes to the front, as after a swipe up on a phone. */
+export const hideApp = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+/** And the app is back. */
+export const showApp = (page: Page) =>
+  page.evaluate(() => {
+    Reflect.deleteProperty(document, 'visibilityState')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+/** The user is in another app for this long. The test has to have the clock. */
+export async function leaveFor(page: Page, time: string) {
+  await hideApp(page)
+  await page.clock.runFor(time)
+  await showApp(page)
+}
+
+/** Gives the phone a Face ID, which recognises its owner until told otherwise. */
+export async function addFaceId(page: Page) {
+  const browser = await page.context().newCDPSession(page)
+  await browser.send('WebAuthn.enable')
+  const { authenticatorId } = await browser.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  })
+  return { recognises: (isUserVerified: boolean) => browser.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified }) }
+}
+
+/**
+ * Waits until a saved form is gone. It has the same words as the screen below it, and closes a moment
+ * after that screen has the new amounts, so what is looked for or tapped too soon may be in the form.
+ */
+export const formClosed = (page: Page) => expect(page.getByRole('dialog')).toHaveCount(0)
 
 /** Saves an expense in "Makan & Minum" from the first wallet, dated today unless said otherwise. */
 export async function spend(page: Page, amount: number, date?: string) {
@@ -60,7 +100,7 @@ export async function spend(page: Page, amount: number, date?: string) {
   await page.getByRole('button', { name: /Lanjut/ }).click()
   if (date) await page.getByRole('dialog').locator('input[type="date"]').fill(date)
   await page.getByRole('button', { name: /Simpan/ }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await formClosed(page)
 }
 
 /** Adds a bank wallet and ends on its page; returns that page's address. */
@@ -113,11 +153,13 @@ export async function backUp(page: Page, password?: string): Promise<string> {
 /**
  * Gives the browser a share menu like a phone's: it says yes to any file, only opens right after
  * a tap, and ends the way the test wants, with '' for a file that was shared or else with an error.
+ * It stays open until `closed`.
  */
-export async function addShareMenu(page: Page) {
+export async function addShareMenu(page: Page, closed?: Promise<void>) {
   const menu = { ends: '', opened: [] as { fields: string[]; name: string; type: string; text: string }[] }
-  await page.exposeFunction('openShareMenu', (shared: (typeof menu.opened)[number]) => {
+  await page.exposeFunction('openShareMenu', async (shared: (typeof menu.opened)[number]) => {
     menu.opened.push(shared)
+    await closed
     return menu.ends
   })
   await page.addInitScript(() => {
@@ -149,6 +191,21 @@ export async function deleteAllHere(page: Page, versions: string) {
   await button(page, 'Hapus semua').click()
   await expect(page.getByRole('button', { name: /Mulai/ })).toBeVisible()
 }
+
+export type Data = Record<string, Record<string, unknown>[]>
+
+/** Puts rows in the database of an app that is in use, past every check. */
+export const putRows = (page: Page, data: Data) =>
+  page.evaluate(async (tables) => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open('money-tracker')
+      open.onsuccess = () => resolve(open.result)
+    })
+    const writing = database.transaction(Object.keys(tables), 'readwrite')
+    for (const [table, rows] of Object.entries(tables)) for (const row of rows) writing.objectStore(table).put(row)
+    await new Promise((resolve) => (writing.oncomplete = resolve))
+    database.close()
+  }, data)
 
 /** Every row of every table, without the one setting that says which earlier version is the last. */
 export const allData = (page: Page) =>

@@ -134,16 +134,53 @@ describe('the PIN', () => {
     expect(await note()).toBe(true)
   })
 
+  it.each(['replace', 'merge', 'version'] as const)('keeps its wrong attempts and its delay: a restore neither sets nor clears them (%s)', async (mode) => {
+    for (const tries of [{ wrong: 7, left: 300_000, at: Date.now() }, undefined]) {
+      await setSetting('pinTries', tries)
+      const file = await backup()
+      expect(file.data.settings.map((row) => row.key)).not.toContain('pinTries')
+      const checked = checkBackup({ ...file, data: { ...file.data, settings: [...file.data.settings, { key: 'pinTries', value: { wrong: 0, left: 0, at: 0 } }] } }, SCHEMA_VERSION)
+      if (!checked.ok) throw new Error(checked.error)
+      await restore(checked.file, mode)
+      expect((await getSettings()).pinTries).toEqual(tries)
+    }
+    for (const { id } of await listSnapshots()) expect((await loadSnapshot(id)).settings.map((row) => row.key)).not.toContain('pinTries')
+  })
+
   it.each([true, false])('is removed by "Hapus semua data" (earlier versions too: %s)', async (snapshotsToo) => {
     await setSetting('pinHash', 'new')
     await setSetting('pinSalt', 'new')
+    await setSetting('pinTries', { wrong: 7, left: 300_000, at: Date.now() })
     await setSetting('biometricCredentialId', 'finger')
     await setSetting('pushClientId', 'this-phone')
     await deleteAllData({ snapshotsToo })
     expect(await pin()).toEqual([undefined, undefined])
     // Biometric unlock goes with the PIN; the push registration belongs to the phone.
     expect(await getSettings()).toMatchObject({ onboarded: false, pushClientId: 'this-phone' })
-    expect(await db.settings.get('biometricCredentialId')).toBeUndefined()
+    expect(await db.settings.bulkGet(['biometricCredentialId', 'pinTries'])).toEqual([undefined, undefined])
+  })
+})
+
+describe('the eye on Beranda (FR-4.4)', () => {
+  const hidden = async () => (await getSettings()).hideBalance
+
+  it.each(['replace', 'merge', 'version'] as const)('is not opened by a restore, also when the data is of a phone that had it open (%s)', async (mode) => {
+    await setSetting('hideBalance', false)
+    const open = await backup()
+    await setSetting('hideBalance', true)
+    await restore(open, mode)
+    expect(await hidden()).toBe(true)
+    await setSetting('hideBalance', false)
+    await restore(open, mode)
+    expect(await hidden()).toBe(false)
+  })
+
+  it.each(['replace', 'version'] as const)('closes with data of a phone that had it closed (%s)', async (mode) => {
+    await setSetting('hideBalance', true)
+    const closed = await backup()
+    await setSetting('hideBalance', false)
+    await restore(closed, mode)
+    expect(await hidden()).toBe(true)
   })
 })
 
@@ -314,6 +351,24 @@ describe.each([
     await restore(file, mode, choices, '2026-12-31')
     expect(await db.wallets.get('gopay')).toBeDefined()
   })
+})
+
+it.each(['replace', 'merge', 'version'] as const)('schedules that missed more dates than can be real are restored as they are (%s), and the preview says so (FR-7.4)', async (mode) => {
+  const file = await otherPhone()
+  const wrongYear: Recurring = { ...kos, id: 'salah', name: 'Salah tahun', frequency: 'daily', dayOfMonth: undefined, startDate: '1900-01-01', lastProcessedDate: undefined }
+  file.data.recurring.push(wrongYear)
+  const before = await db.transactions.count()
+  const { after } = await restore(file, mode, { bca: 'backup' })
+  // 1 January 1900 up to today, and the two of WiFi. None of them is recorded: no transactions are added but those in the file.
+  expect(after).toMatchObject({ caughtUp: 0, tooManyMissed: { dates: 46_387, name: 'Salah tahun', startDate: '1900-01-01' } })
+  expect(await db.transactions.count()).toBe(mode === 'merge' ? before + 3 : 4)
+  expect(await db.recurringOccurrences.count()).toBe(0)
+  expect(await db.recurring.get('salah')).toEqual(JSON.parse(JSON.stringify(wrongYear)))
+  // The daily run leaves them alone as well, so they are still there once the year is right.
+  expect(await processRecurring()).toEqual({ created: 0, pending: 0 })
+  expect((await db.recurring.get('wifi'))?.lastProcessedDate).toBe('2026-10-20')
+  await db.recurring.update('salah', { startDate: '2026-12-29' })
+  expect(await processRecurring()).toEqual({ created: 2, pending: 2 })
 })
 
 it('merging the same file a second time changes nothing', async () => {

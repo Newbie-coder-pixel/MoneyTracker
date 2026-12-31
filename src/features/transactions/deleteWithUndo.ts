@@ -2,7 +2,7 @@ import { showToast } from '../../components/toast'
 import { deleteTransaction, restoreTransactions } from '../../db/transactions'
 import { archivedWithBalance } from '../../db/wallets'
 import { t } from '../../i18n'
-import { formatRupiah } from '../../lib/money'
+import type { Money } from '../../lib/money'
 
 /**
  * Deletes a transaction and says so, with "Urungkan" for 5 seconds (FR-1.6). When that leaves
@@ -12,8 +12,8 @@ export async function deleteWithUndo(id: string): Promise<void> {
   const removed = await deleteTransaction(id)
   const left = await archivedWithBalance(removed)
   const m = t().transaction
-  const message = left.length ? [`${m.deleted}.`, ...left.map(({ wallet, balance }) => m.leftInArchived(wallet.name, formatRupiah(balance)))].join(' ') : m.deleted
-  showToast(message, {
+  const withAmounts = (money: Money) => [`${m.deleted}.`, ...left.map(({ wallet, balance }) => m.leftInArchived(wallet.name, money.rupiah(balance)))].join(' ')
+  showToast(left.length ? withAmounts : m.deleted, {
     tone: left.length ? 'warning' : 'default',
     duration: 5000,
     action: { label: m.undo, onClick: () => void restoreTransactions(removed) },

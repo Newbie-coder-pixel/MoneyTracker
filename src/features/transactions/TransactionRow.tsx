@@ -1,6 +1,7 @@
 import { ArrowLeftRight, Repeat, SlidersHorizontal, Undo2 } from 'lucide-react'
 import { IconBadge } from '../../components/IconBadge'
 import type { Category, Transaction, Wallet } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
 import { addDays, formatDayShort } from '../../lib/dates'
@@ -32,7 +33,7 @@ export function ScheduledTag() {
 export function TransactionRow({ tx, categories, wallets, onOpen, showDate = false }: Props) {
   const category = tx.categoryId ? categories.get(tx.categoryId) : undefined
   const wallet = wallets.get(tx.walletId)
-  const amount = signedAmount(tx)
+  const amount = signedAmount(tx, useMoney())
   const t = useT()
   const walletText =
     tx.type === 'transfer' ? `${wallet?.name ?? '?'} → ${wallets.get(tx.toWalletId ?? '')?.name ?? '?'}` : (wallet?.name ?? '')

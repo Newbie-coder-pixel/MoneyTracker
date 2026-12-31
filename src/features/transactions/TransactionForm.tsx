@@ -13,12 +13,14 @@ import { deleteCategory, findCategoryByName, findOrCreateCategory, isOtherCatego
 import { useBalances, useCategoriesByUsage } from '../../db/hooks'
 import { duplicateTransaction, saveTransaction, type TransactionDraft } from '../../db/transactions'
 import type { Transaction, Wallet } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { balanceWarnings } from '../../lib/balance'
 import { formatDayShort, formatDayShortYear, formatRelativeDay, toDateKey, toTimeKey } from '../../lib/dates'
-import { addCapped, formatNumber, formatRupiah } from '../../lib/money'
+import { addCapped, formatNumber, moneyFor } from '../../lib/money'
 import { PICKER_COLORS } from '../../lib/palette'
 import { isScheduled } from '../../lib/scheduled'
+import { storedNote } from '../../lib/systemNotes'
 import { NOTE_MAX, ValidationError } from '../../lib/validation'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/useT'
@@ -61,6 +63,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   const today = useToday()
   const msg = useT()
   const m = msg.transaction
+  const money = useMoney()
   const [kind, setKind] = useState<AddKind>(existing ? (existing.type === 'refund' ? 'income' : (existing.type as AddKind)) : initialKind)
   const [isRefund, setIsRefund] = useState(existing?.type === 'refund')
   const [amount, setAmount] = useState(existing?.amount ?? 0)
@@ -76,13 +79,16 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   const startedAt = useStartedAt(!existing && !categoryId && amount === 0)
   const [date, setDate] = useDefaulted(toDateKey(startedAt), existing?.date)
   const [time, setTime] = useDefaulted(toTimeKey(startedAt), existing?.time)
-  const [note, setNote] = useState(existing?.note ?? '')
+  const [note, setNote] = useState(existing ? storedNote(existing) : '')
   const [adminFee, setAdminFee] = useState(existingFee?.amount ?? 0)
   const fee = useAmountText(adminFee, setAdminFee)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [step, setStep] = useState<Step>(firstStep(initialKind, !!existing))
   const [reviewed, setReviewed] = useState(!!existing)
+  // With the eye closed (FR-4.4) a typed amount stays visible, and a stored one shows once it is opened to be changed.
+  const [amountSeen, setAmountSeen] = useState(!existing)
+  if (step === 'amount' && !amountSeen) setAmountSeen(true)
   const [kindOpen, setKindOpen] = useState(false)
   const [openList, setOpenList] = useState<'wallet' | 'toWallet' | null>(null)
   const [newCategoryName, setNewCategoryName] = useState('')
@@ -381,7 +387,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
               )}
               <div className="border-t border-border">
                 <SummaryRow label={m.amount} onClick={() => setStep('amount')}>
-                  <span className={`text-xl font-bold tracking-tight ${AMOUNT_INK[isRefund ? 'income' : kind]}`}>{formatRupiah(amount)}</span>
+                  <span className={`text-xl font-bold tracking-tight ${AMOUNT_INK[isRefund ? 'income' : kind]}`}>{(amountSeen ? moneyFor(false) : money).rupiah(amount)}</span>
                 </SummaryRow>
                 {isTransfer ? (
                   <>
@@ -413,7 +419,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                     />
                     <div className={ROW}>
                       <span className={ROW_LABEL}>{m.adminFee}</span>
-                      <input {...fee.input} aria-label={m.adminFee} placeholder={msg.common.optional} className="min-w-0 flex-1 bg-transparent py-3 font-semibold outline-none placeholder:font-normal" />
+                      <input aria-label={m.adminFee} placeholder={msg.common.optional} {...fee.input} className="min-w-0 flex-1 bg-transparent py-3 font-semibold outline-none placeholder:font-normal" />
                       <button
                         type="button"
                         onClick={() => {
@@ -488,7 +494,10 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                 <WarningNote key={w.id}>{m.beforeOpening(w.name, formatDayShortYear(w.initialDate))}</WarningNote>
               ))}
               {warnings.map(({ wallet, balance, kind }) => (
-                <WarningNote key={wallet.id}>{(kind === 'archived' ? m.archivedWarning : m.negativeWarning)(wallet.name, formatRupiah(balance))}</WarningNote>
+                <WarningNote key={wallet.id}>
+                  {/* Below 0 is what the second one is about, so it says so with the eye closed too. */}
+                  {kind === 'archived' ? m.archivedWarning(wallet.name, money.rupiah(balance)) : m.negativeWarning(wallet.name, `-${money.rupiah(-balance)}`)}
+                </WarningNote>
               ))}
 
               {error && (
@@ -567,6 +576,7 @@ function WalletDropdown({
   onPick: (id: string) => void
 }) {
   const msg = useT()
+  const money = useMoney()
   return (
     <div className="border-b border-border">
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full items-center gap-3 py-1.5 text-left">
@@ -576,7 +586,7 @@ function WalletDropdown({
             <>
               <span className="size-2 shrink-0 rounded-full" style={{ background: wallet.color }} aria-hidden="true" />
               <span className="truncate">{wallet.name}</span>
-              <span className="shrink-0 text-[13px] font-normal text-text-muted">{formatRupiah(balances?.get(wallet.id) ?? 0)}</span>
+              <span className="shrink-0 text-[13px] font-normal text-text-muted">{money.rupiah(balances?.get(wallet.id) ?? 0)}</span>
             </>
           ) : (
             <span className="font-normal text-text-muted">{msg.transaction.chooseWallet}</span>
@@ -590,7 +600,7 @@ function WalletDropdown({
         title={title}
         value={wallet?.id}
         onSelect={onPick}
-        options={wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: formatRupiah(balances?.get(w.id) ?? 0) }))}
+        options={wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: money.rupiah(balances?.get(w.id) ?? 0) }))}
       />
     </div>
   )

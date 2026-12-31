@@ -1,15 +1,16 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { liveQuery } from 'dexie'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackupFile } from '../lib/backup'
 import { monthPeriodOf } from '../lib/period'
 import { todayKey } from '../lib/dates'
 import { budgetsWithSpend, checkBudgets } from './budgets'
-import { processRecurring, saveRecurring, type RecurringDraft } from './recurring'
+import { processRecurring, saveRecurring, setRecurringPaused, type RecurringDraft } from './recurring'
 import { db } from './schema'
 import { CASH_WALLET_ID, ensureSeeded } from './seed'
 import { setSetting } from './settings'
-import { deleteTransaction, restoreTransactions, saveTransaction } from './transactions'
-import { ADMIN_FEE_CATEGORY_ID, TOTAL_BUDGET_ID, type Recurring } from './types'
+import { deleteTransaction, duplicateTransaction, restoreTransactions, saveTransaction } from './transactions'
+import { ADMIN_FEE_CATEGORY_ID, TOTAL_BUDGET_ID, type Recurring, type Transaction } from './types'
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
@@ -25,6 +26,29 @@ describe('seed', () => {
     await ensureSeeded()
     expect(await db.categories.count()).toBe(19)
     expect(await db.wallets.count()).toBe(1)
+  })
+})
+
+describe('a text that no form takes, from a crafted file that an older version restored (FR-9.2)', () => {
+  it('is read in part only, so that no screen has to show it, and a backup can be made', async () => {
+    const { exportBackup } = await import('./backup')
+    const long = 'aא'.repeat(100_000)
+    const row = { id: 'x', createdAt: 1, updatedAt: 1 }
+    await db.wallets.update(CASH_WALLET_ID, { name: long })
+    await db.categories.update('cat-food', { name: long })
+    const template = { type: 'expense' as const, amount: 1_000, categoryId: 'cat-food', walletId: CASH_WALLET_ID, note: long }
+    await db.transactions.add({ ...row, ...template, date: todayKey(), time: '12:00' })
+    await db.recurring.add({ ...row, name: long, template, frequency: 'daily', interval: 1, startDate: todayKey(), mode: 'auto', paused: true })
+    await db.reminders.add({ ...row, kind: 'bill', refId: 'x', title: long, body: long, dueAt: 1, status: 'active' })
+
+    const names = [(await db.wallets.get(CASH_WALLET_ID))!.name, (await db.categories.toArray()).find((c) => c.id === 'cat-food')!.name, (await db.recurring.toArray())[0].name]
+    expect(names.map((name) => [name.length, name.slice(0, 2), name.at(-1)])).toEqual(Array(3).fill([200, 'aא', '…']))
+    const [{ note }, { title, body }] = [(await db.transactions.where('walletId').equals(CASH_WALLET_ID).toArray())[0], (await db.reminders.bulkGet(['x']))[0]!]
+    for (const text of [note, title, body, (await db.recurring.get('x'))!.template.note]) expect(text).toHaveLength(2_000)
+    expect(await exportBackup()).toMatchObject({ ok: true })
+    // Every other row is read as it is, and one that isn't there still isn't.
+    expect(await db.categories.get('cat-fun')).toMatchObject({ name: 'Hiburan & Langganan', kind: 'expense' })
+    expect(await db.wallets.get('gone')).toBeUndefined()
   })
 })
 
@@ -135,6 +159,64 @@ describe('recurring catch-up (acceptance: app unopened for 3 months)', () => {
     await processRecurring('2026-10-05')
     expect(await db.transactions.count()).toBe(0)
   })
+
+  describe('with a very long backlog', () => {
+    // 1,372 dates.
+    const kopi: Recurring = { ...kos('auto'), id: 'kopi', name: 'Kopi', frequency: 'daily', dayOfMonth: undefined, startDate: '2023-01-03', lastProcessedDate: undefined }
+
+    it('records every date once, and lets the screens read in between', async () => {
+      await db.recurring.bulkAdd([kos('confirm'), kopi])
+      const seen: number[] = []
+      const screen = liveQuery(() => db.transactions.count()).subscribe((n) => seen.push(n))
+      expect(await processRecurring('2026-10-05')).toEqual({ created: 1372, pending: 3 })
+      screen.unsubscribe()
+      expect(seen.filter((n) => n > 0 && n < 1372).length).toBeGreaterThan(0)
+      const dates = (await db.transactions.toArray()).map((tx) => tx.date).sort()
+      expect([dates.length, new Set(dates).size, dates[0], dates.at(-1)]).toEqual([1372, 1372, '2023-01-03', '2026-10-05'])
+      expect((await db.recurring.toArray()).map((r) => r.lastProcessedDate)).toEqual(['2026-10-05', '2026-10-05'])
+    })
+
+    it('goes on where it stopped when a step fails', async () => {
+      await db.recurring.add(kopi)
+      const add = db.transactions.bulkAdd.bind(db.transactions)
+      const failing = vi.spyOn(db.transactions, 'bulkAdd').mockImplementationOnce(add as never).mockRejectedValueOnce(new Error('disk full'))
+      await expect(processRecurring('2026-10-05')).rejects.toThrow('disk full')
+      failing.mockRestore()
+      const kept = await db.transactions.count()
+      expect(kept).toBeGreaterThan(0)
+      expect(await processRecurring('2026-10-05')).toEqual({ created: 1372 - kept, pending: 0 })
+      expect(new Set((await db.transactions.toArray()).map((tx) => tx.date)).size).toBe(1372)
+    })
+
+    it('records nothing, and forgets nothing, when more was missed than can be real (FR-7.4)', async () => {
+      const wrongYear = { ...kopi, id: 'salah', name: 'Salah', startDate: '1900-01-01' }
+      await db.recurring.bulkAdd([kos('auto'), wrongYear])
+      expect(await processRecurring('2026-10-05')).toEqual({ created: 0, pending: 0 })
+      expect(await db.recurring.toArray()).toEqual([kos('auto'), wrongYear])
+      // Once the wrong one is out of the way, the real one is still recorded.
+      await setRecurringPaused('salah', true)
+      expect(await processRecurring('2026-10-05')).toEqual({ created: 3, pending: 0 })
+    })
+
+    it('stops when a restore or a new schedule brings that in halfway', async () => {
+      await db.recurring.add(kopi)
+      const running = processRecurring('2026-10-05')
+      while (!(await db.transactions.count())) await new Promise((resolve) => setTimeout(resolve))
+      await db.recurring.add({ ...kopi, id: 'salah', name: 'Salah', startDate: '1900-01-01' })
+      expect((await running).created).toBeLessThan(1372)
+      expect(await db.transactions.where('recurringId').equals('salah').count()).toBe(0)
+      expect((await db.recurring.get('salah'))?.lastProcessedDate).toBeUndefined()
+    })
+  })
+})
+
+describe('duplicateTransaction', () => {
+  it('copies a transaction without a note, which an old backup can have', async () => {
+    const { note: _, ...bare } = (await db.transactions.get((await expense(5_000)).id))!
+    await db.transactions.put({ ...bare, id: 'bare' } as Transaction)
+    const copy = await duplicateTransaction('bare')
+    expect(await db.transactions.get(copy!.id)).toMatchObject({ amount: 5_000, note: '' })
+  })
 })
 
 describe('dates and intervals a form can save (FR-1.8, FR-3.2, FR-7.2)', () => {
@@ -216,6 +298,17 @@ describe('wallet rules (FR-3.8)', () => {
     await saveWallet({ ...draft, initialDate: '2026-12-04' }, id, '2026-12-04')
     await expect(saveWallet({ ...draft, name: 'Lain', initialDate: '2026-12-05' }, id, '2026-12-04')).rejects.toThrow('setelah hari ini')
     expect(await db.wallets.get(id)).toMatchObject({ name: 'Tabungan', initialDate: '2026-12-04' })
+  })
+
+  it('refuses a card with a debt below 0, which a pasted minus would make (FR-1.8)', async () => {
+    const { saveWallet } = await import('./wallets')
+    const card = { name: 'Visa', type: 'credit' as const, color: '', icon: '', initialDate: '2026-12-01', includeInTotal: true }
+    await expect(saveWallet({ ...card, initialBalance: 500_000 })).rejects.toThrow('tanpa tanda minus')
+    expect(await db.wallets.count()).toBe(1)
+    await saveWallet({ ...card, initialBalance: 0 })
+    await saveWallet({ ...card, initialBalance: -500_000 })
+    await saveWallet({ ...card, type: 'bank', initialBalance: -500_000 })
+    expect(await db.wallets.count()).toBe(4)
   })
 
   it('blocks archiving a credit card with debt', async () => {

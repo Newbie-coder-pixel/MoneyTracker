@@ -3,9 +3,9 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Category, Transaction } from '../../db/types'
+import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { eachDay, formatDayLong, formatWeekdayShort } from '../../lib/dates'
-import { formatCompact, formatRupiah } from '../../lib/money'
 import { percentChange, periodLength, shiftWeek, type Period } from '../../lib/period'
 import { dailyFlows, elapsedDays, expenseByCategory, flowTotals, peakDay } from '../../lib/stats'
 import { CategoryBreakdown } from './CategoryBreakdown'
@@ -26,6 +26,7 @@ type Props = {
 export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: Props) {
   const colors = useChartColors()
   const t = useT()
+  const money = useMoney()
   const [showIncome, setShowIncome] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
   const today = useToday()
@@ -59,18 +60,18 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
         <div className="flex items-start justify-between gap-2 p-4">
           <div>
             <p className="label-caps">{t.stats.totalExpense}</p>
-            <p className="mt-1 text-[1.75rem] leading-9 font-bold tracking-tight text-expense">{formatRupiah(data.total)}</p>
+            <p className="mt-1 text-[1.75rem] leading-9 font-bold tracking-tight text-expense">{money.rupiah(data.total)}</p>
           </div>
           <ChangeBadge change={data.change} suffix="" />
         </div>
         <div className="grid grid-cols-2 divide-x divide-border border-t border-border text-[15px]">
           <div className="px-4 py-3">
             <p className="label-caps">{t.stats.average}</p>
-            <p className="font-semibold tabular-nums">{t.stats.perDay(formatRupiah(data.average))}</p>
+            <p className="font-semibold tabular-nums">{t.stats.perDay(money.rupiah(data.average))}</p>
           </div>
           <div className="px-4 py-3">
             <p className="label-caps">{t.stats.peakDay}</p>
-            <p className="font-semibold">{data.peak ? `${formatWeekdayShort(data.peak.date)} (${formatCompact(data.peak.expense)})` : '–'}</p>
+            <p className="font-semibold">{data.peak ? `${formatWeekdayShort(data.peak.date)} (${money.compact(data.peak.expense)})` : '–'}</p>
           </div>
         </div>
       </section>
@@ -107,7 +108,7 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
             >
               <CartesianGrid vertical={false} stroke={colors.grid} strokeDasharray="3 3" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 12 }} />
-              <YAxis width={40} tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 11 }} tickFormatter={formatCompact} />
+              <YAxis width={40} tickLine={false} axisLine={false} tick={{ fill: colors.muted, fontSize: 11 }} tickFormatter={money.compact} />
               <Tooltip
                 cursor={{ fill: colors.grid, opacity: 0.5 }}
                 content={
@@ -126,7 +127,7 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
                   stroke={colors.muted}
                   strokeDasharray="4 4"
                   ifOverflow="extendDomain"
-                  label={{ value: t.stats.target(formatCompact(dailyTarget)), position: 'insideTopRight', fill: colors.muted, fontSize: 11 }}
+                  label={{ value: t.stats.target(money.compact(dailyTarget)), position: 'insideTopRight', fill: colors.muted, fontSize: 11 }}
                 />
               )}
               <Bar dataKey="expense" name={t.types.expense} fill={colors.expense} radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={!reducedMotion()} />
@@ -139,7 +140,7 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
         {pick ? (
           <Link to={drillDay(pick.date)} className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface-muted px-3 text-[13px]">
             <span className="flex-1">
-              <b>{formatDayLong(pick.date)}</b> · {formatRupiah(pick.expense)}
+              <b>{formatDayLong(pick.date)}</b> · {money.rupiah(pick.expense)}
             </span>
             <span className="font-semibold text-accent">{t.stats.seeTransactions}</span>
             <ChevronRight className="size-4 text-accent" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import { toTimeKey, todayKey } from '../lib/dates'
 import { t } from '../i18n'
+import { storedNote } from '../lib/systemNotes'
 import { amountProblem, validateTransaction, ValidationError } from '../lib/validation'
 import { checkBudgets, type BudgetAlert } from './budgets'
 import { emitManualTransactionSaved, emitTransactionsChanged } from './events'
@@ -120,7 +121,7 @@ export async function duplicateTransaction(id: string): Promise<SaveResult | nul
     toWalletId: tx.toWalletId,
     date: todayKey(now),
     time: toTimeKey(now),
-    note: tx.note,
+    note: storedNote(tx),
     adminFee: fee?.amount,
   })
 }

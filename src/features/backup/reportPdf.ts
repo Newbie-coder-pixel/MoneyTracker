@@ -150,7 +150,7 @@ export function reportPdf({ wallets, categories, transactions, selection, period
     spent
       ? {
           head: [[common.category, { content: m.share, styles: { halign: 'right' } }, transaction.amount]],
-          body: [...report.spending.map((row) => [category(row.categoryId), `${row.percent}%`, formatRupiah(row.amount)]), total(stats.total, '100%', formatRupiah(spent))],
+          body: [...report.spending.map((row) => [category(row.categoryId), row.percent, formatRupiah(row.amount)]), total(stats.total, '100%', formatRupiah(spent))],
           columnStyles: { 1: { halign: 'right', cellWidth: 24 } },
         }
       : { body: [[stats.noExpense, '']] },
