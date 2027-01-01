@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { formClosed, onboard, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // Rp 100.000 is spent today, 3 December, and Rp 250.000 is dated tomorrow. Until then that
 // one is listed as "Terjadwal" and counts nowhere. Each screen is left open across midnight:

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { addFaceId, button, choosePin, formClosed, hideApp, leaveFor, main, onboard, setPin, showApp, spend, typeAmount, typePin } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // The PIN screen and the cover for the app switcher (FR-10.2). Sheets and dropdowns are in the
 // browser's top layer, above every normal element, so they are what has to be open here.

@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * End-to-end tests against the production build (`npm run test:e2e`). The service
- * worker is blocked so every run starts from a clean, network-served app.
+ * End-to-end tests against the production build (`npm run test:e2e`), served with the headers of
+ * vercel.json. The service worker is blocked so every run starts from a clean, network-served app.
  */
 export default defineConfig({
   testDir: 'e2e',

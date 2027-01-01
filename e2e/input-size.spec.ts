@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { addWallet, button, onboard, pickFile, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // An iPhone zooms the page when a field with text smaller than 16 px is tapped, and stays zoomed in.
 

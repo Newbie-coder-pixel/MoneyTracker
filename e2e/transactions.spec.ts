@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { addWallet, formClosed, onboard, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 test('an expense in a new "Lainnya" category lowers the balance and survives a reload', async ({ page }) => {
   await onboard(page, 500_000)

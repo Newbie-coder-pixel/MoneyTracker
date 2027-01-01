@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { onboard } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // A wallet's balance counts from today, whatever its opening date, so that date can't be later.
 

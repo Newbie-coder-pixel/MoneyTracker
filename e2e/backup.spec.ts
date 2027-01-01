@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { addShareMenu, addWallet, allData, backUp, button, deleteAll, deleteAllHere, download, firstScreens, hideApp, leaveFor, main, makeFile, onboard, paste, pickFile, setPin, showApp, spend, typePassword, typePin } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 const PASSWORD = 'kopi café 77'
 const WRONG = 'Password salah, atau filenya rusak. Data di HP ini tidak diubah.'

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { formClosed, onboard, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // A fixed "today" so the payday periods are predictable: Tuesday 1 Dec 2026, Jakarta time.
 const TODAY = new Date('2026-12-01T10:00:00+07:00')

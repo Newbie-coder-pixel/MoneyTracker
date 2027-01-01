@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { addFaceId, allData, button, main, onboard, putRows, setPin, spend, typePin } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 const wrongPin = (page: Page) => page.getByText('PIN salah', { exact: true })
 const countdown = (page: Page) => page.getByRole('timer')

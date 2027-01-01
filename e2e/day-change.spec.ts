@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { formClosed, onboard, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // `clock.install` keeps the clock running (unlike `setFixedTime`), so the app's own
 // timers cross midnight the way they do on a phone that was left open. Nothing here

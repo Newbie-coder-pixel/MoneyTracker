@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { vercelHeaders } from './config/headers.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
@@ -12,6 +13,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    vercelHeaders(),
     {
       // The font is only discovered after the CSS has loaded (HTML → CSS → font, PageSpeed
       // "network dependency tree"); preloading the Latin subset fetches it alongside the CSS.
@@ -58,6 +60,8 @@ export default defineConfig({
     }),
   ],
   build: {
+    // Small fonts and pictures stay files too: the security policy (vercel.json) blocks what is written into the CSS.
+    assetsInlineLimit: 0,
     rolldownOptions: {
       // jsPDF only loads these to draw HTML or SVG, which the report doesn't do (FR-9.8). They would
       // add 390 kB to what every phone downloads for offline use, so they are not built at all.
@@ -69,6 +73,6 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
   test: {
-    include: ['src/**/*.test.ts', 'api/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'api/**/*.test.ts', 'config/**/*.test.ts'],
   },
 })

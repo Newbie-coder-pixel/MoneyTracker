@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { addWallet, backUp, button, deleteAll, download, main, makeFile, onboard, pickFile, reach, setPin, spend, typePin } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // A real backup of the version before this one, with the PIN 1234 in it as that version still did.
 // On 20 August 2026 it showed Cash Rp 575.000 and BCA Rp 4.897.500. "Kos" (Rp 400.000 from BCA)

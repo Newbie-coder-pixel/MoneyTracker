@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
 import { formClosed, onboard, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 test('Statistik Bulanan shows the real wallet balance instead of a selisih', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-03T10:00:00+07:00'))

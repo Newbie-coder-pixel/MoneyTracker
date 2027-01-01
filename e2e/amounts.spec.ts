@@ -1,5 +1,6 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import { addWallet, button, main, onboard, paste, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // "25.000,50" must never become 2.500.050. Whatever is not a whole amount stays as it was typed or
 // pasted, is said to be wrong below the field, and is saved by none of the forms.

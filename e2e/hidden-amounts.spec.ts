@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { allData, button, download, main, onboard, pickFile, putRows, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // The eye on Beranda hides every amount in the app, but not one that is being typed (FR-4.4).
 

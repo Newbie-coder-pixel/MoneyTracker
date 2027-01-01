@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
 import { onboard } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 test('settings wait for "Simpan perubahan", can be discarded, and leaving asks first', async ({ page }) => {
   await onboard(page, 25000)

@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { addShareMenu, allData, button, main, pickFile, reach, withoutShareMenu } from './helpers.ts'
 import { readPdf } from './readPdf.ts'
+import { expect, test } from './test.ts'
 
 // Everything here is made up. Today is 20 December 2026 and the payday is the 25th, so this period
 // runs from 25 November to 24 December, and the one before it from 25 October to 24 November.

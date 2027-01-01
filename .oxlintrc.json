@@ -30,6 +30,23 @@
     {
       "files": ["src/features/backup/reportPdf*.ts"],
       "rules": { "no-restricted-imports": "off" }
+    },
+    {
+      "files": ["e2e/*.spec.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@playwright/test",
+                "importNames": ["test"],
+                "message": "Take it from ./test.ts, which fails a test when the security policy blocks something."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

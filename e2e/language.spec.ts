@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
 import { onboard } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 test('switching the language in Pengaturan changes the whole app and survives a reload', async ({ page }) => {
   await onboard(page, 25000)

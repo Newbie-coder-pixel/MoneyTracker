@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { onboard, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // A year that is only half typed (0202) must not get past any form with a date field: the
 // entry would be nowhere to be found, and a daily schedule would be recorded 100,000 times.

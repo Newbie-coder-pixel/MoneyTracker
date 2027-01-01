@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { allData, button, download, leaveFor, main, onboard, pickFile, putRows, setPin, spend, typePin } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // What there is instead of an empty page when a screen or the start of the app fails (PRD §5.3).
 

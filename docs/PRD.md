@@ -450,6 +450,7 @@ Stack yang direkomendasikan adalah React + TypeScript di atas Vite, dengan Dexie
 | Kolom isian | Teksnya minimal 16 px, karena iPhone memperbesar halaman saat kolom dengan teks lebih kecil diketuk |
 | Aksesibilitas | Target sentuh ≥ 44 px, kontras WCAG AA, label untuk pembaca layar, hormati reduced motion |
 | Privasi | Tidak ada data keuangan yang dikirim ke server; server push hanya menyimpan subscription anonim, jam reminder, zona waktu, tanggal jatuh tempo, dan tanggal terakhir mencatat; tanpa analytics pihak ketiga |
+| Kebijakan keamanan | Halaman hanya menjalankan dan memuat berkas dari aplikasi ini, dan hanya terhubung ke servernya sendiri (Content Security Policy di `vercel.json`, seketat yang bisa). Build berhenti bila hash skrip di `index.html` tidak cocok. Rilis yang hanya mengubah kebijakan ini pun berlaku di HP setelah "Muat ulang" |
 | Lighthouse | Skor Performance, Accessibility, Best Practices ≥ 90; lolos kriteria installable |
 
 ### 7.2 Tech stack
@@ -548,6 +549,8 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] File backup yang sengaja dirusak ditolak dengan pesan, atau dipulihkan tanpa mengunci HP dan tanpa membuat layar gagal dibuka.
 * [ ] Dengan ikon mata tertutup tidak ada layar yang menampilkan nominal, sedangkan isi file CSV dan PDF tetap sama.
 * [ ] Bila Beranda tidak bisa dibuka, backup tetap bisa disimpan, setelah PIN bila ada.
+* [ ] Browser memblokir skrip, gambar, dan permintaan ke alamat lain, sedangkan chart, PDF, backup, menu berbagi, notifikasi, Face ID, dan mode pesawat tetap jalan.
+* [ ] Rilis yang hanya mengubah kebijakan keamanan berlaku di HP setelah "Muat ulang", juga dalam mode pesawat.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 
@@ -580,6 +583,7 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di fi
 | File backup dibuka orang lain | Semua transaksi terbaca | Password file backup (FR-9.7) |
 | HP yang tidak terkunci dipegang orang lain | Isi aplikasi terlihat, atau PIN dicoba-coba | Kunci PIN dengan jeda setelah 5 kali salah, penutup di pemilih aplikasi (FR-10.2), ikon mata (FR-4.4) |
 | Aplikasi atau Beranda gagal dibuka | Data ada, tetapi tidak bisa dijangkau | Layar masalah dengan "Muat ulang" dan "Simpan backup" (bagian 5.3) |
+| Kode asing masuk ke halaman, misalnya lewat paket pihak ketiga | Data keuangan terkirim ke orang lain | Halaman hanya bisa terhubung ke servernya sendiri, dan skrip yang bukan bagian dari aplikasi tidak dijalankan (bagian 7.1) |
 | Tabel CSV atau laporan PDF dibuka orang lain | Transaksi di file itu terbaca | Layar menyebut bahwa file ini tidak dilindungi password (FR-9.3) |
 | Password file backup lupa, atau tidak pernah terlihat | File itu tidak bisa dibuka lagi | Peringatan, password baru yang tidak pernah disembunyikan, "Password sudah saya simpan", dan "Coba buka file ini" (FR-9.7) |
 | Perhitungan tanggal dan zona waktu keliru | Chart dan saldo salah | Simpan tanggal lokal `YYYY-MM-DD`, uji unit untuk period.ts dan recurring.ts |

@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { onboard, typeAmount } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 /** Moves the clock on and lets the open app notice, as when a phone is picked up again. */
 async function openAgainOn(page: Page, day: string) {

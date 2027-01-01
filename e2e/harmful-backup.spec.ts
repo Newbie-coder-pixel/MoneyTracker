@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { button, main, onboard, pickFile, putRows, type Data } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // Files that nobody's app has made: each has something in it that used to lock the phone or keep
 // Beranda from opening (FR-9.2). They are refused or do nothing, and neither does the same data in

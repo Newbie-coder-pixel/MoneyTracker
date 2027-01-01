@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { onboard } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 /** Icons keep their 16 px, labels stay on one line with some room beside them, and the row fits its container. */
 async function expectToFit(buttons: Locator, count: number) {

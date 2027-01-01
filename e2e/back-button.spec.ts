@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { addWallet, onboard } from './helpers.ts'
+import { expect, test } from './test.ts'
 
 // After saving or deleting, the screen a form belongs to must be in the history once, so one
 // press of "Kembali" leaves it. With nothing of the app below it, "Kembali" goes to Lainnya.

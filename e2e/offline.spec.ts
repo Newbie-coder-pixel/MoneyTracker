@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { preview } from 'vite'
 import { button, download, main, onboard, spend } from './helpers.ts'
 import { readPdf } from './readPdf.ts'
+import { expect, test } from './test.ts'
 
 // The other tests block the service worker, because it would answer with an older build. This one is
 // about it, so it has a server of its own for the same build, and that one is switched off halfway.
