@@ -208,6 +208,16 @@ export function isActiveSchedule(r: Schedule & Pick<Recurring, 'paused' | 'lastP
   return !r.paused && nextOccurrence(r, maxKey(unhandledFrom(r), r.startDate)) !== null
 }
 
+/**
+ * The date up to which a schedule counts as handled although it is still to come, because the date
+ * of the phone was once ahead (FR-7.4): it records nothing until then. Null for a single day, which
+ * is what travelling to another time zone does, and for a schedule with nothing left to record.
+ */
+export function waitsUntil(r: Schedule & Pick<Recurring, 'paused' | 'lastProcessedDate'>, today: DateKey): DateKey | null {
+  const handled = r.lastProcessedDate
+  return !r.paused && handled && handled > addDays(today, 1) && nextOccurrence(r, today) ? handled : null
+}
+
 /** Rough monthly cost of a schedule, for the "total rutin bulanan" summary. */
 export function monthlyEquivalent(s: Pick<Schedule, 'frequency' | 'interval'>, amount: number): number {
   const interval = Math.max(1, s.interval || 1)

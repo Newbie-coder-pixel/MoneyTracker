@@ -109,7 +109,8 @@ export function HistoryPage() {
     searchTimer.current = window.setTimeout(() => applyFilter({ ...filter, q: value || undefined }), 250)
   }
 
-  // Infinite scroll: load the next 50 when the sentinel comes into view (FR-4.2).
+  // Infinite scroll: load the next 50 when the sentinel comes into view (FR-4.2). Watched anew after each
+  // 50: when the page goes straight on to its end, as on the way back to a place far down, it never left the view.
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = sentinel.current
@@ -117,7 +118,7 @@ export function HistoryPage() {
     const observer = new IntersectionObserver((entries) => entries[0].isIntersecting && setVisible((v) => v + PAGE_SIZE), { rootMargin: '400px' })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [results])
+  }, [results, visible])
 
   // Day subtotals and the card both use the shared spending rule (`sumFlows`), so they
   // match Statistik for the same transactions. "Terjadwal" ones are listed but add nothing yet.

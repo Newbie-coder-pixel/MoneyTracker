@@ -113,7 +113,7 @@ export function WeeklyView({ period, txs, categories, walletId, dailyTarget }: P
                 cursor={{ fill: colors.grid, opacity: 0.5 }}
                 content={
                   <ChartTooltip
-                    title={(_, d) => formatDayLong(String(d?.date))}
+                    title={(d) => formatDayLong(String(d.date))}
                     rows={(d) => [
                       { label: t.types.expense, value: Number(d.expense), color: colors.expense },
                       ...(showIncome ? [{ label: t.types.income, value: Number(d.income), color: colors.income }] : []),

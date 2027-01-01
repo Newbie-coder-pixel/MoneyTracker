@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useT } from '../i18n/useT'
 import { useLockState } from './lockState'
 import { markShort } from './markShort'
@@ -25,17 +25,19 @@ export function Sheet({ open, onClose, title, subtitle, bareHeader = false, chil
 
   useEffect(() => {
     const dialog = ref.current
-    if (!dialog) return
     // Opened now it would be above the PIN screen, so it waits. One that is open already stays open underneath.
-    if (open && !dialog.open && !locked) {
-      pageAt.current = window.scrollY
-      dialog.showModal()
-    }
-    if (!open && dialog.open) {
-      dialog.close()
-      window.scrollTo(0, pageAt.current)
-    }
+    if (!dialog || !open || dialog.open || locked) return
+    pageAt.current = window.scrollY
+    dialog.showModal()
   }, [open, locked])
+
+  // Before the page goes to its place on another screen (`useKeptScroll`), when it closes because of a jump to that one.
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (!dialog || open || !dialog.open) return
+    dialog.close()
+    window.scrollTo(0, pageAt.current)
+  }, [open])
 
   useEffect(() => markShort(ref.current!), [])
 

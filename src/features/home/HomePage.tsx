@@ -19,7 +19,7 @@ import { budgetLevel, budgetPercent, perDayAllowance } from '../../lib/budget'
 import { formatDayLong, formatDayShort } from '../../lib/dates'
 import { daysRemaining, monthPeriodOf, periodConfig } from '../../lib/period'
 import { tooManyMissed } from '../../lib/recurring'
-import { flowTotals, spentByCategory } from '../../lib/stats'
+import { flowTotals, percentText, spentByCategory } from '../../lib/stats'
 import { InstallBanner } from '../../pwa/InstallBanner'
 import { BackupBanner } from '../backup/BackupBanner'
 import { TooManyMissedNote } from '../recurring/TooManyMissedNote'
@@ -202,7 +202,7 @@ export function HomePage() {
                 {t.home.perDayLeft} <b className="font-semibold text-text">{money.rupiah(perDayAllowance(data.budget.amount, data.budget.spent, data.daysLeft))}</b>
               </span>
               <span>
-                {t.home.budgetUsage(budgetPercent(data.budget.spent, data.budget.amount), data.daysLeft)}
+                {t.home.budgetUsage(percentText(budgetPercent(data.budget.spent, data.budget.amount), data.budget.spent), data.daysLeft)}
               </span>
             </div>
           </Link>

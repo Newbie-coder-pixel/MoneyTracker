@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { button, hideApp, main, onboard, putRows, setPin, showApp, typePin } from './helpers.ts'
+import { button, hideApp, main, onboard, putRows, setPin, showApp, swipe, typePin } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 // The page behind a sheet, a dropdown or the PIN screen stays where it is, while a long sheet still
@@ -36,12 +36,6 @@ const pageAt = (page: Page) => restsAt(page.locator('html'))
 const LOW = { x: 200, y: 600 }
 const ABOVE = { x: 200, y: 20 }
 
-/** A finger that goes this far over the glass and stops there. */
-async function swipe(page: Page, from: { x: number; y: number }, { up = 0, left = 0 }) {
-  const browser = await page.context().newCDPSession(page)
-  await browser.send('Input.synthesizeScrollGesture', { ...from, yDistance: -up, xDistance: -left, gestureSourceType: 'touch', speed: 6000 })
-  await browser.detach()
-}
 const middle = async (place: Locator) => {
   const box = (await place.boundingBox())!
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
@@ -244,8 +238,8 @@ test('the PIN screen and the cover keep the page and the sheet below them where 
   await page.clock.setSystemTime(new Date(NOON.getTime() + 10 * 60_000))
   await showApp(page)
   await expect(lock(page)).toBeVisible()
-  // Chromium makes do with the second part. WebKit needs the first one as well when everything fits.
-  expect(await guardOf(lock(page))).toEqual(GUARDED)
+  // Chromium makes do with the second part. WebKit needs the first one as well when everything fits, which shows a frame later.
+  await expect.poll(() => guardOf(lock(page))).toEqual(GUARDED)
   for (const rules of ['', 'html { overflow: visible !important }']) {
     await addRules(page, rules)
     for (const up of [300, -600]) await swipe(page, { x: 200, y: 400 }, { up })

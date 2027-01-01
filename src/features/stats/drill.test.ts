@@ -55,8 +55,8 @@ const txs = [
 ]
 
 /** What Riwayat shows for a Statistik link: same parsing, filtering and totals as HistoryPage. */
-function riwayatFor(path: string, today: string) {
-  const filter = filterFromParams(new URLSearchParams(path.split('?')[1]))
+function riwayatFor(path: string | null, today: string) {
+  const filter = filterFromParams(new URLSearchParams(path!.split('?')[1]))
   return sumFlows(filterTransactions(txs, filter, () => undefined), today)
 }
 
@@ -78,6 +78,13 @@ describe('Statistik and Riwayat always show the same number', () => {
     const ids = rows.filter((r) => !shown.has(r.categoryId)).map((r) => r.categoryId)
     expect(other).toBeDefined()
     expect(riwayatFor(categoryDrillPath(period, ids), over).expense).toBe(other?.amount)
+  })
+})
+
+describe('what Riwayat cannot show exactly has no link', () => {
+  it('such as expenses without a category, alone or in a slice with others', () => {
+    for (const ids of [[''], ['food', ''], ['a,b'], ['food', 'a,b']]) expect(categoryDrillPath(period, ids), `${ids}`).toBeNull()
+    expect(categoryDrillPath(period, ['food', 'subs'], 'krom')).toBe('/riwayat?from=2026-11-30&to=2026-12-30&cat=food%2Csubs&wallet=krom')
   })
 })
 

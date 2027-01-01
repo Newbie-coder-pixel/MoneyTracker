@@ -122,7 +122,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 - Dompet kartu kredit punya limit, tanggal cetak tagihan (1–28), dan tanggal jatuh tempo (1–28).
 - Belanja dengan kartu kredit dicatat sebagai pengeluaran biasa pada tanggal belanja, sehingga masuk chart dan budget. Saldo kartu menjadi negatif; nilai negatif itu adalah utang.
 - Membayar tagihan = Transfer dari bank atau e-wallet ke kartu kredit. Pembayaran tidak dihitung sebagai pengeluaran lagi, agar tidak terhitung ganda.
-- Layar dompet kartu kredit menampilkan: utang saat ini, sisa limit, tagihan periode terakhir, tanggal jatuh temponya, dan status Lunas / Belum lunas / Lewat jatuh tempo.
+- Layar dompet kartu kredit menampilkan: utang saat ini, sisa limit, persentase pemakaian limit ("<1%" seperti di FR-5.1), tagihan periode terakhir, tanggal jatuh temponya, dan status Lunas / Belum lunas / Lewat jatuh tempo.
 - Tagihan periode = utang kartu di akhir tanggal cetak (termasuk utang awal, tagihan lama yang belum dibayar, dan transfer keluar dari kartu) dikurangi transfer masuk, pemasukan, penyesuaian positif, dan sisa refund setelah tanggal cetak sampai hari ini. Paling kecil 0.
 - Refund setelah tanggal cetak lebih dulu membatalkan belanja yang juga dibuat setelah tanggal cetak itu, di kartu dan kategori yang sama, pada tanggal refund atau sebelumnya. Hanya sisanya yang mengurangi tagihan. Refund diproses urut tanggal, dan setiap belanja hanya bisa dibatalkan sekali. Bila tidak pasti, misalnya belanja dan refund di hari yang sama, yang tampil adalah tagihan yang lebih tinggi. Contoh: tagihan Rp 1.000.000, lalu belanja Rp 300.000 dan refund Rp 500.000 di kategori yang sama → tagihan menjadi Rp 800.000.
 - Pembayaran melunasi utang tertua dulu. Setelah tagihan baru dicetak, bagian tagihan lama yang belum dibayar tampil sebagai "Sisa tagihan lalu" di samping "Tagihan baru"; jumlah keduanya selalu sama dengan tagihan periode, dan tidak ada yang negatif. Untuk "Sisa tagihan lalu", aturan refund di atas dihitung dari tanggal cetak sebelumnya.
@@ -167,7 +167,7 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
 
 - **FR-5.1 Tampilan mingguan:**
   - Bar chart 7 hari (Sen–Min): pengeluaran per hari, pemasukan sebagai bar kedua yang bisa di-toggle.
-  - Donut chart pengeluaran per kategori dengan persentase dan nominal. Bagian di atas 0 yang dibulatkan menjadi 0% ditulis "<1%", juga di tampilan bulanan dan laporan PDF.
+  - Donut chart pengeluaran per kategori dengan persentase dan nominal. Bagian di atas 0 yang dibulatkan menjadi 0% ditulis "<1%", juga di tampilan bulanan dan laporan PDF, serta untuk pemakaian budget (FR-6.3) dan limit kartu kredit (FR-3.7).
   - Kartu ringkas: total pengeluaran, rata-rata per hari, hari paling boros, dan perubahan (%) dibanding minggu lalu.
 - **FR-5.2 Tampilan bulanan:**
   - Line chart pengeluaran kumulatif harian, dengan garis putus-putus total budget bulan itu dan garis bulan lalu sebagai pembanding.
@@ -176,14 +176,17 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
   - Kartu ringkas: total pemasukan, total pengeluaran, selisih, rata-rata harian, dan perubahan dibanding bulan lalu.
 - **FR-5.3** Navigasi periode dengan tombol ‹ › dan swipe kiri/kanan; tombol "Minggu ini" / "Bulan ini" untuk kembali.
 - **FR-5.4** Filter chart per dompet (semua dompet sebagai default).
-- **FR-5.5** Ketuk segmen donut atau bar → membuka riwayat yang sudah terfilter sesuai kategori/tanggal itu.
+- **FR-5.5** Ketuk segmen donut atau bar → rinciannya tampil, dan baris "Lihat transaksi" di bawah chart membuka riwayat yang sudah terfilter sesuai kategori/tanggal itu. Daftar kategori di bawah donut langsung membukanya.
+  - Nama, persentase, dan nominal segmen donut tampil di tengah donut; nominalnya mengikuti ikon mata (FR-4.4). Nama yang terlalu panjang dipotong dan tidak pernah keluar dari lingkarannya. Ketukan kedua pada segmen yang sama, atau ketukan di luar donut, mengembalikan totalnya.
+  - Segmen "Kategori lain" membuka riwayat dengan semua kategori yang ada di dalamnya. Bila riwayat tidak bisa menampilkan isinya dengan tepat (pengeluaran tanpa kategori dari data lama), baris itu tidak ada.
+  - Pembaca layar mendapat semua segmen sekaligus, dengan nama, persentase, dan nominalnya.
 - **FR-5.6** Pengaturan "Tanggal mulai bulan" (1–28), misalnya 25 untuk mengikuti tanggal gajian. Berlaku untuk chart bulanan dan budget.
 
 ### 4.6 Budget
 
 - **FR-6.1** Budget ditetapkan per kategori pengeluaran per bulan, plus budget total bulanan opsional.
 - **FR-6.2** Opsi "Salin budget bulan lalu" dan "Ulangi otomatis tiap bulan" (default aktif).
-- **FR-6.3** Progress bar dengan tiga warna: aman (< 80%), hampir habis (80–99%), terlampaui (≥ 100%).
+- **FR-6.3** Progress bar dengan tiga warna: aman (< 80%), hampir habis (80–99%), terlampaui (≥ 100%). Pemakaian di bawah 1% ditulis "<1%", juga di Beranda; 0% berarti belum ada yang terpakai.
 - **FR-6.4** Peringatan muncul saat menyimpan transaksi yang membuat budget melewati 80% atau 100%: banner di aplikasi dan, bila diizinkan, notifikasi.
 - **FR-6.5** Tampilkan "sisa per hari" = sisa budget ÷ sisa hari dalam periode.
 - **FR-6.6** Setiap ambang (80%, 100%) hanya memicu satu peringatan per kategori per periode. Bila pemakaian turun lagi di bawah ambang karena transaksi dihapus atau diedit, penanda ambang itu di-reset sehingga peringatan bisa muncul lagi.
@@ -200,6 +203,8 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
   - Beranda menampilkan paling banyak 50 tagihan dan "Perlu dikonfirmasi" paling banyak 50 kejadian sekaligus, dengan jumlah sisanya.
 - **FR-7.5** Transaksi yang dibuat dari jadwal diberi penanda ikon ulang dan tautan ke jadwalnya.
 - **FR-7.6** Jeda (pause) dan lanjutkan jadwal tanpa menghapusnya.
+  - Bila tanggal HP pernah jauh di depan, jadwal tercatat sudah diperiksa sampai tanggal itu dan tidak mencatat apa pun sebelumnya. Jadwal aktif yang menunggu seperti itu diberi catatan "Menunggu sampai …" di Transaksi Rutin, dengan tombol "Lanjutkan dari hari ini" yang hasilnya sama dengan jeda lalu lanjutkan. Tanggal yang sudah punya kejadian (FR-7.7), juga yang dilewati, tidak dicatat lagi.
+  - Selisih satu hari tidak diberi catatan, karena itu terjadi saat bepergian ke zona waktu lain. Aplikasi tidak pernah memperbaikinya sendiri.
 
 * **FR-7.7 Status setiap kejadian jadwal** disimpan di tabel `recurringOccurrences` dengan status `pending` (menunggu konfirmasi atau dompet pengganti), `done` (sudah jadi transaksi), atau `skipped` (dilewati). Daftar "Perlu dikonfirmasi" = semua occurrence berstatus pending.
 * **FR-7.8** Menghapus transaksi hasil jadwal tidak menghapus occurrence-nya, sehingga catch-up tidak membuatnya ulang. Mengubah templat jadwal hanya berlaku untuk kejadian berikutnya; transaksi yang sudah tercatat tidak ikut berubah.
@@ -331,6 +336,8 @@ Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, 
 | 5 | Lainnya | Budget, Transaksi Rutin, Dompet, Kategori, Backup & Export, Pengaturan |
 
 **Kembali.** Setelah menyimpan atau menghapus jadwal atau dompet, aplikasi mundur ke layar asalnya; layar dompet baru menggantikan formnya. Dengan begitu setiap layar cukup ditutup dengan satu kali "Kembali". Bila form dibuka langsung (tautan, tab baru) dan tidak ada layar asal di bawahnya, layar asal itu menggantikan form. "Kembali" tidak pernah keluar dari aplikasi: tanpa layar sebelumnya, tujuannya Lainnya.
+
+**Posisi layar.** "Kembali", juga dengan tombol atau usapan dari HP, menampilkan layar sebelumnya di posisi saat ditinggalkan, juga bila isinya baru muncul sesaat kemudian. Pertanyaan tentang perubahan yang belum disimpan tidak menggeser apa pun, baik pengguna tetap di layar itu maupun keluar. Layar yang dibuka dari bottom bar atau tautan mulai dari atas, dan mengetuk tab dari layar yang sedang terbuka membawanya ke atas. Filter, sheet, dan daftar pilihan tidak memindahkan layarnya, dan layar yang sudah digeser sendiri oleh pengguna tidak ditarik kembali.
 
 ### 5.1 Wireframe teks: Beranda
 
@@ -570,6 +577,10 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] HP yang aplikasinya tidak dibuka selama 90 hari dihapus dari server, dan mendaftar lagi dengan sendirinya saat aplikasinya dibuka.
 * [ ] Terlalu banyak permintaan dari satu alamat IP ditolak untuk sementara, tanpa mengganggu penjadwal, dan kabar "sudah mencatat" yang ditolak tetap sampai sesudahnya.
 * [ ] Pengingat menyebut kapan penjadwal terakhir jalan, dengan peringatan setelah 2 jam, dan tanpa peringatan saat offline.
+* [ ] Ketuk segmen donut → nama, persentase, dan nominalnya tampil di tengah, dan "Lihat transaksi" membuka transaksi dengan jumlah yang sama. Ketuk lagi, atau di luar donut → totalnya kembali.
+* [ ] Setelah "Kembali", dan setelah pertanyaan tentang perubahan yang belum disimpan, layar ada di posisi semula; layar yang dibuka dari bottom bar atau tautan mulai dari atas.
+* [ ] Jadwal yang menunggu karena tanggal HP pernah di depan menyebutkannya, dan setelah satu ketukan mencatat lagi mulai hari ini tanpa duplikat.
+* [ ] Budget dan limit kartu yang terpakai kurang dari 1% tampil sebagai "<1%", bukan "0%".
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 

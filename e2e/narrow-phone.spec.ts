@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { onboard } from './helpers.ts'
+import { button, onboard, reach } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 /** Icons keep their 16 px, labels stay on one line with some room beside them, and the row fits its container. */
@@ -49,6 +49,29 @@ for (const width of [360, 390]) {
     await page.getByRole('button', { name: 'Ubah nominal' }).click()
     await expect(page.getByRole('button', { name: 'Batal' })).toBeVisible()
     await expectToFit(waitingButtons(page), 3)
+  })
+}
+
+for (const width of [320, 360]) {
+  test(`the button for a minus is as wide as a finger needs on a ${width} px wide phone`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 })
+    await onboard(page, 1_000_000)
+    const minus = button(page, 'Jadikan negatif')
+    const expectRoom = async () => {
+      const box = (await minus.boundingBox())!
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+      // Nothing is pushed out of the screen for it, nor out of the sheet.
+      expect(await reach(page)).toBe(width)
+      for (const sheet of await page.locator('dialog[open]').all()) expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+    await page.goto('/lainnya/dompet/baru')
+    await expectRoom()
+    await page.goto('/lainnya/dompet/wallet-cash')
+    await button(page, 'Sesuaikan').click()
+    await expectRoom()
+    // The longest amount there is still fits beside it.
+    await page.getByRole('dialog').locator('input[inputmode="numeric"]').fill('999999999999')
+    await expectRoom()
   })
 }
 

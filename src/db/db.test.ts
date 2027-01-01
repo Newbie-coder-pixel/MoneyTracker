@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackupFile } from '../lib/backup'
 import { monthPeriodOf } from '../lib/period'
-import { todayKey } from '../lib/dates'
+import { addDays, todayKey } from '../lib/dates'
 import { budgetsWithSpend, checkBudgets } from './budgets'
 import { processRecurring, saveRecurring, setRecurringPaused, type RecurringDraft } from './recurring'
 import { db } from './schema'
@@ -158,6 +158,27 @@ describe('recurring catch-up (acceptance: app unopened for 3 months)', () => {
     await db.recurring.update('kos', { lastProcessedDate: '2026-09-30' }) // force a re-scan
     await processRecurring('2026-10-05')
     expect(await db.transactions.count()).toBe(0)
+  })
+
+  it('goes on from today after the date of the phone was ahead, and records no date a second time (FR-7.4, FR-7.6)', async () => {
+    const day = (n: number) => addDays(todayKey(), n)
+    await db.recurring.add({ ...kos('auto'), frequency: 'daily', dayOfMonth: undefined, startDate: day(-2), lastProcessedDate: day(30) })
+    const occurrence = (n: number, status: 'done' | 'skipped' | 'pending') => ({ id: `${n}`, recurringId: 'kos', date: day(n), status, createdAt: 0, updatedAt: 0 })
+    await db.recurringOccurrences.bulkAdd([occurrence(-2, 'done'), occurrence(1, 'skipped'), occurrence(2, 'pending'), occurrence(3, 'done')])
+    const recorded = async () => (await db.transactions.toArray()).map((tx) => tx.date).sort()
+    for (const n of [0, 5]) await processRecurring(day(n))
+    expect(await recorded()).toEqual([])
+
+    // What the switch in Rutin does when it goes off and on again, and the button below the note.
+    await setRecurringPaused('kos', false)
+    await processRecurring()
+    // Yesterday has no occurrence either, but resuming starts today.
+    expect(await recorded()).toEqual([day(0)])
+    for (const n of [1, 2, 3, 4]) await processRecurring(day(n))
+    expect(await recorded()).toEqual([day(0), day(4)])
+    expect((await db.recurringOccurrences.toArray()).map((o) => `${o.date} ${o.status}`).sort()).toEqual(
+      [`${day(-2)} done`, `${day(0)} done`, `${day(1)} skipped`, `${day(2)} pending`, `${day(3)} done`, `${day(4)} done`].sort(),
+    )
   })
 
   describe('with a very long backlog', () => {

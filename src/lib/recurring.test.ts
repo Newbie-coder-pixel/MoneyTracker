@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DateKey, Frequency, Recurring, RecurringOccurrence, Wallet } from '../db/types'
 import { upcomingBills } from './bills'
 import { daysInMonth, eachDay, isDateKey, isoWeekday, minKey, parseDateKey } from './dates'
-import { catchUp, describeSchedule, dueDates, MAX_MISSED, nextOccurrence, occurrencesBetween, tooManyMissed, type Schedule } from './recurring'
+import { catchUp, describeSchedule, dueDates, MAX_MISSED, nextOccurrence, occurrencesBetween, tooManyMissed, waitsUntil, type Schedule } from './recurring'
 
 const monthly = (over: Partial<Schedule> = {}): Schedule => ({
   frequency: 'monthly',
@@ -114,6 +114,29 @@ describe('tooManyMissed', () => {
   it('starts right after the limit', () => {
     const dates = (n: number) => tooManyMissed([daily('a', '1900-01-01', { maxCount: n })], '2026-10-05')?.dates
     expect([dates(MAX_MISSED), dates(MAX_MISSED + 1)]).toEqual([undefined, MAX_MISSED + 1])
+  })
+})
+
+describe('waitsUntil: the date of the phone was once ahead (FR-7.4)', () => {
+  const today = '2026-12-30'
+  const daily = { ...monthly({ frequency: 'daily', startDate: '2026-12-01' }), paused: false }
+
+  it('names the date up to which a schedule counts as handled', () => {
+    expect(waitsUntil({ ...daily, lastProcessedDate: '2027-01-01' }, today)).toBe('2027-01-01')
+    expect(waitsUntil({ ...daily, lastProcessedDate: '2030-06-15' }, today)).toBe('2030-06-15')
+  })
+
+  it('leaves out one day ahead, which is what travelling to another time zone does', () => {
+    for (const lastProcessedDate of [undefined, '2026-12-29', today, '2026-12-31']) {
+      expect(waitsUntil({ ...daily, lastProcessedDate }, today), `${lastProcessedDate}`).toBeNull()
+    }
+  })
+
+  it('has nothing to say about a schedule that is paused or has ended, which does not wait for anything', () => {
+    expect(waitsUntil({ ...daily, lastProcessedDate: '2027-03-01', paused: true }, today)).toBeNull()
+    expect(waitsUntil({ ...daily, lastProcessedDate: '2027-03-01', endDate: '2026-12-29' }, today)).toBeNull()
+    expect(waitsUntil({ ...daily, lastProcessedDate: '2027-03-01', maxCount: 5 }, today)).toBeNull()
+    expect(waitsUntil({ ...daily, lastProcessedDate: '2027-03-01', endDate: today }, today)).toBe('2027-03-01')
   })
 })
 

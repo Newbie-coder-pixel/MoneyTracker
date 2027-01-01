@@ -71,12 +71,12 @@ export function AmountInput({ value, onChange, signed = false, noMinus, stored, 
             type="button"
             onClick={() => (concealed ? reveal() : change(Math.abs(value), !negative))}
             aria-label={concealed ? t.common.showAmounts : negative ? t.controls.makePositive : t.controls.makeNegative}
-            className="min-h-12 w-12 rounded-xl border border-border bg-surface-muted text-lg font-bold"
+            className="min-h-12 w-12 shrink-0 rounded-xl border border-border bg-surface-muted text-lg font-bold"
           >
             {concealed ? '±' : negative ? '−' : '+'}
           </button>
         )}
-        <div className="flex min-h-12 flex-1 items-center rounded-xl border border-border bg-surface px-4 focus-within:border-text">
+        <div className="flex min-h-12 min-w-0 flex-1 items-center rounded-xl border border-border bg-surface px-4 focus-within:border-text">
           <span className="mr-2 text-text-muted">Rp</span>
           <input id={id} placeholder="0" {...input} className="min-w-0 flex-1 bg-transparent py-3 text-lg font-semibold tabular-nums outline-none" />
         </div>

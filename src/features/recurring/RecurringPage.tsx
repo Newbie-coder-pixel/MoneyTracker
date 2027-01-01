@@ -18,8 +18,8 @@ import type { DateKey, Recurring, RecurringOccurrence, RecurringTemplate, Wallet
 import { FROM_PARENT } from '../../hooks/useBack'
 import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
-import { diffDays, formatDayShort } from '../../lib/dates'
-import { describeSchedule, isActiveSchedule, monthlyEquivalent, nextOccurrence, tooManyMissed } from '../../lib/recurring'
+import { diffDays, formatDayShort, formatDayShortYear } from '../../lib/dates'
+import { describeSchedule, isActiveSchedule, monthlyEquivalent, nextOccurrence, tooManyMissed, waitsUntil } from '../../lib/recurring'
 import { ValidationError } from '../../lib/validation'
 import { schedulePushUpdate } from '../../pwa/push'
 import { refreshReminders } from '../reminders/refresh'
@@ -88,6 +88,14 @@ export function RecurringPage() {
     showToast(t.common.changesSaved)
   }
 
+  /** What pausing a schedule and resuming it again comes to. It acts at once, because the button says all it does. */
+  const goOnFromToday = async ({ id, name }: Recurring) => {
+    await setRecurringPaused(id, false)
+    await recordMissed()
+    afterChange()
+    showToast(m.goesOn(name))
+  }
+
   return (
     <>
       <AppHeader
@@ -145,6 +153,7 @@ export function RecurringPage() {
             {list.map(({ s, paused, next }) => {
               const c = categories.get(s.template.categoryId ?? '')
               const days = next ? diffDays(today, next) : null
+              const waiting = paused ? null : waitsUntil(s, today)
               return (
                 <li key={s.id} className="rounded-xl border border-border bg-surface p-4">
                   <div className="flex items-center gap-3">
@@ -179,6 +188,14 @@ export function RecurringPage() {
                     <Link to={`/lainnya/rutin/${s.id}`} state={FROM_PARENT} className="mt-1 -mb-3 flex min-h-11 items-center gap-2 text-[13px] font-medium text-warning">
                       <TriangleAlert className="size-4 shrink-0" aria-hidden="true" /> {m.needsWallet}
                     </Link>
+                  )}
+                  {waiting && (
+                    <div className="mt-3 border-t border-border pt-3 text-[13px]">
+                      <p className="text-text-muted">{m.waitsUntil(formatDayShortYear(waiting))}</p>
+                      <AsyncButton onClick={() => goOnFromToday(s)} className="mt-2 flex min-h-11 items-center rounded-full border border-border px-4 font-semibold active:bg-surface-muted">
+                        {m.goOnFromToday}
+                      </AsyncButton>
+                    </div>
                   )}
                 </li>
               )

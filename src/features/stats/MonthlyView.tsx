@@ -132,7 +132,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
                 cursor={{ stroke: colors.muted, strokeWidth: 1 }}
                 content={
                   <ChartTooltip
-                    title={(_, d) => formatDayLong(String(d?.date))}
+                    title={(d) => formatDayLong(String(d.date))}
                     rows={(d) => [
                       ...(d.current !== null ? [{ label: name, value: Number(d.current), color: colors.expense }] : []),
                       ...(d.previous !== null ? [{ label: data.previousName, value: Number(d.previous), color: colors.muted }] : []),
@@ -176,7 +176,7 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
                 cursor={{ fill: colors.grid, opacity: 0.5 }}
                 content={
                   <ChartTooltip
-                    title={(_, d) => monthPeriodName(monthPeriodByKey(String(d?.key), startDay))}
+                    title={(d) => monthPeriodName(monthPeriodByKey(String(d.key), startDay))}
                     rows={(d) => [
                       { label: t.types.income, value: Number(d.income), color: colors.income },
                       { label: t.types.expense, value: Number(d.expense), color: colors.expense },

@@ -6,6 +6,7 @@ import { ToastViewport } from '../components/ToastViewport'
 import { RouteProgress } from '../components/TopProgress'
 import { useDelayed } from '../components/useDelayed'
 import { useSettings } from '../db/settings'
+import { useKeptScroll } from '../hooks/useKeptScroll'
 import { AmountsHidden } from '../hooks/useMoney'
 import { useLang } from '../i18n/useT'
 import { Onboarding } from '../features/onboarding/Onboarding'
@@ -80,6 +81,7 @@ export function RootLayout() {
 }
 
 function Screens() {
+  useKeptScroll()
   return (
     <>
       <Outlet />

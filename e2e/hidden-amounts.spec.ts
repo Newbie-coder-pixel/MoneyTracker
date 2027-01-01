@@ -103,6 +103,17 @@ const SCREENS: [string, (page: Page) => Promise<unknown>][] = [
       await expect(page.getByRole('link', { name: /Lihat transaksi/ })).toBeVisible()
     },
   ],
+  [
+    'a slice of the donut in Statistik',
+    async (page) => {
+      await page.goto('/statistik?view=month')
+      const donut = chart(page, 'Pengeluaran per kategori')
+      await donut.scrollIntoViewIfNeeded()
+      const box = (await donut.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2 + 20, box.y + 20)
+      await expect(page.getByRole('link', { name: /Lihat transaksi/ })).toBeVisible()
+    },
+  ],
   ...['Akumulasi pengeluaran', 'Tren 6 bulan'].map((title): (typeof SCREENS)[number] => [
     `the month in Statistik with a tap on "${title}"`,
     async (page) => {

@@ -1,5 +1,6 @@
 import { ChartNoAxesColumn, Ellipsis, History, House, Plus, type LucideIcon } from 'lucide-react'
 import { NavLink } from 'react-router'
+import { FROM_TOP } from '../hooks/useKeptScroll'
 import { useT } from '../i18n/useT'
 import { Spinner } from './Spinner'
 import { usePendingPath } from './usePendingPath'
@@ -23,6 +24,7 @@ function TabLink({ to, label, icon: Icon }: Tab) {
   return (
     <NavLink
       to={to}
+      state={FROM_TOP}
       aria-busy={pending || undefined}
       end={to === '/'}
       className={({ isActive }) =>

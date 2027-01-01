@@ -22,6 +22,7 @@ import { adjustmentFor, computeBalances } from '../../lib/balance'
 import { cardStatement, limitUsage } from '../../lib/creditCard'
 import { formatDayShort, formatDayShortYear } from '../../lib/dates'
 import { formatNumber } from '../../lib/money'
+import { percentText } from '../../lib/stats'
 import { debtProblem } from '../../lib/validation'
 import { TransactionRow } from '../transactions/TransactionRow'
 import { useTransactionSheet } from '../transactions/useTransactionSheet'
@@ -128,7 +129,7 @@ export function WalletDetailPage() {
                 <div className="flex justify-between text-sm">
                   <span className="font-semibold">{m.limitUsage}</span>
                   <span className={limitUsage(balance, wallet.creditLimit) >= 0.8 ? 'font-semibold text-expense' : 'text-text-muted'}>
-                    {Math.round(limitUsage(balance, wallet.creditLimit) * 100)}%
+                    {percentText(Math.round(limitUsage(balance, wallet.creditLimit) * 100), debt)}
                   </span>
                 </div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-muted">

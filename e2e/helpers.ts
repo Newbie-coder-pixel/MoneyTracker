@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import { expect, type Locator, type Page } from '@playwright/test'
 
 /** No share menu from here on, whatever the browser: some have one and others don't, and a test can't operate it. */
@@ -55,6 +56,26 @@ export async function choosePin(page: Page, pin: string) {
   await expect(page.getByText('Ulangi PIN baru')).toBeVisible()
   await typePin(page, pin)
   await expect(page.getByText('PIN disimpan')).toBeVisible()
+}
+
+/**
+ * A finger that goes this far over the glass and stops there. Touch by touch, because Chromium's own
+ * gesture for it (`Input.synthesizeScrollGesture`) does nothing on Linux, where GitHub runs the tests.
+ */
+export async function swipe(page: Page, from: { x: number; y: number }, { up = 0, left = 0 }) {
+  const browser = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove', part: number) =>
+    browser.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: from.x - left * part, y: from.y - up * part }] })
+  await touch('touchStart', 0)
+  for (let step = 1; step <= 10; step++) {
+    await wait(16)
+    await touch('touchMove', step / 10)
+  }
+  // It rests before it goes up, or the page would glide on.
+  await wait(150)
+  await touch('touchMove', 1)
+  await browser.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await browser.detach()
 }
 
 /** Another app comes to the front, as after a swipe up on a phone. */

@@ -18,6 +18,7 @@ import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { budgetLevel, budgetPercent, perDayAllowance, type BudgetLevel } from '../../lib/budget'
 import { daysRemaining, monthPeriodByKey, monthPeriodLabel, monthPeriodOf, periodConfig, shiftMonthKey, type Period } from '../../lib/period'
+import { percentText } from '../../lib/stats'
 import { announceBudgetAlerts } from './announce'
 import { rich } from '../../i18n/rich'
 import { useT } from '../../i18n/useT'
@@ -250,7 +251,7 @@ function LevelBadge({ spent, amount }: { spent: number; amount: number }) {
   const t = useT()
   const key = budgetLevel(spent, amount)
   // Status always carries a text label, never colour alone.
-  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${LEVEL[key].badge}`}>{budgetPercent(spent, amount)}% · {t.budget.levels[key]}</span>
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${LEVEL[key].badge}`}>{percentText(budgetPercent(spent, amount), spent)} · {t.budget.levels[key]}</span>
 }
 
 function ProgressBar({ spent, amount }: { spent: number; amount: number }) {
@@ -259,6 +260,7 @@ function ProgressBar({ spent, amount }: { spent: number; amount: number }) {
     <span
       role="progressbar"
       aria-valuenow={pct}
+      aria-valuetext={percentText(pct, spent)}
       aria-valuemin={0}
       aria-valuemax={100}
       className="mt-3 block h-1.5 overflow-hidden rounded-full bg-surface-muted"
