@@ -48,7 +48,7 @@ test('a payday on the 30th makes Riwayat show the gajian-to-gajian period with b
   const card = page.getByRole('region', { name: 'Ringkasan' })
   await expect(card).toContainText('Sisa November 2026Saldo di akhir periode sebelumnyaRp 0')
   await expect(card).toContainText('Pemasukan+Rp 500.000')
-  await expect(card).toContainText('Pengeluaran-Rp 0')
+  await expect(card).toContainText('PengeluaranRp 0')
   await expect(card).toContainText('+Rp 1.000.000')
   await expect(card).toContainText('Penyesuaian & lainnya')
   await expect(card).toContainText('Saldo akhirSama dengan Saldo total di BerandaRp 1.500.000')

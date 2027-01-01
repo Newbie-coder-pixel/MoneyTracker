@@ -151,11 +151,12 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 
 ### 4.4 Beranda dan riwayat
 
-- **FR-4.1** Beranda menampilkan: saldo total dengan ikon mata (FR-4.4), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir.
+- **FR-4.1** Beranda menampilkan: saldo total dengan ikon mata (FR-4.4), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir. Total yang 0 ditulis "Rp 0" tanpa tanda plus atau minus, juga di Riwayat dan Statistik.
 - **FR-4.2** Riwayat dikelompokkan per hari dengan subtotal harian, scroll tanpa batas (muat per 50 transaksi). Urutan pasti: tanggal, lalu jam, lalu waktu input (createdAt), terbaru di atas.
 - **FR-4.3** Pencarian berdasarkan catatan dan nama kategori; filter berdasarkan rentang tanggal, jenis, kategori, dompet, dan rentang nominal.
 - **FR-4.4 Sembunyikan nominal:** ikon mata di Beranda menyembunyikan semua nominal di semua layar, juga di chart dan tooltip-nya, budget, pengingat, toast, form, dan layar Backup & Ekspor. Pilihannya tersimpan dan juga ada di Pengaturan (FR-10.1).
   - Yang tetap tampil: nominal yang sedang diketik, bentuk chart, persentase, serta nama dan catatan yang ditulis pengguna.
+  - Total yang 0 disembunyikan dengan cara yang sama seperti total lain, jadi tidak terlihat bahwa itu 0.
   - Nominal tersimpan di sebuah kolom tampil sebagai titik-titik sampai kolomnya diketuk. Bila tidak diketuk, nilainya tetap. Apakah saldo sebuah dompet di bawah 0, atau apakah ada utang kartu kredit, juga tidak tampil, selain di peringatan sebelum menyimpan (FR-3.9), yang menyebutnya tanpa angka.
   - Pratinjau restore punya ikon mata sendiri, karena saldo yang tidak terlihat tidak bisa dibandingkan. Ikon itu hanya berlaku di sana. Bila nominal di HP ini sedang disembunyikan, restore tidak menampilkannya lagi, apa pun isi filenya.
   - Isi file (backup, CSV, PDF) tidak berubah, dan layarnya menyebut bahwa file tetap berisi semua nominal.
@@ -209,8 +210,13 @@ Reminder mencatat harian wajib muncul sebagai notifikasi di perangkat meskipun a
 
 - **FR-8.1** Jenis reminder: (a) catat harian pada jam pilihan, default 21.00, dikirim hanya jika hari itu belum ada transaksi yang diinput manual (dihitung dari waktu input, bukan tanggal transaksi; transaksi bertanggal mundur tetap dihitung; transaksi yang dibuat otomatis oleh jadwal rutin tidak dihitung); (b) tagihan rutin H-1 dan hari-H; (c) jatuh tempo kartu kredit H-3 dan hari-H, lalu tetap ada di pusat reminder selama lewat jatuh tempo dan belum lunas (bila ditutup, muncul lagi keesokan harinya); (d) budget 80% dan 100%.
 - **FR-8.2 Alur aktivasi:** pengguna mengaktifkan reminder → aplikasi meminta izin notifikasi → `PushManager.subscribe()` dengan kunci publik VAPID → kirim subscription, jam reminder, dan zona waktu (misal `Asia/Jakarta`) ke server → server memberi `pushClientId` acak yang disimpan di settings. Izin hanya diminta setelah pengguna menekan tombol, tidak saat pertama buka.
-- **FR-8.3 Menandai sudah mencatat:** setiap kali transaksi disimpan, aplikasi mengirim `POST /api/push/logged` berisi pushClientId dan tanggal hari ini saja (tanpa nominal atau kategori). Bila offline, dikirim ulang saat online.
-- **FR-8.4 Endpoint server:** `POST /api/push/subscribe`, `POST /api/push/update` (jam, zona waktu, daftar jadwal), `POST /api/push/logged`, `POST /api/push/unsubscribe`, dan `GET /api/cron/reminders` yang dipanggil penjadwal tiap 15 menit. Cron mengirim reminder harian ke subscription yang jam reminder-nya masuk jendela 15 menit itu dan belum mencatat hari ini. Subscription yang dibalas 404/410 oleh layanan push dihapus.
+- **FR-8.3 Menandai sudah mencatat:** setelah transaksi diinput manual, aplikasi mengirim `POST /api/push/logged` berisi pushClientId dan tanggal hari ini saja (tanpa nominal atau kategori). Bila belum diterima server, karena offline, server bermasalah, atau terlalu banyak permintaan, kabar itu menunggu di HP dan dikirim lagi.
+- **FR-8.4 Server:** `POST /api/push/subscribe`, `update` (jam, zona waktu, bahasa, daftar jadwal), `logged`, `unsubscribe`, dan `test`; `GET /api/push/key` dan `status`; dan `GET /api/cron/reminders`, yang dipanggil tiap 15 menit oleh cron-job.org (utama) dan GitHub Actions (cadangan).
+  - **Kapan dikirim:** setiap panggilan mengirim semua reminder hari itu (menurut zona waktu HP) yang jamnya sudah lewat dan belum dikirim. Panggilan yang terlambat mengirim terlambat, bukan tidak sama sekali. Reminder harian tidak dikirim bila hari itu sudah mencatat; tagihan dan kartu kredit dikirim mulai jam 08.00.
+  - **Ditandai terkirim** baru setelah layanan push menerimanya, masing-masing sendiri. Yang gagal dicoba lagi pada panggilan berikutnya di hari yang sama. Subscription yang dibalas 404/410 oleh layanan push dihapus.
+  - **Dua panggilan pada saat yang sama** tidak mengirim reminder yang sama dua kali. Panggilan yang terputus menahan reminder yang sedang dikirimnya paling lama 1 menit.
+  - **Batas waktu:** satu pendaftaran yang rusak atau layanan push yang lambat tidak menahan yang lain. Setiap pengiriman mendapat 8 detik, dan satu panggilan selesai sebelum 25 detik, karena cron-job.org berhenti menunggu setelah 30 detik. Pengiriman yang tidak dijawab dalam 8 detik dianggap gagal, jadi sesekali sebuah reminder bisa datang dua kali.
+  - **Jawaban untuk penjadwal** berstatus error bila panggilan itu tidak sempat selesai, atau bila ada yang harus dikirim dan semuanya gagal, supaya penjadwal bisa memberi tahu. Satu pendaftaran yang rusak saja bukan error. Karena cron-job.org mematikan job setelah lebih dari 25 kegagalan berturut-turut, pengiriman yang gagal dilaporkan sebagai error paling lama 3 jam berturut-turut; mencobanya jalan terus.
 - **FR-8.5 Tagihan dan kartu kredit:** aplikasi mengirim daftar tanggal jatuh tempo ke server dengan judul generik ("Tagihan rutin", "Kartu kredit"), tanpa nominal, sehingga reminder H-1/H-3 tetap muncul walau aplikasi tidak dibuka. Nominal, dan tagihan yang sudah lewat jatuh tempo, hanya tampil di dalam aplikasi.
 - **FR-8.6 Budget:** peringatan budget dipicu saat transaksi disimpan, jadi cukup notifikasi lokal lewat `registration.showNotification()` tanpa server.
 - **FR-8.7 Isi dan aksi notifikasi:** judul "Money Tracker", isi "Sudah catat pengeluaran hari ini?", tombol aksi "Catat sekarang". Mengetuk notifikasi membuka aplikasi langsung ke sheet tambah transaksi (`/?add=expense`).
@@ -218,7 +224,11 @@ Reminder mencatat harian wajib muncul sebagai notifikasi di perangkat meskipun a
 - **FR-8.9 Status dan uji:** Pengaturan menampilkan status notifikasi (Aktif / Diblokir / Tidak didukung) dan tombol "Kirim notifikasi uji". Jika izin diblokir, tampilkan cara membukanya di pengaturan browser.
 - **FR-8.10 Cadangan:** pusat reminder di dalam aplikasi (ikon lonceng dengan badge) selalu aktif. Jika push ditolak atau tidak didukung, tawarkan export `.ics` berisi alarm harian dan jadwal tagihan untuk diimpor ke Google Calendar atau Kalender iPhone.
 
-* **FR-8.11 Daftar ulang otomatis:** setelah restore backup, hapus semua data, atau saat subscription di browser berubah atau hilang, aplikasi otomatis mendaftar ulang ke server dan menghapus pushClientId lama. Setiap aplikasi dibuka, aplikasi mencocokkan subscription di browser dengan yang terdaftar di server.
+* **FR-8.11 Daftar ulang otomatis:** setelah restore backup, hapus semua data, atau saat subscription di browser berubah atau hilang, aplikasi otomatis mendaftar ulang ke server. Setiap aplikasi dibuka, aplikasi mencocokkan subscription di browser dengan yang terdaftar di server.
+  - Pendaftaran baru disimpan dulu, baru yang lama dan yang lain dari HP yang sama dihapus. Bila gagal, yang lama tetap berlaku. Penggantian juga bisa saat daftar server penuh (50 HP).
+  - Reminder yang sudah dikirim dan kabar sudah mencatat hari itu ikut ke pendaftaran baru, jadi tidak ada reminder yang datang lagi.
+* **FR-8.12 Penjadwal terakhir jalan:** selama notifikasi di perangkat aktif, layar Pengingat menampilkan "Penjadwal terakhir jalan: 5 mnt lalu", menurut jam server. Setelah 2 jam ada peringatan kuning bahwa pengingat bisa terlambat atau tidak terkirim. Waktu itu hanya berubah setelah panggilan yang selesai (FR-8.4). Saat offline, atau bila server tidak bisa menjawab, layar menyebut itu saja, tanpa peringatan.
+* **FR-8.13 Pendaftaran yang tidak dipakai lagi** dihapus 90 hari setelah aplikasi terakhir menghubungi server. Pengiriman reminder tidak memperpanjangnya. Saat aplikasi dibuka lagi, HP itu mendaftar lagi dengan sendirinya.
 
 ### 4.9 Backup, restore, dan export
 
@@ -393,6 +403,8 @@ Di iPhone yang membuka aplikasi lewat Safari, langkah 4 dipindah ke paling depan
 
 **Saat hari berganti dan aplikasi masih terbuka:** aplikasi memeriksa tanggal lokal setiap menit dan setiap kali kembali ke layar. Bila tanggalnya berubah, transaksi rutin diproses, budget dicek ulang, reminder diperbarui, langganan push dicocokkan (tidak pernah dua kali bersamaan), dan semua layar yang memakai "hari ini" ikut berubah tanpa dimuat ulang. Form yang sedang diisi tetap memakai tanggal dan periodenya.
 
+**Saat sheet, daftar pilihan, atau layar PIN terbuka:** layar di belakangnya tidak ikut bergeser, dan sheet yang lebih tinggi dari layar bisa digeser sampai habis. Setelah ditutup, layar di belakangnya ada di tempat semula, juga bila keyboard menggesernya. Baris yang bisa digeser ke samping, pemilih tanggal bawaan HP, memilih teks, dan geser ke pemilih aplikasi tetap jalan.
+
 **Bila ada yang gagal:**
 
 - Bila satu layar gagal dibuka, hanya isi layar itu yang diganti dengan pesan; bar bawah atau tombol kembalinya tetap ada. Bila aplikasinya yang gagal, atau belum siap setelah 15 detik, pesannya menggantikan seluruh layar.
@@ -449,7 +461,7 @@ Stack yang direkomendasikan adalah React + TypeScript di atas Vite, dengan Dexie
 | Lebar layar | HP dengan lebar 360 px ke atas: ikon tombol tidak menyusut dan labelnya tetap satu baris |
 | Kolom isian | Teksnya minimal 16 px, karena iPhone memperbesar halaman saat kolom dengan teks lebih kecil diketuk |
 | Aksesibilitas | Target sentuh ≥ 44 px, kontras WCAG AA, label untuk pembaca layar, hormati reduced motion |
-| Privasi | Tidak ada data keuangan yang dikirim ke server; server push hanya menyimpan subscription anonim, jam reminder, zona waktu, tanggal jatuh tempo, dan tanggal terakhir mencatat; tanpa analytics pihak ketiga |
+| Privasi | Tidak ada data keuangan yang dikirim ke server; tanpa analytics pihak ketiga. Server push hanya menyimpan: subscription anonim, jam reminder, zona waktu, bahasa, dan tanggal jatuh tempo (sampai 90 hari setelah aplikasi terakhir menghubungi server); per hari apakah sudah mencatat dan reminder mana yang sudah dikirim (3 hari); kode dari alamat IP pemanggil, yang tidak bisa dibaca balik menjadi alamatnya (10 menit); dan kapan penjadwal terakhir selesai |
 | Kebijakan keamanan | Halaman hanya menjalankan dan memuat berkas dari aplikasi ini, dan hanya terhubung ke servernya sendiri (Content Security Policy di `vercel.json`, seketat yang bisa). Build berhenti bila hash skrip di `index.html` tidak cocok. Rilis yang hanya mengubah kebijakan ini pun berlaku di HP setelah "Muat ulang" |
 | Lighthouse | Skor Performance, Accessibility, Best Practices ≥ 90; lolos kriteria installable |
 
@@ -477,8 +489,8 @@ Tambahan sisi server untuk reminder (satu repo dengan frontend):
 | API | Vercel Serverless Functions di folder `api/` | Deploy bersama frontend |
 | Penyimpanan | Upstash Redis atau Neon Postgres (paket gratis) | Hanya data reminder, tanpa data keuangan |
 | Pengirim push | Library `web-push` + pasangan kunci VAPID | Standar Web Push untuk Android dan iPhone |
-| Penjadwal | Vercel Cron; bila paket gratis tidak mengizinkan interval 15 menit, pakai cron-job.org atau GitHub Actions yang memanggil `/api/cron/reminders` | Cek batas paket terbaru saat implementasi |
-| Keamanan | Endpoint cron dilindungi header rahasia (`CRON_SECRET`); cukup untuk pemakaian pribadi | Mencegah penyalahgunaan |
+| Penjadwal | cron-job.org tiap 15 menit, dengan GitHub Actions sebagai cadangan; keduanya memanggil `/api/cron/reminders` (langkahnya di `README.md`) | Paket gratis Vercel hanya mengizinkan cron harian, dan GitHub dalam praktiknya hanya jalan sekitar 3 kali sehari |
+| Keamanan | Endpoint cron dilindungi header rahasia (`CRON_SECRET`). Setiap alamat IP boleh mengirim 60 permintaan per 10 menit ke `/api/push`, dan dihitung terpisah 10 kali mendaftar. Notifikasi hanya bisa dikirim ke server layanan push resmi (Google, Apple, Mozilla, Microsoft). Pesan error ke HP tidak berisi rincian teknis, selain nama pengaturan yang kosong; cukup untuk pemakaian pribadi | Mencegah penyalahgunaan |
 
 ### 7.3 Struktur folder yang disarankan
 
@@ -551,6 +563,13 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Bila Beranda tidak bisa dibuka, backup tetap bisa disimpan, setelah PIN bila ada.
 * [ ] Browser memblokir skrip, gambar, dan permintaan ke alamat lain, sedangkan chart, PDF, backup, menu berbagi, notifikasi, Face ID, dan mode pesawat tetap jalan.
 * [ ] Rilis yang hanya mengubah kebijakan keamanan berlaku di HP setelah "Muat ulang", juga dalam mode pesawat.
+* [ ] Total yang 0 di Beranda, Riwayat, dan Statistik tampil sebagai "Rp 0", tanpa tanda.
+* [ ] Di iPhone, layar di belakang sheet, daftar pilihan, dan layar PIN tidak ikut bergeser; sheet yang panjang bisa digeser sampai habis, juga saat keyboard terbuka; setelah ditutup, layarnya ada di tempat semula.
+* [ ] Reminder datang sekali saja, juga bila dua penjadwal memanggil bersamaan. Yang gagal dikirim datang pada panggilan berikutnya di hari yang sama.
+* [ ] Mendaftar ulang pada hari yang sama tidak mendatangkan reminder yang sudah diterima, juga tidak reminder harian bila hari itu sudah mencatat.
+* [ ] HP yang aplikasinya tidak dibuka selama 90 hari dihapus dari server, dan mendaftar lagi dengan sendirinya saat aplikasinya dibuka.
+* [ ] Terlalu banyak permintaan dari satu alamat IP ditolak untuk sementara, tanpa mengganggu penjadwal, dan kabar "sudah mencatat" yang ditolak tetap sampai sesudahnya.
+* [ ] Pengingat menyebut kapan penjadwal terakhir jalan, dengan peringatan setelah 2 jam, dan tanpa peringatan saat offline.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 
@@ -578,7 +597,7 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di fi
 | Risiko | Dampak | Mitigasi |
 | --- | --- | --- |
 | Browser menghapus data (clear cache, Safari menghapus data situs yang tidak dibuka lama) | Semua catatan hilang | `storage.persist()`, pengingat backup 7 hari, PWA terpasang di homescreen |
-| Notifikasi tidak muncul saat aplikasi tertutup | Reminder terlewat | Pusat reminder di aplikasi, export `.ics` ke kalender, server Web Push sejak rilis 1.0, cadangan alarm kalender harian |
+| Notifikasi tidak muncul saat aplikasi tertutup | Reminder terlewat | Pusat reminder di aplikasi, export `.ics` ke kalender, server Web Push sejak rilis 1.0, cadangan alarm kalender harian, dua penjadwal dan percobaan ulang (FR-8.4), serta "Penjadwal terakhir jalan" (FR-8.12) |
 | Ganti HP | Data tidak ikut pindah | Backup JSON lalu restore di HP baru |
 | File backup dibuka orang lain | Semua transaksi terbaca | Password file backup (FR-9.7) |
 | HP yang tidak terkunci dipegang orang lain | Isi aplikasi terlihat, atau PIN dicoba-coba | Kunci PIN dengan jeda setelah 5 kali salah, penutup di pemilih aplikasi (FR-10.2), ikon mata (FR-4.4) |

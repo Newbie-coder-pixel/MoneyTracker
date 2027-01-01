@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { AppLogo } from '../../components/AppLogo'
 import { unlock } from '../../components/lockState'
+import { markShort } from '../../components/markShort'
 import type { Settings } from '../../db/types'
 import { useT } from '../../i18n/useT'
 import { PinOrFaceId } from './PinEntry'
@@ -32,9 +33,11 @@ export function PinLockScreen({ settings }: { settings: Settings }) {
     const dialog = ref.current!
     dialog.showModal()
     dialog.focus()
+    const stopMarking = markShort(dialog)
     dialog.addEventListener('touchstart', keepSwipesOut, { passive: false })
     window.addEventListener('keydown', keepEscapeOut, true)
     return () => {
+      stopMarking()
       dialog.removeEventListener('touchstart', keepSwipesOut)
       window.removeEventListener('keydown', keepEscapeOut, true)
       dialog.close()
@@ -50,7 +53,7 @@ export function PinLockScreen({ settings }: { settings: Settings }) {
       onCancel={(e) => e.preventDefault()}
       // The back button of a phone can do the same as Escape.
       onClose={() => ref.current?.isConnected && !ref.current.open && ref.current.showModal()}
-      className="m-0 h-full max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 bg-bg p-0 text-text outline-none backdrop:bg-bg"
+      className="m-0 h-full max-h-none w-full max-w-none overflow-y-auto border-0 bg-bg p-0 text-text outline-none backdrop:bg-bg"
     >
       <main className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center gap-8 px-6 py-10">
         <div className="flex flex-col items-center gap-3 text-center">

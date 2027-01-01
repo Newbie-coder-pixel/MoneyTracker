@@ -1,12 +1,14 @@
-# Calls the reminder cron endpoint every 15 minutes (FR-8.4). Vercel's Hobby plan
-# only allows daily crons, so GitHub Actions is the scheduler (PRD §7.2).
+# The backup scheduler of the reminders (FR-8.4). The main one is cron-job.org, see README.md.
+# GitHub starts scheduled runs late and leaves many out: this one ran about 3 times a day instead of 96.
+# In a public repository it also switches them off after 60 days without any activity.
+# The minutes lie between those of cron-job.org. When both call at once, nothing is sent twice.
 # Needs two repository secrets: APP_URL (e.g. https://money-tracker.vercel.app) and CRON_SECRET.
-# GitHub may delay scheduled runs by a few minutes; the server tolerates late runs.
+# When the server answers with an error the run fails, and GitHub can send an e-mail about that.
 name: Reminder cron
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 permissions: {}

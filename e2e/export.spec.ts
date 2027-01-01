@@ -154,7 +154,7 @@ test('the report has the numbers of the other screens, for all wallets and for o
     },
     {
       wallet: { id: 'gopay', name: 'GoPay' },
-      period: ['Rp 0', 'Pemasukan+Rp 0Pengeluaran-Rp 34.000', 'Rp 466.000'],
+      period: ['Rp 0', 'PemasukanRp 0Pengeluaran-Rp 34.000', 'Rp 466.000'],
       spending: ['Rp 34.000'],
       summary: row('Ringkasan', 'Saldo awal', 'Rp 0', 'Pemasukan', 'Rp 0', 'Pengeluaran', '-Rp 34.000', 'Transfer masuk', '+Rp 400.000', 'Transfer keluar', 'Rp 0', 'Saldo awal dompet', 'GoPay', '+Rp 100.000', 'Saldo akhir', 'Sampai hari ini, 20 Des 2026', 'Rp 466.000'),
       shares: row('Makan & Minum', '100%', 'Rp 34.000', 'Total', '100%', 'Rp 34.000'),

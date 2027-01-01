@@ -5,6 +5,7 @@ import { getSettings } from '../../db/settings'
 import { t } from '../../i18n'
 import { upcomingBills } from '../../lib/bills'
 import { addDays, dateFromKey, formatDayShort, todayKey } from '../../lib/dates'
+import { isLoggedToday } from '../../lib/loggedToday'
 import { moneyFor } from '../../lib/money'
 import { serial } from '../../lib/serial'
 
@@ -60,10 +61,8 @@ export const refreshReminders = serial(async (now: Date = new Date()): Promise<v
     })
   }
 
-  // Daily: counts only transactions entered by hand today, whatever their date (FR-8.1a).
-  const startOfDay = at(today, '00:00')
-  const loggedToday = txs.some((tx) => tx.createdAt >= startOfDay && !tx.recurringId)
-  if (!loggedToday && now.getTime() >= at(today, settings.dailyReminderTime)) {
+  // Daily: only when nothing was entered by hand today (FR-8.1a).
+  if (!isLoggedToday(txs, now) && now.getTime() >= at(today, settings.dailyReminderTime)) {
     wanted.push({
       kind: 'daily',
       refId: today,

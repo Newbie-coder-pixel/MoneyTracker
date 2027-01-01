@@ -17,10 +17,10 @@ export function transactionTitle(tx: Transaction, categories: Map<string, Catego
 export function signedAmount(tx: Transaction, money: Money): { text: string; className: string } {
   switch (tx.type) {
     case 'expense':
-      return { text: `-${money.rupiah(tx.amount)}`, className: 'text-expense' }
+      return { text: money.spent(tx.amount), className: 'text-expense' }
     case 'income':
     case 'refund':
-      return { text: `+${money.rupiah(tx.amount)}`, className: 'text-income' }
+      return { text: money.received(tx.amount), className: 'text-income' }
     case 'adjustment':
       return { text: money.signed(tx.amount), className: 'text-text-muted' }
     case 'transfer':

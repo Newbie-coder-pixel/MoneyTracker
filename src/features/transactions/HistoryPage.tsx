@@ -237,8 +237,8 @@ export function HistoryPage() {
                   {formatDayLong(group.date)}
                 </span>
                 <span className="flex gap-2 text-[13px] font-semibold">
-                  {group.expense > 0 && <span className="text-expense">-{money.rupiah(group.expense)}</span>}
-                  {group.income > 0 && <span className="text-income">+{money.rupiah(group.income)}</span>}
+                  {group.expense > 0 && <span className="text-expense">{money.spent(group.expense)}</span>}
+                  {group.income > 0 && <span className="text-income">{money.received(group.income)}</span>}
                 </span>
               </h2>
               <ul className="card divide-y divide-border overflow-hidden">
@@ -318,11 +318,11 @@ function SummaryCard({ totals, summary, text }: { totals: { income: number; expe
       <div className="grid grid-cols-2 divide-x divide-border py-3">
         <div className="px-4">
           <p className="label-caps">{t.types.income}</p>
-          <p className="truncate font-semibold text-income">+{money.rupiah(totals.income)}</p>
+          <p className="truncate font-semibold text-income">{money.received(totals.income)}</p>
         </div>
         <div className="px-4">
           <p className="label-caps">{t.types.expense}</p>
-          <p className="truncate font-semibold text-expense">-{money.rupiah(totals.expense)}</p>
+          <p className="truncate font-semibold text-expense">{money.spent(totals.expense)}</p>
         </div>
       </div>
       {summary && summary.other !== 0 && (

@@ -38,7 +38,7 @@ test('an app left open moves to the new day at midnight, without a reload', asyn
 
   const main = page.getByRole('main')
   await expect(page.getByText('Kamis, 3 Des 2026')).toBeVisible()
-  await expect(main).toContainText('Hari ini-Rp 0')
+  await expect(main).toContainText('Hari iniRp 0')
   await expect(page.getByText('Rp 1.000.000').first()).toBeVisible()
 
   await page.clock.runFor('11:00')

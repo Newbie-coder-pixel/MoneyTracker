@@ -194,6 +194,7 @@ export interface Settings {
   backupSnoozedUntil?: number
   onboarded: boolean
   pushEnabled: boolean
+  /** The registration on the server. Stays when push is turned off, so that the server recognises this phone again (FR-8.11). */
   pushClientId?: string
   /** Endpoint registered on the server, to notice when the browser's subscription changes (FR-8.11). */
   pushEndpoint?: string

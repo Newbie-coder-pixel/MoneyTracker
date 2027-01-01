@@ -4,6 +4,8 @@ import { getSettings, setSetting } from '../db/settings'
 import { getLang, t } from '../i18n'
 import { dueDatesForPush } from '../lib/bills'
 import { todayKey } from '../lib/dates'
+import { isLoggedToday } from '../lib/loggedToday'
+import { readScheduler, type Scheduler } from '../lib/scheduler'
 import { serial } from '../lib/serial'
 import { isIOS, isStandalone } from './install-prompt'
 import { notificationStatus } from './notifications'
@@ -17,11 +19,34 @@ const PENDING_LOGGED_KEY = 'mt-pending-logged'
 /** How far ahead due dates are sent, so H-1/H-3 reminders arrive even if the app isn't opened. */
 const DUE_HORIZON_DAYS = 35
 
+/** Longer than the server takes at its slowest. Without it, one request on a bad connection holds up all that come after it. */
+const REQUEST_TIMEOUT_MS = 20_000
+/** When the server can't answer now and doesn't say for how long. */
+const ASK_AGAIN_SECONDS = 10 * 60
+
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
+const ask = (path: string, init?: RequestInit): Promise<Response> => fetch(`/api/push/${path}`, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+
 async function post(path: string, body: unknown): Promise<Response> {
-  return fetch(`/api/push/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const response = await ask(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  if (response.status === 429 || response.status >= 500) askAgainLater(response)
+  return response
 }
+
+let againTimer: number | undefined
+/**
+ * The server is in trouble, or had too many requests from this address (PRD §7.1). That says nothing about the
+ * registration, so the phone keeps everything as it is, what waits keeps waiting, and it all goes out again later.
+ */
+function askAgainLater(response: Response): void {
+  window.clearTimeout(againTimer)
+  againTimer = window.setTimeout(() => void syncPushOnOpen(), (Number(response.headers.get('retry-after')) || ASK_AGAIN_SECONDS) * 1000)
+}
+
+/** Everything that changes the registration waits for its turn, so that a slow network can't lead to two of them. */
+const queue = serial((work: () => Promise<unknown>) => work())
+const inTurn = <T>(work: () => Promise<T>) => queue(work) as Promise<T>
 
 function base64UrlToBytes(base64: string): Uint8Array<ArrayBuffer> {
   const padded = (base64 + '='.repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')
@@ -82,11 +107,14 @@ async function register(subscription: PushSubscription, replaceClientId?: string
   await setSetting('pushClientId', pushClientId)
   await setSetting('pushEndpoint', subscription.endpoint)
   await setSetting('pushEnabled', true)
+  // The server may know nothing of today yet: this is the first registration, or the old one was gone.
+  if (isLoggedToday(await db.transactions.toArray(), new Date())) setWaitingLogged(todayKey())
+  await sendLogged()
   return true
 }
 
 async function subscribe(registration: ServiceWorkerRegistration): Promise<PushSubscription | null> {
-  const keyResponse = await fetch('/api/push/key')
+  const keyResponse = await ask('key')
   if (!keyResponse.ok) throw await serverError(keyResponse, t().push.keyFailed)
   const { publicKey } = (await keyResponse.json()) as { publicKey: string }
   return registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(publicKey) })
@@ -101,6 +129,10 @@ export async function enablePush(): Promise<EnableResult> {
   if (permission !== 'granted') return { ok: false, reason: 'denied' }
   const registration = await navigator.serviceWorker.getRegistration()
   if (!registration) return { ok: false, reason: 'no-sw' }
+  return inTurn(() => subscribeAndRegister(registration))
+}
+
+async function subscribeAndRegister(registration: ServiceWorkerRegistration): Promise<EnableResult> {
   try {
     const subscription = (await registration.pushManager.getSubscription()) ?? (await subscribe(registration))
     if (!subscription) return { ok: false, reason: 'server' }
@@ -114,18 +146,22 @@ export async function enablePush(): Promise<EnableResult> {
   }
 }
 
-export async function disablePush(): Promise<void> {
+export const disablePush = (): Promise<void> => inTurn(unregister)
+
+async function unregister(): Promise<void> {
   const settings = await getSettings()
   const registration = await navigator.serviceWorker?.getRegistration()
   await (await registration?.pushManager.getSubscription())?.unsubscribe()
   if (settings.pushClientId) await post('unsubscribe', { pushClientId: settings.pushClientId }).catch(() => undefined)
   await setSetting('pushEnabled', false)
-  await setSetting('pushClientId', undefined)
+  // The id stays: when push is turned on again today, the server knows by it what this phone already had.
   await setSetting('pushEndpoint', undefined)
 }
 
 /** Sends the current time, zone, language and due dates; re-registers if the server forgot us. */
-export async function pushUpdate(): Promise<void> {
+export const pushUpdate = (): Promise<void> => inTurn(sendUpdate)
+
+async function sendUpdate(): Promise<void> {
   const settings = await getSettings()
   if (!settings.pushEnabled || !settings.pushClientId || !navigator.onLine) return
   const response = await post('update', {
@@ -135,21 +171,22 @@ export async function pushUpdate(): Promise<void> {
     lang: getLang(),
     dues: await dueDates(),
   })
+  // After 90 days without the app (FR-8.13), or because the push service said this phone was gone.
   if (response.status === 404) {
     const subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
-    if (subscription) await register(subscription)
+    if (subscription) await register(subscription, settings.pushClientId)
   }
 }
 
 /**
- * On every open, on a new day in an app left open, and after restore / delete-all: make
- * sure the browser's subscription matches the one the server knows, re-registering if it
- * changed or vanished (FR-8.11); then refresh due dates. One at a time: a slow network
- * must not lead to two registrations.
+ * On every open, on a new day in an app left open, after restore / delete-all, and when the phone
+ * is online again: make sure the browser's subscription matches the one the server knows,
+ * re-registering if it changed or vanished (FR-8.11); then refresh due dates and send what waits.
  */
-export const syncPushOnOpen = serial(async (): Promise<void> => {
+export const syncPushOnOpen = (): Promise<void> => inTurn(sync)
+
+async function sync(): Promise<void> {
   try {
-    void flushLogged()
     const settings = await getSettings()
     if (!settings.pushEnabled || notificationStatus() !== 'granted' || !navigator.onLine) return
     const registration = await navigator.serviceWorker.getRegistration()
@@ -160,11 +197,12 @@ export const syncPushOnOpen = serial(async (): Promise<void> => {
       if (subscription) await register(subscription, settings.pushClientId)
       return
     }
-    await pushUpdate()
+    await sendUpdate()
+    await sendLogged()
   } catch (e) {
     console.error('Push sync failed', e)
   }
-})
+}
 
 export async function sendTestPush(): Promise<boolean> {
   const settings = await getSettings()
@@ -173,32 +211,55 @@ export async function sendTestPush(): Promise<boolean> {
   return response.ok
 }
 
-/** Queues "logged today" and sends it now or when back online (FR-8.3). */
-function markLoggedToday(): void {
+/** When the scheduler last ran (FR-8.12). Without a connection or a proper answer that is simply not known. */
+export async function askScheduler(): Promise<Scheduler> {
+  if (!navigator.onLine) return { state: 'offline' }
   try {
-    localStorage.setItem(PENDING_LOGGED_KEY, todayKey())
+    const response = await ask('status')
+    return response.ok ? readScheduler(await response.json()) : { state: 'unknown' }
   } catch {
-    // Storage blocked: still try to send directly.
+    return { state: navigator.onLine ? 'unknown' : 'offline' }
   }
-  void flushLogged(todayKey())
 }
 
-async function flushLogged(date?: string): Promise<void> {
-  let pending = date
+// "Logged today" waits in localStorage until the server has it (FR-8.3), and here when that is blocked.
+let waitingLogged: string | undefined
+function getWaitingLogged(): string | undefined {
   try {
-    pending ??= localStorage.getItem(PENDING_LOGGED_KEY) ?? undefined
+    return localStorage.getItem(PENDING_LOGGED_KEY) ?? waitingLogged
   } catch {
-    // ignore
+    return waitingLogged
   }
-  if (!pending || !navigator.onLine) return
-  const settings = await getSettings()
-  if (!settings.pushEnabled || !settings.pushClientId) return
+}
+function setWaitingLogged(date: string | undefined): void {
+  waitingLogged = date
   try {
-    const response = await post('logged', { pushClientId: settings.pushClientId, date: pending })
-    if (response.ok || response.status === 404) localStorage.removeItem(PENDING_LOGGED_KEY)
+    if (date) localStorage.setItem(PENDING_LOGGED_KEY, date)
+    else localStorage.removeItem(PENDING_LOGGED_KEY)
   } catch {
-    // Offline or server down: stays queued.
+    // Storage blocked: it waits until the app is closed.
   }
+}
+
+/** The registration and date the server heard last: once a day is enough, not with every transaction. */
+let toldLogged = ''
+
+async function sendLogged(): Promise<void> {
+  const date = getWaitingLogged()
+  if (!date || !navigator.onLine) return
+  const { pushEnabled, pushClientId } = await getSettings()
+  if (!pushEnabled || !pushClientId) return
+  const news = `${pushClientId} ${date}`
+  if (toldLogged !== news) {
+    try {
+      // Anything but "ok" leaves it waiting, also when the server doesn't know this phone: it goes out again after registering.
+      if (!(await post('logged', { pushClientId, date })).ok) return
+      toldLogged = news
+    } catch {
+      return // Offline or server down.
+    }
+  }
+  if (getWaitingLogged() === date) setWaitingLogged(undefined)
 }
 
 // Card payments, edits, deletions and adjustments change due dates; send them, debounced.
@@ -208,6 +269,9 @@ export function schedulePushUpdate(): void {
   updateTimer = window.setTimeout(() => void pushUpdate().catch(() => undefined), 3000)
 }
 
-onManualTransactionSaved(markLoggedToday)
+onManualTransactionSaved(() => {
+  setWaitingLogged(todayKey())
+  void inTurn(sendLogged)
+})
 onTransactionsChanged(schedulePushUpdate)
-window.addEventListener('online', () => void flushLogged())
+window.addEventListener('online', () => void syncPushOnOpen())

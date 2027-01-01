@@ -10,3 +10,6 @@ export function missingPushConfig(): string[] {
   if (!(process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN)) missing.push('UPSTASH_REDIS_REST_TOKEN')
   return missing
 }
+
+/** The scheduler needs its secret as well (FR-8.4). */
+export const missingCronConfig = (): string[] => [...missingPushConfig(), ...(process.env.CRON_SECRET ? [] : ['CRON_SECRET'])]

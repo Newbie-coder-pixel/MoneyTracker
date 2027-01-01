@@ -32,6 +32,15 @@ describe('moneyFor (FR-4.4)', () => {
     expect([open.rupiah(-20_000), open.signed(20_000), open.compact(350_000), open.number(25_000)]).toEqual(['-Rp 20.000', '+Rp 20.000', '350rb', '25.000'])
   })
 
+  it('writes money that went out with a minus and money that came in with a plus, and 0 without either', () => {
+    expect([open.spent(25_000), open.received(25_000), open.receivedCompact(350_000)]).toEqual(['-Rp 25.000', '+Rp 25.000', '+350rb'])
+    expect([open.spent(0), open.received(0), open.receivedCompact(0)]).toEqual(['Rp 0', 'Rp 0', '0'])
+  })
+
+  it('keeps those signs with the eye closed, also for 0, which would otherwise be seen', () => {
+    for (const amount of [0, 5, 1_250_000]) expect([closed.spent(amount), closed.received(amount), closed.receivedCompact(amount)]).toEqual(['-Rp ••••••', '+Rp ••••••', '+••••'])
+  })
+
   it('writes the same dots for every amount with the eye closed, also for one below 0', () => {
     for (const write of [closed.rupiah, closed.signed]) expect([-20_000, 0, 5, 1_250_000].map(write)).toEqual(Array(4).fill('Rp ••••••'))
     for (const write of [closed.compact, closed.number]) expect([-20_000, 0, 5, 1_250_000].map(write)).toEqual(Array(4).fill('••••'))

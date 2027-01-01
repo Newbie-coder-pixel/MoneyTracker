@@ -28,7 +28,41 @@ async function putOnPhone(page: Page, data: Data) {
 /** Showing these 200,000 characters kept an iPhone's browser busy for 18 seconds on a fast computer, and twice as many for more than a minute. */
 const LONG = 'aא'.repeat(100_000)
 
-const expectBeranda = (page: Page) => expect(page.getByRole('heading', { name: 'Transaksi terakhir' })).toBeVisible()
+const expectBeranda = (page: Page, timeout?: number) => expect(page.getByRole('heading', { name: 'Transaksi terakhir' })).toBeVisible({ timeout })
+
+/**
+ * What opening the app costs the processor: the least of three times. The clock would count what
+ * else the computer is doing as well, and a busy one would fail a test although nothing is wrong.
+ */
+async function startCost(page: Page): Promise<number> {
+  const costs: number[] = []
+  for (let i = 0; i < 3; i++) {
+    const browser = await page.context().newCDPSession(page)
+    await browser.send('Performance.enable', { timeDomain: 'threadTicks' })
+    await page.reload()
+    await expectBeranda(page, 30_000)
+    const { metrics } = await browser.send('Performance.getMetrics')
+    costs.push(metrics.find(({ name }) => name === 'TaskDuration')!.value)
+    await browser.detach()
+  }
+  return Math.min(...costs)
+}
+
+/** How many times as much it costs with this file as with a normal one, on the same computer. */
+async function costWith(page: Page, file: object): Promise<number> {
+  await pickOnNewPhone(page, JSON.stringify(backup()))
+  await button(page, 'Ganti data dengan backup').click()
+  await expectBeranda(page)
+  const normal = await startCost(page)
+  await page.goto('/lainnya/backup')
+  await pickFile(page, { name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
+  await page.getByLabel(/untuk melanjutkan/).fill('GANTI')
+  await button(page, 'Ganti data dengan backup').click()
+  await expectBeranda(page, 30_000)
+  return (await startCost(page)) / normal
+}
+/** Both files below come to 5 or 6, also on a computer that is far too busy. */
+const MOST = 15
 
 test.describe('a setting that would lock the phone with a PIN nobody knows', () => {
   const LOCK = '{"key":"__proto__","value":{"pinHash":"x","pinSalt":"y"}}'
@@ -130,12 +164,8 @@ test('1,500 cards and as many budgets do not hold up Beranda', async ({ page }) 
     budgets.push({ id: `budget${i}`, categoryId: `cat${i}`, period: '2026-12', amount: 1_000 })
   }
   for (let i = 0; i < 15_000; i++) transactions.push({ id: `tx${i}`, type: 'expense', amount: 1, categoryId: `cat${i % 1_500}`, walletId: 'wallet-cash', date: '2026-12-30', time: '10:00' })
-  await pickOnNewPhone(page, JSON.stringify(file))
-  await button(page, 'Ganti data dengan backup').click()
-  await expect(page.getByRole('heading', { name: 'Transaksi terakhir' })).toBeVisible({ timeout: 30_000 })
-  await page.reload()
-  // Each of them went through every transaction by itself, which took more than ten seconds.
-  await expect(page.getByRole('heading', { name: 'Transaksi terakhir' })).toBeVisible({ timeout: 4000 })
+  // It was more than 100, when each of them went through every transaction by itself.
+  expect(await costWith(page, file)).toBeLessThan(MOST)
 })
 
 test.describe('500 daily schedules since 1900', () => {
@@ -147,12 +177,8 @@ test.describe('500 daily schedules since 1900', () => {
   test('that say they are up to date do not hold up Beranda', async ({ page }) => {
     const file = backup()
     file.data.recurring = schedules({ lastProcessedDate: '9999-12-31' })
-    await pickOnNewPhone(page, JSON.stringify(file))
-    await button(page, 'Ganti data dengan backup').click()
-    await expectBeranda(page)
-    await page.reload()
-    // It took more than eight seconds on a fast computer.
-    await expect(page.getByRole('heading', { name: 'Transaksi terakhir' })).toBeVisible({ timeout: 4000 })
+    // It was more than 300, when every day since 1900 was counted.
+    expect(await costWith(page, file)).toBeLessThan(MOST)
     await expect(page.getByRole('link', { name: '3450 tagihan lainnya' })).toBeVisible()
   })
 

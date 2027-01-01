@@ -37,8 +37,8 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void>; before: stri
     name: 'Riwayat',
     open: (page) => page.getByRole('link', { name: 'Riwayat' }).click(),
     // The card adds up: 0 + 0 − 100.000 + 1.000.000 (the new wallet) = 900.000.
-    before: ['Pemasukan+Rp 0Pengeluaran-Rp 100.000Penyesuaian & lainnya', '+Rp 1.000.000Saldo akhirSama dengan Saldo total di BerandaRp 900.000'],
-    after: ['Pemasukan+Rp 0Pengeluaran-Rp 350.000Penyesuaian & lainnya', '+Rp 1.000.000Saldo akhirSama dengan Saldo total di BerandaRp 650.000'],
+    before: ['PemasukanRp 0Pengeluaran-Rp 100.000Penyesuaian & lainnya', '+Rp 1.000.000Saldo akhirSama dengan Saldo total di BerandaRp 900.000'],
+    after: ['PemasukanRp 0Pengeluaran-Rp 350.000Penyesuaian & lainnya', '+Rp 1.000.000Saldo akhirSama dengan Saldo total di BerandaRp 650.000'],
     listed: true,
   },
   {

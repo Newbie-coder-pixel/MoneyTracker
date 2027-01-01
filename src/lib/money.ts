@@ -52,6 +52,12 @@ export interface Money {
   rupiah: (amount: number) => string
   /** With a plus as well. */
   signed: (amount: number) => string
+  /** Money that went out, with a minus. Nothing at all is "Rp 0", and only looks like the rest when it is hidden. */
+  spent: (amount: number) => string
+  /** The same for money that came in, with a plus. */
+  received: (amount: number) => string
+  /** That one for where there is little room. */
+  receivedCompact: (amount: number) => string
   /** For where there is little room, such as beside a chart. */
   compact: (amount: number) => string
   /** The number alone. */
@@ -63,10 +69,30 @@ export interface Money {
 /** An amount in a text, as `formatRupiah` writes it in either language. The full stop of a sentence is not part of it. */
 const WRITTEN = /-?Rp \d+(?:[.,]\d{3})*/g
 
-const VISIBLE: Money = { hidden: false, rupiah: formatRupiah, signed: formatSignedRupiah, compact: formatCompact, number: formatNumber, text: (stored) => stored }
+const VISIBLE: Money = {
+  hidden: false,
+  rupiah: formatRupiah,
+  signed: formatSignedRupiah,
+  spent: (amount) => formatRupiah(-amount),
+  received: formatSignedRupiah,
+  receivedCompact: (amount) => (amount > 0 ? '+' : '') + formatCompact(amount),
+  compact: formatCompact,
+  number: formatNumber,
+  text: (stored) => stored,
+}
 const dots = () => t().common.hiddenAmount
 const fewDots = () => t().common.hiddenNumber
-const HIDDEN: Money = { hidden: true, rupiah: dots, signed: dots, compact: fewDots, number: fewDots, text: (stored) => stored.replace(WRITTEN, dots) }
+const HIDDEN: Money = {
+  hidden: true,
+  rupiah: dots,
+  signed: dots,
+  spent: () => `-${dots()}`,
+  received: () => `+${dots()}`,
+  receivedCompact: () => `+${fewDots()}`,
+  compact: fewDots,
+  number: fewDots,
+  text: (stored) => stored.replace(WRITTEN, dots),
+}
 
 /** With the eye open or closed (FR-4.4), for what is not a component. A file always has its amounts visible. */
 export const moneyFor = (hidden: boolean): Money => (hidden ? HIDDEN : VISIBLE)

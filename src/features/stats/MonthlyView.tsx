@@ -87,8 +87,8 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
   return (
     <div className="space-y-4">
       <section className="card grid grid-cols-2 overflow-hidden [&>div:nth-child(-n+2)]:border-b [&>div:nth-child(odd)]:border-r">
-        <Stat label={t.types.income} value={`+${money.rupiah(data.totals.income)}`} className="text-income" />
-        <Stat label={t.types.expense} value={`-${money.rupiah(data.totals.expense)}`} className="text-expense" />
+        <Stat label={t.types.income} value={money.received(data.totals.income)} className="text-income" />
+        <Stat label={t.types.expense} value={money.spent(data.totals.expense)} className="text-expense" />
         <Stat
           label={t.stats.remainingBalance}
           value={balance === null ? '…' : money.rupiah(balance)}

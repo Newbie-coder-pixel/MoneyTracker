@@ -33,7 +33,9 @@ interface PushTexts {
     notRegistered: string
     expired: string
     sendFailed: string
-    saveFailed: (reason: string) => string
+    tooManyRequests: string
+    /** Everything unexpected. The reason is only in the log of the server. */
+    serverProblem: string
   }
 }
 
@@ -56,7 +58,8 @@ export const PUSH_TEXTS: Record<Lang, PushTexts> = {
       notRegistered: 'Tidak terdaftar',
       expired: 'Subscription kedaluwarsa',
       sendFailed: 'Gagal mengirim',
-      saveFailed: (reason) => `Gagal menyimpan: ${reason}`,
+      tooManyRequests: 'Terlalu banyak permintaan. Coba lagi beberapa menit lagi.',
+      serverProblem: 'Server sedang bermasalah. Coba lagi nanti.',
     },
   },
   en: {
@@ -77,7 +80,8 @@ export const PUSH_TEXTS: Record<Lang, PushTexts> = {
       notRegistered: 'Not registered',
       expired: 'Subscription expired',
       sendFailed: 'Sending failed',
-      saveFailed: (reason) => `Could not save: ${reason}`,
+      tooManyRequests: 'Too many requests. Try again in a few minutes.',
+      serverProblem: 'The server has a problem. Try again later.',
     },
   },
 }

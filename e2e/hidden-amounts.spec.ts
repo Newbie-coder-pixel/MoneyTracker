@@ -144,6 +144,26 @@ test('with the eye closed no screen, sheet or chart has an amount on it', async 
   await expect(main(page)).toContainText('Utang Rp 643.087')
 })
 
+test('a 0 has no sign, and with the eye closed it looks like any other amount', async ({ page }) => {
+  await page.clock.install({ time: NOON })
+  await onboard(page, 1_234_000)
+  // An older one, because Statistik has no totals at all before the first transaction.
+  await putRows(page, { transactions: [transaction('older', 'expense', 15_000, '2026-11-10', { categoryId: 'cat-food' })] })
+  const look = async (day: string, month: string, totals: string) => {
+    await page.goto('/')
+    await expect(main(page)).toContainText(`Hari ini${day}0 transaksi`)
+    await expect(main(page)).toContainText(`Bulan ini${month}`)
+    for (const path of ['/riwayat', '/statistik?view=month']) {
+      await page.goto(path)
+      await expect(main(page), path).toContainText(totals)
+    }
+  }
+  await look('Rp 0', 'Rp 0Masuk 0', 'PemasukanRp 0PengeluaranRp 0')
+  await page.goto('/')
+  await close(page)
+  await look('-Rp ••••••', '-Rp ••••••Masuk +••••', 'Pemasukan+Rp ••••••Pengeluaran-Rp ••••••')
+})
+
 test('an amount in a field shows once it is tapped, and is stored as it was when it is not', async ({ page }) => {
   await useApp(page)
   await close(page)

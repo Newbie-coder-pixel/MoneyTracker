@@ -172,13 +172,13 @@ export function HomePage() {
         <section className="card grid grid-cols-2 divide-x divide-border py-4">
           <div className="px-4">
             <p className="label-caps">{t.home.today}</p>
-            <p className="mt-1 truncate text-lg font-semibold text-expense">-{money.rupiah(data.todayFlow.expense)}</p>
+            <p className="mt-1 truncate text-lg font-semibold text-expense">{money.spent(data.todayFlow.expense)}</p>
             <p className="text-xs text-text-muted">{t.home.txCount(data.todayCount)}</p>
           </div>
           <div className="px-4">
             <p className="label-caps">{t.home.thisMonth}</p>
-            <p className="mt-1 truncate text-lg font-semibold text-expense">-{money.rupiah(data.monthFlow.expense)}</p>
-            <p className="text-xs text-text-muted">{t.home.incomeShort(money.compact(data.monthFlow.income))}</p>
+            <p className="mt-1 truncate text-lg font-semibold text-expense">{money.spent(data.monthFlow.expense)}</p>
+            <p className="text-xs text-text-muted">{t.home.incomeShort(money.receivedCompact(data.monthFlow.income))}</p>
           </div>
         </section>
 

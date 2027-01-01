@@ -23,8 +23,9 @@ import { todayKey } from '../../lib/dates'
 import { isIOS, isStandalone } from '../../pwa/install-prompt'
 import { notificationStatus } from '../../pwa/notifications'
 import { disablePush, enablePush, pushUpdate, sendTestPush } from '../../pwa/push'
+import { howLongAgo } from './howLongAgo'
 import { refreshReminders } from './refresh'
-import { t } from '../../i18n'
+import { SchedulerLine } from './SchedulerLine'
 import { rich } from '../../i18n/rich'
 import { useT } from '../../i18n/useT'
 
@@ -35,15 +36,6 @@ const KIND_CLASS: Record<Reminder['kind'], string> = {
   credit: 'bg-expense-soft text-expense',
   budget: 'bg-warning-soft text-warning',
   backup: 'bg-surface-muted text-text-muted',
-}
-
-function relative(ms: number): string {
-  const m = t().reminders
-  const minutes = Math.round((Date.now() - ms) / 60_000)
-  if (minutes < 1) return m.justNow
-  if (minutes < 60) return m.minutesAgo(minutes)
-  if (minutes < 24 * 60) return m.hoursAgo(Math.round(minutes / 60))
-  return m.daysAgo(Math.round(minutes / (24 * 60)))
 }
 
 export function RemindersPage() {
@@ -150,7 +142,7 @@ export function RemindersPage() {
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-xs">
                       <span className={`rounded-full px-2 py-0.5 font-semibold ${KIND_CLASS[r.kind]}`}>{m.kinds[r.kind]}</span>
-                      <span className="text-text-muted">{relative(r.dueAt)}</span>
+                      <span className="text-text-muted">{howLongAgo(r.dueAt)}</span>
                     </p>
                     <p className="mt-1 font-semibold">{r.title}</p>
                     <p className="text-sm text-text-muted">{money.text(r.body)}</p>
@@ -197,6 +189,7 @@ export function RemindersPage() {
               className="size-5 accent-primary"
             />
           </label>
+          {pushOn && <SchedulerLine />}
 
           {isIOS() && !isStandalone() && (
             <p className="rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-sm">

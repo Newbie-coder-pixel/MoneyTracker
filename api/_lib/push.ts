@@ -1,6 +1,11 @@
+import { Agent } from 'node:https'
 import webpush from 'web-push'
+import { logError } from './http.js'
 import type { PushMessage } from './schedule.js'
 import type { PushSubscriptionData } from './store.js'
+
+/** How long a push service may take to answer, so that a slow one holds up nobody else. */
+export const PUSH_TIMEOUT_MS = 8_000
 
 let configured = false
 
@@ -16,15 +21,29 @@ function configure() {
 export type SendResult = 'sent' | 'gone' | 'failed'
 
 /** 404/410 from the push service means the subscription is dead and must be removed (FR-8.4). */
-export async function sendPush(subscription: PushSubscriptionData, message: PushMessage | { kind: 'test'; title: string; body: string; url: string; tag: string }): Promise<SendResult> {
-  configure()
+export async function sendPush(
+  subscription: PushSubscriptionData,
+  message: PushMessage | { kind: 'test'; title: string; body: string; url: string; tag: string },
+  timeoutMs = PUSH_TIMEOUT_MS,
+): Promise<SendResult> {
+  // A connection of its own, which is closed when the time is up. The library's own timeout only
+  // counts silence: a service that sends one byte now and then could take as long as it likes.
+  const agent = new Agent()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeIsUp = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs)
+  })
   try {
-    await webpush.sendNotification(subscription, JSON.stringify(message), { TTL: 60 * 60 * 6, urgency: 'normal' })
+    configure()
+    await Promise.race([webpush.sendNotification(subscription, JSON.stringify(message), { TTL: 60 * 60 * 6, urgency: 'normal', agent }), timeIsUp])
     return 'sent'
   } catch (e) {
     const status = (e as { statusCode?: number }).statusCode
     if (status === 404 || status === 410) return 'gone'
-    console.error('push failed', status, (e as Error).message)
+    logError(`push failed${status ? ` (${status})` : ''}`, e)
     return 'failed'
+  } finally {
+    clearTimeout(timer)
+    agent.destroy()
   }
 }

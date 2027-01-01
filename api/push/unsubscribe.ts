@@ -1,10 +1,12 @@
-import { error, isClientId, json, readJson } from '../_lib/http.js'
+import { answer } from '../_lib/endpoint.js'
+import { error, isClientId, json } from '../_lib/http.js'
 import { deleteClient } from '../_lib/store.js'
 
 /** POST { pushClientId } */
-export async function POST(request: Request): Promise<Response> {
-  const body = await readJson(request)
-  if (!body || !isClientId(body.pushClientId)) return error('Body tidak valid', 400)
-  await deleteClient(body.pushClientId)
-  return json({ ok: true })
+export function POST(request: Request): Promise<Response> {
+  return answer(request, async (body, errors) => {
+    if (!body || !isClientId(body.pushClientId)) return error(errors.badBody, 400)
+    await deleteClient(body.pushClientId)
+    return json({ ok: true })
+  })
 }

@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useT } from '../i18n/useT'
 import { useLockState } from './lockState'
+import { markShort } from './markShort'
 
 type SheetProps = {
   open: boolean
@@ -16,6 +17,8 @@ type SheetProps = {
 /** Bottom sheet built on <dialog> so focus trapping, Esc and inert background come from the browser. */
 export function Sheet({ open, onClose, title, subtitle, bareHeader = false, children }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
+  /** Where the page was when the sheet opened. An iPhone moves it to show a field above its keyboard, and doesn't put it back. */
+  const pageAt = useRef(0)
   const titleId = useId()
   const locked = useLockState() === 'locked'
   const t = useT()
@@ -24,9 +27,17 @@ export function Sheet({ open, onClose, title, subtitle, bareHeader = false, chil
     const dialog = ref.current
     if (!dialog) return
     // Opened now it would be above the PIN screen, so it waits. One that is open already stays open underneath.
-    if (open && !dialog.open && !locked) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
+    if (open && !dialog.open && !locked) {
+      pageAt.current = window.scrollY
+      dialog.showModal()
+    }
+    if (!open && dialog.open) {
+      dialog.close()
+      window.scrollTo(0, pageAt.current)
+    }
   }, [open, locked])
+
+  useEffect(() => markShort(ref.current!), [])
 
   return (
     <dialog

@@ -266,6 +266,31 @@ html.covered #cover {
 }
 
 @layer base {
+  /* Sheets. The page behind a sheet, a dropdown or the PIN screen stays where it is, and a long one
+     still scrolls. An iPhone doesn't follow the first rule in every case (a Safari tab still scrolls to
+     bring its bars back), so a finger on a dialog or next to it can't reach the page either. Nothing
+     else is taken from it: rows scroll sideways, and pickers, the selection of text and the swipe to
+     the app switcher go on working, which they wouldn't if a script stopped the touch. Whoever types
+     can move everything, because the keyboard may be over the buttons; the sheet puts the page back
+     when it closes. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  /* On a computer, its scrollbar would take the room with it, and the page would move sideways. */
+  html {
+    scrollbar-gutter: stable;
+  }
+  dialog::backdrop {
+    touch-action: pinch-zoom;
+  }
+  dialog:not(:has(:is(input, textarea):focus)) {
+    overscroll-behavior: contain;
+    /* With nothing to scroll in it, WebKit ignores that (bug 243452). components/markShort.ts sets this. */
+    &[data-short] {
+      touch-action: pan-x pinch-zoom;
+    }
+  }
+
   /* An iPhone zooms the page when a field with text smaller than 16 px is tapped, and stays zoomed in. Never give one a smaller text size. */
   input,
   textarea {

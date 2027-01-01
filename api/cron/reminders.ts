@@ -1,41 +1,28 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { missingCronConfig } from '../_lib/config.js'
 import { error, json } from '../_lib/http.js'
-import { sendPush } from '../_lib/push.js'
-import { decide } from '../_lib/schedule.js'
-import { deleteClient, getClient, listClientIds, putClient } from '../_lib/store.js'
+import { sendReminders } from '../_lib/run.js'
+
+/** In seconds. A run stops itself before that (`run.ts`). */
+export const config = { maxDuration: 30 }
+
+const hash = (text: string) => createHash('sha256').update(text).digest()
+/** Takes the same time whatever is wrong with it, so that the secret can't be guessed letter by letter. */
+const isSame = (given: string, expected: string) => timingSafeEqual(hash(given), hash(expected))
 
 /**
- * GET, called every 15 minutes by a scheduler with `Authorization: Bearer <CRON_SECRET>`
- * (FR-8.4). Sends due reminders and drops subscriptions the push service rejects.
+ * GET, called every 15 minutes by a scheduler with `Authorization: Bearer <CRON_SECRET>` (FR-8.4).
+ * An error status is for the scheduler, which can warn about it: 500 when the run could not finish, 502 when
+ * pushes failed and not one was taken (for 3 hours in a row at most). A registration that is gone or can't be
+ * used is none by itself. The answer has numbers only.
  */
 export async function GET(request: Request): Promise<Response> {
-  const secret = process.env.CRON_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return error('Unauthorized', 401)
+  const missing = missingCronConfig()
+  if (missing.length) return json({ error: 'Not configured', missing }, 503)
+  if (!isSame(request.headers.get('authorization') ?? '', `Bearer ${process.env.CRON_SECRET}`)) return error('Unauthorized', 401)
 
-  const now = new Date()
-  let sent = 0
-  let removed = 0
-  for (const id of await listClientIds()) {
-    const record = await getClient(id)
-    if (!record) {
-      await deleteClient(id)
-      continue
-    }
-    const { messages, next } = decide(record, now)
-    let gone = false
-    for (const message of messages) {
-      const result = await sendPush(record.subscription, message)
-      if (result === 'gone') {
-        gone = true
-        break
-      }
-      if (result === 'sent') sent++
-    }
-    if (gone) {
-      await deleteClient(id)
-      removed++
-    } else if (messages.length || next.dues.length !== record.dues.length) {
-      await putClient(id, { ...record, ...next, updatedAt: Date.now() })
-    }
-  }
-  return json({ ok: true, sent, removed })
+  const { finished, warn, ...counts } = await sendReminders()
+  if (!finished) return json({ ok: false, error: 'The run did not finish', ...counts }, 500)
+  if (warn) return json({ ok: false, error: 'No push was taken', ...counts }, 502)
+  return json({ ok: true, ...counts })
 }
