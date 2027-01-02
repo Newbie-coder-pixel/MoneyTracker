@@ -42,6 +42,7 @@ export function useBalances() {
     const balances = computeBalances(data.wallets, data.txs, today)
     return {
       wallets: data.wallets,
+      transactions: data.txs,
       balances,
       total: totalBalance(data.wallets, balances),
       creditDebt: totalCreditDebt(data.wallets, balances),

@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { onboard, typeAmount } from './helpers.ts'
+import { onboard, spend, typeAmount } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 // A year that is only half typed (0202) must not get past any form with a date field: the
@@ -15,6 +15,7 @@ test('a transaction', async ({ page }) => {
   await button(page, 'Makan & Minum').click()
   await typeAmount(page, 20_000)
   await button(page, /Lanjut/).click()
+  await button(page, 'Kopi').click()
   await page.getByLabel('Tanggal').fill('0202-12-04')
   await button(page, /Simpan/).click()
   await expect(refused(page)).toBeVisible()
@@ -38,12 +39,7 @@ test('the filter of Riwayat', async ({ page }) => {
 
 test('the CSV export', async ({ page }) => {
   await onboard(page, 1_000_000)
-  await page.goto('/?add=expense')
-  await button(page, 'Makan & Minum').click()
-  await typeAmount(page, 20_000)
-  await button(page, /Lanjut/).click()
-  await button(page, /Simpan/).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await spend(page, 20_000)
 
   await page.goto('/lainnya/backup')
   await page.getByRole('radio', { name: /CSV/ }).check()

@@ -28,8 +28,8 @@ export function DateInput(props: ComponentProps<'input'>) {
   return <input type="date" min={MIN_DATE} max={MAX_DATE} {...props} />
 }
 
-/** Below an amount field: why what is in it is not an amount. */
-export function AmountProblem({ id, children }: { id: string; children: string | null }) {
+/** Below a field: what is wrong with what is in it. */
+export function FieldProblem({ id, children }: { id: string; children: string | null }) {
   return (
     children && (
       <span id={id} role="alert" className="mt-1.5 block text-[13px] font-normal tracking-normal text-expense normal-case">
@@ -81,7 +81,7 @@ export function AmountInput({ value, onChange, signed = false, noMinus, stored, 
           <input id={id} placeholder="0" {...input} className="min-w-0 flex-1 bg-transparent py-3 text-lg font-semibold tabular-nums outline-none" />
         </div>
       </div>
-      <AmountProblem id={problemId}>{problem}</AmountProblem>
+      <FieldProblem id={problemId}>{problem}</FieldProblem>
     </>
   )
 }

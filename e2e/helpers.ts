@@ -97,6 +97,19 @@ export async function leaveFor(page: Page, time: string) {
   await showApp(page)
 }
 
+/**
+ * How long the processor is busy with the page from now on, in seconds. The clock would count what else
+ * the computer is doing as well, and a busy one would fail a test although nothing is wrong.
+ */
+export async function watchProcessor(page: Page) {
+  const browser = await page.context().newCDPSession(page)
+  await browser.send('Performance.enable', { timeDomain: 'threadTicks' })
+  return {
+    busy: async () => (await browser.send('Performance.getMetrics')).metrics.find(({ name }) => name === 'TaskDuration')!.value,
+    stop: () => browser.detach(),
+  }
+}
+
 /** Gives the phone a Face ID, which recognises its owner until told otherwise. */
 export async function addFaceId(page: Page) {
   const browser = await page.context().newCDPSession(page)
@@ -113,15 +126,21 @@ export async function addFaceId(page: Page) {
  */
 export const formClosed = (page: Page) => expect(page.getByRole('dialog')).toHaveCount(0)
 
-/** Saves an expense in "Makan & Minum" from the first wallet, dated today unless said otherwise. */
-export async function spend(page: Page, amount: number, date?: string) {
-  await page.goto('/?add=expense')
-  await button(page, 'Makan & Minum').click()
+/** From the grid of categories to a saved transaction with this note, dated today unless said otherwise. */
+export async function record(page: Page, category: string, amount: number, note: string, date?: string) {
+  await button(page, category).click()
   await typeAmount(page, amount)
   await page.getByRole('button', { name: /Lanjut/ }).click()
   if (date) await page.getByRole('dialog').locator('input[type="date"]').fill(date)
+  await page.getByRole('textbox', { name: 'Catatan' }).fill(note)
   await page.getByRole('button', { name: /Simpan/ }).click()
   await formClosed(page)
+}
+
+/** Saves the expense "Makan siang" in "Makan & Minum" from the first wallet, dated today unless said otherwise. */
+export async function spend(page: Page, amount: number, date?: string) {
+  await page.goto('/?add=expense')
+  await record(page, 'Makan & Minum', amount, 'Makan siang', date)
 }
 
 /** Adds a bank wallet and ends on its page; returns that page's address. */

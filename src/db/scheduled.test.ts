@@ -2,14 +2,14 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computeBalances, totalBalance } from '../lib/balance'
 import { eachDay } from '../lib/dates'
-import { filterTransactions, groupByDay } from '../lib/filter'
+import { compareNewestFirst, filterTransactions, groupByDay } from '../lib/filter'
 import { monthPeriodOf } from '../lib/period'
 import { summarizeRange } from '../lib/periodSummary'
 import { cumulativeExpense, expenseByCategory, flowTotals, sumFlows } from '../lib/stats'
 import { budgetsWithSpend, checkBudgets } from './budgets'
 import { db } from './schema'
 import { CASH_WALLET_ID, ensureSeeded } from './seed'
-import { compareNewestFirst, saveTransaction, type TransactionDraft } from './transactions'
+import { saveTransaction, type TransactionDraft } from './transactions'
 import { TOTAL_BUDGET_ID } from './types'
 
 // Only the date is faked: IndexedDB needs its timers.
@@ -17,7 +17,7 @@ const setNow = (moment: string) => vi.setSystemTime(new Date(moment))
 
 const period = monthPeriodOf('2026-10-19', 1)
 const save = (draft: Partial<TransactionDraft>) =>
-  saveTransaction({ type: 'expense', amount: 0, categoryId: 'cat-food', walletId: CASH_WALLET_ID, date: '2026-10-19', time: '12:00', note: '', ...draft })
+  saveTransaction({ type: 'expense', amount: 0, categoryId: 'cat-food', walletId: CASH_WALLET_ID, date: '2026-10-19', time: '12:00', note: 'Makan siang', ...draft })
 const budget = (id: string, categoryId: string, amount: number) =>
   db.budgets.add({ id, categoryId, period: period.key, amount, autoRepeat: true, alerted80: false, alerted100: false })
 

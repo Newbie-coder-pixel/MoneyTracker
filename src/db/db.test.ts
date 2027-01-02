@@ -9,8 +9,8 @@ import { processRecurring, saveRecurring, setRecurringPaused, type RecurringDraf
 import { db } from './schema'
 import { CASH_WALLET_ID, ensureSeeded } from './seed'
 import { setSetting } from './settings'
-import { deleteTransaction, duplicateTransaction, restoreTransactions, saveTransaction } from './transactions'
-import { ADMIN_FEE_CATEGORY_ID, TOTAL_BUDGET_ID, type Recurring, type Transaction } from './types'
+import { deleteTransaction, restoreTransactions, saveTransaction } from './transactions'
+import { ADMIN_FEE_CATEGORY_ID, TOTAL_BUDGET_ID, type Recurring } from './types'
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
@@ -18,7 +18,7 @@ beforeEach(async () => {
 })
 
 const expense = (amount: number, date = todayKey()) =>
-  saveTransaction({ type: 'expense', amount, categoryId: 'cat-food', walletId: CASH_WALLET_ID, date, time: '12:00', note: '' })
+  saveTransaction({ type: 'expense', amount, categoryId: 'cat-food', walletId: CASH_WALLET_ID, date, time: '12:00', note: 'Makan siang' })
 
 describe('seed', () => {
   it('is idempotent', async () => {
@@ -231,15 +231,6 @@ describe('recurring catch-up (acceptance: app unopened for 3 months)', () => {
   })
 })
 
-describe('duplicateTransaction', () => {
-  it('copies a transaction without a note, which an old backup can have', async () => {
-    const { note: _, ...bare } = (await db.transactions.get((await expense(5_000)).id))!
-    await db.transactions.put({ ...bare, id: 'bare' } as Transaction)
-    const copy = await duplicateTransaction('bare')
-    expect(await db.transactions.get(copy!.id)).toMatchObject({ amount: 5_000, note: '' })
-  })
-})
-
 describe('dates and intervals a form can save (FR-1.8, FR-3.2, FR-7.2)', () => {
   const schedule: RecurringDraft = {
     name: 'Kos',
@@ -303,7 +294,7 @@ describe('wallet rules (FR-3.8)', () => {
     await addWallet('gopay', 50_000)
     expect(await archiveBlocker('gopay')).toMatch('Rp 0')
     expect(await canDeleteWallet('gopay')).toBe(true)
-    await saveTransaction({ type: 'expense', amount: 50_000, categoryId: 'cat-food', walletId: 'gopay', date: todayKey(), time: '10:00', note: '' })
+    await saveTransaction({ type: 'expense', amount: 50_000, categoryId: 'cat-food', walletId: 'gopay', date: todayKey(), time: '10:00', note: 'Makan siang' })
     expect(await archiveBlocker('gopay')).toBeNull()
     expect(await canDeleteWallet('gopay')).toBe(false)
   })
@@ -335,7 +326,7 @@ describe('wallet rules (FR-3.8)', () => {
   it('blocks archiving a credit card with debt', async () => {
     const { archiveBlocker } = await import('./wallets')
     await db.wallets.add({ ...(await db.wallets.get(CASH_WALLET_ID))!, id: 'cc', type: 'credit' })
-    await saveTransaction({ type: 'expense', amount: 10, categoryId: 'cat-food', walletId: 'cc', date: todayKey(), time: '10:00', note: '' })
+    await saveTransaction({ type: 'expense', amount: 10, categoryId: 'cat-food', walletId: 'cc', date: todayKey(), time: '10:00', note: 'Makan siang' })
     expect(await archiveBlocker('cc')).toMatch('utang')
   })
 })

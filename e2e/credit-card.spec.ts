@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { onboard, typeAmount } from './helpers.ts'
+import { onboard, record, typeAmount } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 /** Moves the clock on and lets the open app notice, as when a phone is picked up again. */
@@ -38,11 +38,7 @@ test('an overdue card bill stays in sight, is carried over to the next statement
 
   // A purchase before the next statement, which then holds both parts.
   await page.getByRole('button', { name: 'Catat' }).click()
-  await page.getByRole('button', { name: 'Kesehatan', exact: true }).click()
-  await typeAmount(page, 200_000)
-  await page.getByRole('button', { name: /Lanjut/ }).click()
-  await page.getByRole('button', { name: /Simpan/ }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await record(page, 'Kesehatan', 200_000, 'Obat')
   await openAgainOn(page, '2026-12-26')
   const main = page.getByRole('main')
   await expect(main).toContainText('Tagihan periode terakhirRp 1.200.000')

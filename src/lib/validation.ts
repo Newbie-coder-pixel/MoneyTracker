@@ -1,4 +1,4 @@
-import type { DateKey, Recurring, TransactionType, Wallet } from '../db/types'
+import type { DateKey, Recurring, Transaction, TransactionType, Wallet } from '../db/types'
 import { t } from '../i18n'
 import { isDateKey, parseDateKey } from './dates'
 import { formatNumber, formatRupiah, MAX_AMOUNT } from './money'
@@ -22,6 +22,8 @@ export const MAX_DATE: DateKey = '2100-12-31'
 
 /** Input the user can correct; its message is shown on the form. */
 export class ValidationError extends Error {}
+/** The one that the form shows at the note field, where the suggestions are. */
+export class NoteMissingError extends ValidationError {}
 
 /** What is wrong when one of these amounts from a form is not one (NaN, see `parseAmount`), or null. One that isn't there is fine. */
 export const amountProblem = (...amounts: (number | undefined)[]): string | null => (amounts.some(Number.isNaN) ? t().validation.amountWhole(formatNumber(25_000)) : null)
@@ -74,6 +76,15 @@ export function validateTransaction(input: TransactionInput): string | null {
   if ((input.note ?? '').length > NOTE_MAX) return m.noteMax(NOTE_MAX)
   return dateProblem(input.date)
 }
+
+/** What the user records as one of these says what it was for (FR-1.11). A transfer only may, and an adjustment gets its note from the app. */
+export const needsNote = (type: TransactionType): boolean => type === 'expense' || type === 'income' || type === 'refund'
+
+/**
+ * What is wrong when it says nothing, or null; spaces are nothing. Not in `validateTransaction`,
+ * because that is for schedules too, and one of those without a note gives its name.
+ */
+export const noteProblem = ({ type, note }: Pick<Transaction, 'type' | 'note'>): string | null => (needsNote(type) && !note.trim() ? t().validation.noteRequired : null)
 
 /** The wallets something is recorded in. */
 export interface WalletUse {

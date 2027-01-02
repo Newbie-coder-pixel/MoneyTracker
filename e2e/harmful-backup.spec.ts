@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { button, main, onboard, pickFile, putRows, type Data } from './helpers.ts'
+import { button, main, onboard, pickFile, putRows, watchProcessor, type Data } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 // Files that nobody's app has made: each has something in it that used to lock the phone or keep
@@ -30,20 +30,15 @@ const LONG = 'aא'.repeat(100_000)
 
 const expectBeranda = (page: Page, timeout?: number) => expect(page.getByRole('heading', { name: 'Transaksi terakhir' })).toBeVisible({ timeout })
 
-/**
- * What opening the app costs the processor: the least of three times. The clock would count what
- * else the computer is doing as well, and a busy one would fail a test although nothing is wrong.
- */
+/** What opening the app costs the processor: the least of three times. */
 async function startCost(page: Page): Promise<number> {
   const costs: number[] = []
   for (let i = 0; i < 3; i++) {
-    const browser = await page.context().newCDPSession(page)
-    await browser.send('Performance.enable', { timeDomain: 'threadTicks' })
+    const { busy, stop } = await watchProcessor(page)
     await page.reload()
     await expectBeranda(page, 30_000)
-    const { metrics } = await browser.send('Performance.getMetrics')
-    costs.push(metrics.find(({ name }) => name === 'TaskDuration')!.value)
-    await browser.detach()
+    costs.push(await busy())
+    await stop()
   }
   return Math.min(...costs)
 }

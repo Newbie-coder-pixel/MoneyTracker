@@ -1,4 +1,4 @@
-import { onboard } from './helpers.ts'
+import { button, formClosed, main, onboard, typeAmount } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 test('switching the language in Pengaturan changes the whole app and survives a reload', async ({ page }) => {
@@ -34,7 +34,7 @@ test('switching the language in Pengaturan changes the whole app and survives a 
   await expect(page.getByRole('button', { name: 'Makan & Minum', exact: true })).toBeVisible()
 })
 
-test('onboarding can be done in English from the first screen', async ({ page }) => {
+test('onboarding can be done in English from the first screen, and so can the first expense', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('radio', { name: 'English' }).click()
   await page.getByRole('button', { name: /Start/ }).click()
@@ -45,4 +45,17 @@ test('onboarding can be done in English from the first screen', async ({ page })
   await page.getByRole('button', { name: /Continue to reminders/ }).click()
   await page.getByRole('button', { name: /Skip/ }).click()
   await expect(page.getByText('Recent transactions')).toBeVisible()
+
+  await button(page, 'Expense').click()
+  await button(page, 'Food & Drinks').click()
+  await typeAmount(page, 25_000)
+  await button(page, 'Next').click()
+  await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveAttribute('placeholder', 'Required')
+  await button(page, 'Save').click()
+  await expect(page.getByRole('alert')).toHaveText('Add a note first.')
+  await expect(page.getByRole('group', { name: 'Note suggestions' }).getByRole('button')).toHaveText(['Breakfast', 'Lunch', 'Dinner', 'Coffee', 'Snacks'])
+  await button(page, 'Lunch').click()
+  await button(page, 'Save').click()
+  await formClosed(page)
+  await expect(main(page).getByRole('button', { name: /^Lunch/ })).toBeVisible()
 })

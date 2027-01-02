@@ -241,6 +241,9 @@ export const id = {
     date: 'Tanggal',
     hour: 'Jam',
     note: 'Catatan',
+    /** In the empty field; a transfer has `common.optional` there. */
+    notePlaceholder: 'Wajib diisi',
+    noteSuggestions: 'Saran catatan',
     negativeWarning: (wallet: string, amount: string) => `Saldo ${wallet} akan menjadi ${amount}`,
     archivedWarning: (wallet: string, amount: string) => `Dompet ${wallet} sudah diarsipkan, tapi saldonya akan menjadi ${amount}, bukan Rp 0.`,
     /** Follows `deleted` in the toast. */
@@ -265,6 +268,7 @@ export const id = {
     chooseToWallet: 'Pilih dompet tujuan',
     sameWallet: 'Dompet asal dan tujuan harus berbeda',
     noteMax: (n: number) => `Catatan maksimal ${n} karakter`,
+    noteRequired: 'Isi catatannya dulu.',
     dateYear: (from: number, to: number) => `Tahun pada tanggal harus antara ${from} dan ${to}.`,
     wholeInterval: (max: number) => `Isi "Setiap" dengan angka bulat dari 1 sampai ${max}, tanpa koma atau titik.`,
     wholeTimes: (max: number) => `Isi jumlah kalinya dengan angka bulat dari 1 sampai ${max}, tanpa koma atau titik.`,
@@ -1049,6 +1053,30 @@ export const id = {
     settingsDesc: 'Tanggal gajian, tema, bahasa, PIN',
     localOnly: 'Semua data tersimpan di HP ini, tanpa akun.',
     version: (v: string) => `Money Tracker · versi ${v}`,
+  },
+
+  /**
+   * What the note field suggests for the default categories, besides the user's own notes (FR-1.11):
+   * at most six each, all except "Lainnya". A tapped one is stored as it is here.
+   */
+  suggestedNotes: {
+    'cat-food': ['Sarapan', 'Makan siang', 'Makan malam', 'Kopi', 'Camilan'],
+    'cat-transport': ['Bensin', 'Isi e-money', 'Ojek online', 'Parkir', 'Servis kendaraan', 'Angkutan umum'],
+    'cat-groceries': ['Sembako', 'Sayur & buah', 'Air galon', 'Gas', 'Sabun & deterjen'],
+    'cat-housing': ['Bayar kos', 'Listrik', 'Iuran warga', 'Perbaikan rumah', 'Perabot', 'Kebersihan'],
+    'cat-bills': ['Listrik', 'Air', 'Gas', 'Iuran sampah', 'Langganan aplikasi'],
+    'cat-phone': ['Pulsa', 'Paket data', 'WiFi rumah', 'Tagihan pascabayar'],
+    'cat-fun': ['Bioskop', 'Streaming film', 'Streaming musik', 'Game', 'Liburan'],
+    'cat-health': ['Obat', 'Dokter', 'Vitamin', 'BPJS', 'Gym'],
+    'cat-education': ['Buku', 'Kursus', 'Uang sekolah', 'Alat tulis', 'Fotokopi'],
+    'cat-care': ['Potong rambut', 'Skincare', 'Baju', 'Sepatu', 'Laundry'],
+    'cat-social': ['Kado', 'Kondangan', 'Sedekah', 'Traktir teman', 'Kirim ke keluarga'],
+    'cat-debt': ['Cicilan HP', 'Cicilan motor', 'KPR', 'Paylater', 'Bayar utang'],
+    'cat-admin-fee': ['Admin bulanan', 'Biaya transfer', 'Biaya tarik tunai', 'Biaya top up'],
+    'cat-salary': ['Gaji bulanan', 'Lembur', 'Tunjangan'],
+    'cat-bonus': ['THR', 'Bonus tahunan', 'Komisi', 'Insentif'],
+    'cat-freelance': ['Bayaran proyek', 'Hasil jualan', 'Uang muka', 'Pelunasan'],
+    'cat-gift-income': ['Angpao', 'Hadiah ulang tahun', 'Dari keluarga', 'Menang undian'],
   },
 
   /** Names of the seeded rows (fixed ids). Renamed to the chosen language while still unchanged. */

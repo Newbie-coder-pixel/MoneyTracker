@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_AMOUNT } from './money'
-import { amountProblem, dateProblem, MAX_INTERVAL, MAX_TIMES, NOTE_MAX, parseWhole, scheduleProblem, validateTransaction } from './validation'
+import { amountProblem, dateProblem, MAX_INTERVAL, MAX_TIMES, needsNote, NOTE_MAX, noteProblem, parseWhole, scheduleProblem, validateTransaction } from './validation'
 
 describe('validateTransaction (FR-1.2, FR-1.8)', () => {
   const expense = { type: 'expense' as const, amount: 25_000, categoryId: 'c', walletId: 'w' }
@@ -44,6 +44,24 @@ describe('validateTransaction (FR-1.2, FR-1.8)', () => {
   it('caps the note length', () => {
     expect(validateTransaction({ ...expense, note: 'x'.repeat(NOTE_MAX) })).toBeNull()
     expect(validateTransaction({ ...expense, note: 'x'.repeat(NOTE_MAX + 1) })).toContain(`${NOTE_MAX}`)
+  })
+})
+
+describe('noteProblem (FR-1.11)', () => {
+  it('needs a note for expense, income and refund, and more than spaces', () => {
+    for (const type of ['expense', 'income', 'refund'] as const) {
+      expect(needsNote(type)).toBe(true)
+      for (const note of ['', '   ', '\n\u00a0']) expect(noteProblem({ type, note })).toBe('Isi catatannya dulu.')
+      expect(noteProblem({ type, note: ' Kopi ' })).toBeNull()
+    }
+  })
+
+  it('lets a transfer and an adjustment go without', () => {
+    for (const type of ['transfer', 'adjustment'] as const) expect([needsNote(type), noteProblem({ type, note: '' })]).toEqual([false, null])
+  })
+
+  it('is not in the check that schedules use as well: one without a note gets its name', () => {
+    expect(validateTransaction({ type: 'expense', amount: 1, categoryId: 'c', walletId: 'w', note: '' })).toBeNull()
   })
 })
 

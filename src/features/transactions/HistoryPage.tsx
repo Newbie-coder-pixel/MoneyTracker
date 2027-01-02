@@ -7,20 +7,19 @@ import { AsyncButton } from '../../components/AsyncButton'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorNote } from '../../components/ErrorNote'
 import { PageLoading } from '../../components/PageLoading'
-import { AmountProblem, DateInput, inputClass } from '../../components/Pickers'
+import { DateInput, FieldProblem, inputClass } from '../../components/Pickers'
 import { Sheet } from '../../components/Sheet'
 import { useAmountText } from '../../components/useAmountText'
 import { useCategories, useCategoryMap, useWalletMap, useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { setPeriodStart } from '../../db/payday'
 import { useSettings } from '../../db/settings'
-import { compareNewestFirst } from '../../db/transactions'
 import type { TransactionType } from '../../db/types'
 import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
 import { eachDay, formatDayLong, formatDayShort } from '../../lib/dates'
-import { advancedFilterCount, filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, narrowedBy, type TxFilter } from '../../lib/filter'
+import { advancedFilterCount, compareNewestFirst, filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, narrowedBy, type TxFilter } from '../../lib/filter'
 import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, scheduledStart, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { summarizeRange, type RangeSummary } from '../../lib/periodSummary'
 import { amountProblem, dateProblem } from '../../lib/validation'
@@ -509,7 +508,7 @@ function LimitField({ label, value, onChange, placeholder, className }: { label:
     <label className="label-caps">
       {label}
       <input placeholder={placeholder} {...input} className={className} />
-      <AmountProblem id={problemId}>{problem}</AmountProblem>
+      <FieldProblem id={problemId}>{problem}</FieldProblem>
     </label>
   )
 }

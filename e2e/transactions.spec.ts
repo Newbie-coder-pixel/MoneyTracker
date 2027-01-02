@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { addWallet, formClosed, onboard, typeAmount } from './helpers.ts'
+import { addWallet, button, formClosed, onboard, record, typeAmount } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 test('an expense in a new "Lainnya" category lowers the balance and survives a reload', async ({ page }) => {
@@ -14,6 +14,7 @@ test('an expense in a new "Lainnya" category lowers the balance and survives a r
   await typeAmount(page, 20_000)
   await page.getByRole('button', { name: /Lanjut/ }).click()
   await expect(page.getByText('Kopi')).toBeVisible()
+  await page.getByRole('textbox', { name: 'Catatan' }).fill('Latte')
   await page.getByRole('button', { name: /Simpan/ }).click()
   await formClosed(page)
 
@@ -41,11 +42,7 @@ test('a typed name that already exists reuses that category', async ({ page }) =
 test('deleting a transaction can be undone', async ({ page }) => {
   await onboard(page, 100_000)
   await page.getByRole('button', { name: 'Pengeluaran' }).click()
-  await page.getByRole('button', { name: 'Kesehatan' }).click()
-  await typeAmount(page, 30_000)
-  await page.getByRole('button', { name: /Lanjut/ }).click()
-  await page.getByRole('button', { name: /Simpan/ }).click()
-  await formClosed(page)
+  await record(page, 'Kesehatan', 30_000, 'Obat')
   await expect(page.getByText('Rp 70.000').first()).toBeVisible()
 
   await page.getByText('Kesehatan').click()
@@ -70,6 +67,7 @@ test('a date before the opening balance warns that the balance will not change',
   await expect(warning).toBeVisible()
 
   // And that is what happens: it counts as spending, the balance stays.
+  await button(page, 'Obat').click()
   await page.getByRole('button', { name: /Simpan/ }).click()
   await formClosed(page)
   const main = page.getByRole('main')
@@ -77,12 +75,13 @@ test('a date before the opening balance warns that the balance will not change',
   await expect(main).toContainText('CashRp 500.000')
 })
 
-async function add(page: Page, kind: 'Pemasukan' | 'Pengeluaran' | 'Transfer', category: string | null, amount: number) {
+async function add(page: Page, kind: 'Pemasukan' | 'Pengeluaran' | 'Transfer', category: string | null, amount: number, note?: string) {
   await page.goto('/')
   await page.getByRole('main').getByRole('button', { name: kind, exact: true }).click()
   if (category) await page.getByRole('button', { name: category, exact: true }).click()
   await typeAmount(page, amount)
   await page.getByRole('button', { name: /Lanjut/ }).click()
+  if (note) await button(page, note).click()
   await page.getByRole('dialog').getByRole('button', { name: category ? 'Simpan' : 'Transfer', exact: true }).last().click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 }
@@ -90,8 +89,8 @@ async function add(page: Page, kind: 'Pemasukan' | 'Pengeluaran' | 'Transfer', c
 test('an edit warns with the balance it really leaves, and names every wallet that goes below 0', async ({ page }) => {
   await onboard(page, 100_000)
   await addWallet(page, 'BCA', 0)
-  await add(page, 'Pemasukan', 'Gaji', 500_000)
-  await add(page, 'Pengeluaran', 'Kesehatan', 550_000) // Cash is at Rp 50.000 now
+  await add(page, 'Pemasukan', 'Gaji', 500_000, 'Gaji bulanan')
+  await add(page, 'Pengeluaran', 'Kesehatan', 550_000, 'Obat') // Cash is at Rp 50.000 now
   const main = page.getByRole('main')
   const sheet = page.getByRole('dialog')
   const warnings = sheet.getByText(/akan menjadi/)

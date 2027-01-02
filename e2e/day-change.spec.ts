@@ -86,6 +86,7 @@ test('midnight does not touch a transaction being filled in, but an empty one ge
   await expect(page.getByRole('dialog').getByText('Rp 25.000')).toBeVisible()
   await page.getByRole('button', { name: /Lanjut/ }).click()
   await expect(page.getByText('Kemarin', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Obat', exact: true }).click()
   await page.getByRole('button', { name: /Simpan/ }).click()
   await formClosed(page)
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { formClosed, onboard, typeAmount } from './helpers.ts'
+import { formClosed, onboard, record } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 // Rp 100.000 is spent today, 3 December, and Rp 250.000 is dated tomorrow. Until then that
@@ -8,12 +8,7 @@ import { expect, test } from './test.ts'
 
 async function addExpense(page: Page, amount: number, date?: string) {
   await page.getByRole('button', { name: 'Pengeluaran' }).click()
-  await page.getByRole('button', { name: 'Kesehatan', exact: true }).click()
-  await typeAmount(page, amount)
-  await page.getByRole('button', { name: /Lanjut/ }).click()
-  if (date) await page.getByLabel('Tanggal').fill(date)
-  await page.getByRole('button', { name: /Simpan/ }).click()
-  await formClosed(page)
+  await record(page, 'Kesehatan', amount, 'Obat', date)
 }
 
 async function setTotalBudget(page: Page, amount: number) {

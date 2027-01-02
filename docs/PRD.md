@@ -27,7 +27,7 @@ Aplikasi ini adalah pencatat keuangan pribadi berbentuk PWA (Progressive Web App
 - **Offline-first.** Semua fitur berjalan tanpa internet; data di IndexedDB perangkat.
 - **Mobile-first.** Dirancang untuk layar HP satu tangan, tombol tambah transaksi selalu terjangkau jempol.
 - **Bahasa Indonesia dan Rupiah** sebagai default, format angka `Rp 25.000`.
-- **Sedikit ketukan.** Nilai default cerdas: tanggal hari ini, metode bayar terakhir, kategori yang paling sering dipakai.
+- **Sedikit ketukan.** Nilai default cerdas: tanggal hari ini, metode bayar terakhir, kategori yang paling sering dipakai, dan saran catatan yang tinggal diketuk.
 
 ## 2. Ruang lingkup
 
@@ -61,7 +61,7 @@ Pengguna utama adalah pekerja muda atau fresh graduate di kota besar dengan bany
 
 | ID | Sebagai pengguna, saya ingin… | Supaya… |
 | --- | --- | --- |
-| US-01 | mencatat pengeluaran hanya dengan nominal dan kategori | cepat dan tidak malas mencatat |
+| US-01 | mencatat pengeluaran hanya dengan nominal, kategori, dan satu ketukan untuk catatannya | cepat dan tidak malas mencatat, dan transaksi di kategori yang sama tetap bisa dibedakan |
 | US-02 | memilih metode bayar (Cash, GoPay, BCA, dst.) | saldo tiap dompet akurat |
 | US-03 | mencatat pemasukan seperti gaji dan transfer masuk | saldo total benar |
 | US-04 | mencatat transfer, misal top up GoPay dari BCA | saldo pindah tanpa dihitung sebagai pengeluaran |
@@ -85,12 +85,12 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 ### 4.1 Transaksi
 
 - **FR-1.1** Tiga jenis transaksi: Pengeluaran, Pemasukan, Transfer (antar dompet).
-- **FR-1.2** Form tambah transaksi berisi: jenis, nominal (wajib), kategori (wajib kecuali transfer), dompet asal (wajib), dompet tujuan (transfer saja), tanggal dan jam (default sekarang), catatan (opsional, maks. 140 karakter).
+- **FR-1.2** Form tambah transaksi berisi: jenis, nominal (wajib), kategori (wajib kecuali transfer), dompet asal (wajib), dompet tujuan (transfer saja), tanggal dan jam (default sekarang), catatan (wajib kecuali transfer, maks. 140 karakter; FR-1.11).
 - **FR-1.3** Input nominal memakai keypad angka besar di layar, otomatis diformat `Rp 25.000` saat mengetik, mendukung tombol cepat `000`.
 - **FR-1.4** Nilai default: dompet terakhir dipakai, kategori ditampilkan urut dari yang paling sering dipakai 30 hari terakhir.
 - **FR-1.5** Transfer mengurangi saldo dompet asal dan menambah dompet tujuan, tidak dihitung sebagai pengeluaran atau pemasukan di chart. Biaya admin transfer (opsional) dicatat sebagai pengeluaran kategori "Biaya Admin".
 - **FR-1.6** Edit dan hapus transaksi. Hapus menampilkan toast "Transaksi dihapus" dengan tombol Urungkan selama 5 detik. Bila akibatnya saldo dompet yang diarsipkan bukan Rp 0, toast itu juga menyebut dompet dan saldonya (FR-3.8).
-- **FR-1.7** Tombol Duplikat untuk mengulang transaksi yang sama hari ini. Bila dompetnya (asal atau tujuan) sudah diarsipkan, duplikat ditolak dengan pesan yang menyebut dompet itu.
+- **FR-1.7** Tombol Duplikat untuk mengulang transaksi yang sama hari ini, persis seperti yang tersimpan. Bila dompetnya (asal atau tujuan) sudah diarsipkan, duplikat ditolak dengan pesan yang menyebut dompet itu. Hanya untuk transaksi lama yang belum punya catatan, padahal wajib (FR-1.11), salinannya memakai catatan yang diisi di form; transaksi aslinya tidak berubah.
 - **FR-1.8** Validasi: nominal > 0 dan maksimum Rp 999.999.999.999; dompet asal ≠ tujuan pada transfer. Tahun pada tanggal di semua form harus antara 2000 dan 2100, sehingga tahun yang salah ketik (misalnya 0202) ditolak.
   - Kolom nominal menerima angka yang diketik maupun ditempel, dalam kedua bahasa: "25000", "25.000", "25,000", dan "Rp 25.000" semuanya 25.000. Desimal hanya diterima bila semuanya nol, karena bank menulis "Rp 25.000,00".
   - Desimal lain, misalnya "25.000,50" atau "0,500", dan teks yang bukan nominal tetap tampil seperti yang ditulis dan ditolak dengan pesan. Selain berhenti di batas maksimum, nominal tidak pernah dibulatkan atau diubah diam-diam.
@@ -98,6 +98,15 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 
 * **FR-1.9 Refund:** uang kembali (pembatalan pesanan, retur) dicatat sebagai jenis Refund yang wajib memilih kategori pengeluaran asal. Refund mengurangi pengeluaran kategori itu di chart dan budget, bukan menambah pemasukan. Refund menambah saldo dompet tujuannya.
 * **FR-1.10 Transaksi terjadwal:** transaksi bertanggal setelah hari ini boleh disimpan dan tampil di daftar dengan label "Terjadwal", tetapi belum dihitung di saldo, pengeluaran, chart, dan budget sampai tanggalnya tiba. Aturan ini ada di fungsi hitung bersama, sehingga angka Beranda, Riwayat, Statistik, dan Budget selalu sama.
+* **FR-1.11 Catatan wajib dengan saran:** pengeluaran, pemasukan, dan refund yang ditambah, diedit, atau diduplikat harus punya catatan, supaya transaksi di kategori yang sama bisa dibedakan. Spasi saja tidak dihitung. Transfer tetap opsional. Penyesuaian saldo, biaya admin transfer, dan transaksi dari jadwal mendapat catatannya dari aplikasi; jadwal tanpa catatan memakai namanya.
+  - **Saran** untuk kategori yang dipilih tampil tepat di bawah kolomnya, paling banyak 6 dan masing-masing setinggi minimal 44 px. Urutannya: catatan sendiri yang dipakai minimal dua kali dalam 90 hari terakhir (yang paling sering, lalu yang terbaru), saran bawaan, lalu catatan sendiri lainnya dari yang terbaru. Teks yang hanya berbeda huruf besar atau spasi dihitung satu. Catatan yang ditulis aplikasi tidak ikut.
+  - **Saran bawaan** ada untuk semua kategori default kecuali "Lainnya", dalam kedua bahasa, misalnya Sarapan, Makan siang, Makan malam, Kopi, dan Camilan untuk Makan & Minum. Kategori buatan sendiri hanya menampilkan catatan sendiri; selama belum ada, tidak ada saran.
+  - **Ketukan** mengisi catatan sebagai teks biasa dan tidak membuka keyboard; ketukan lagi pada saran yang sama mengosongkannya. Catatan yang terakhir diketuk, atau yang sudah tersimpan, selalu termasuk yang tampil.
+  - **Selama mengetik,** yang tampil adalah saran yang berisi teks itu, dicari di semua catatan kategori tersebut. Setelah ketukan, setelah kolomnya ditinggalkan, dan saat transaksi yang sudah punya catatan dibuka, daftar semula yang tampil. Ketikan boleh menambah baris pada daftarnya, tetapi baris itu baru hilang setelah ada saran yang diketuk, sehingga satu ketukan pada saran atau Simpan selalu cukup. Teks lain selalu boleh diketik.
+  - **Tanpa catatan** tombol Simpan tetap bisa diketuk: pesannya muncul di kolom catatan, dan kolom itu digeser ke tempat yang terlihat. Ini diperiksa sebelum kategori baru dari "Lainnya" dibuat, jadi tidak ada kategori kosong yang tertinggal.
+  - **Mengganti kategori, jenis, atau pilihan refund** mempertahankan catatan yang diketik atau yang sudah tersimpan, dan mengosongkan yang hanya diketuk dari saran.
+  - **Transaksi lama tanpa catatan** tetap tampil, dipulihkan, digabungkan, diekspor, dihapus, dan diurungkan seperti sebelumnya. Catatannya baru diminta saat perubahannya disimpan atau saat diduplikat.
+  - **Ukuran:** di layar 390 × 844, Simpan terlihat tanpa menggeser dengan 6 saran dan tanpa peringatan. Saat keyboard terbuka, kolom catatan dan baris saran pertama terlihat.
 
 ### 4.2 Kategori
 
@@ -372,7 +381,8 @@ Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, 
 │        Rp 25.000            │
 │ Kategori: 🍜🛵🛒🏠📱 …        │  ← urut paling sering dipakai
 │ Dompet: [Cash ▾]  Hari ini ▾│
-│ Catatan (opsional)          │
+│ Catatan: Wajib diisi        │
+│ [Sarapan] [Makan siang] …   │  ← saran untuk kategori itu (FR-1.11)
 │ ┌───┬───┬───┐               │
 │ │ 1 │ 2 │ 3 │               │
 │ │ 4 │ 5 │ 6 │               │
@@ -385,12 +395,13 @@ Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, 
 
 ### 5.3 Alur utama
 
-**Mencatat pengeluaran (target < 10 detik, 3 ketukan + angka):**
+**Mencatat pengeluaran (target < 10 detik, 5 ketukan + angka):**
 
 1. Ketuk (+).
-2. Ketik nominal di keypad.
-3. Ketuk ikon kategori.
-4. Ketuk Simpan → toast "Tersimpan", sheet tertutup, beranda ter-update, cek budget berjalan.
+2. Ketuk ikon kategori.
+3. Ketik nominal di keypad, lalu ketuk Lanjut.
+4. Ketuk satu saran catatan, atau ketik sendiri (FR-1.11).
+5. Ketuk Simpan → toast "Tersimpan", sheet tertutup, beranda ter-update, cek budget berjalan.
 
 **Pertama kali membuka aplikasi:**
 
@@ -520,7 +531,7 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 
 ### 8.1 Kriteria penerimaan utama
 
-- [ ] Pengeluaran bisa dicatat dalam ≤ 4 ketukan plus angka, dan langsung mengubah saldo, beranda, dan chart.
+- [ ] Pengeluaran bisa dicatat dalam ≤ 5 ketukan plus angka, termasuk catatannya, dan langsung mengubah saldo, beranda, dan chart.
 - [ ] Transfer GoPay ← BCA Rp 100.000 mengurangi BCA, menambah GoPay, dan tidak muncul di chart pengeluaran.
 - [ ] Chart mingguan menampilkan Senin–Minggu dengan total yang sama dengan jumlah riwayat minggu itu.
 - [ ] Chart bulanan mengikuti tanggal mulai bulan di pengaturan (uji dengan N = 25).
@@ -581,6 +592,10 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Setelah "Kembali", dan setelah pertanyaan tentang perubahan yang belum disimpan, layar ada di posisi semula; layar yang dibuka dari bottom bar atau tautan mulai dari atas.
 * [ ] Jadwal yang menunggu karena tanggal HP pernah di depan menyebutkannya, dan setelah satu ketukan mencatat lagi mulai hari ini tanpa duplikat.
 * [ ] Budget dan limit kartu yang terpakai kurang dari 1% tampil sebagai "<1%", bukan "0%".
+* [ ] Pengeluaran, pemasukan, dan refund tanpa catatan, atau hanya dengan spasi, tidak tersimpan. Pesannya ada di kolom catatan, dan "Lainnya" tidak meninggalkan kategori kosong.
+* [ ] Transaksi tanpa catatan dari backup lama pulih, dihapus, dan diurungkan tanpa perubahan, dan baru meminta catatan saat diedit atau diduplikat.
+* [ ] Di iPhone, dengan keyboard terbuka, kolom catatan dan baris saran pertama terlihat. Satu ketukan pada saran mengisinya dan menutup keyboard, dan satu ketukan pada Simpan menyimpan.
+* [ ] Saran catatan tetap lancar dengan 15.000 transaksi.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 

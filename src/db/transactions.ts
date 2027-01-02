@@ -1,7 +1,7 @@
 import { toTimeKey, todayKey } from '../lib/dates'
 import { t } from '../i18n'
 import { storedNote } from '../lib/systemNotes'
-import { amountProblem, validateTransaction, ValidationError } from '../lib/validation'
+import { amountProblem, NoteMissingError, noteProblem, validateTransaction, ValidationError } from '../lib/validation'
 import { checkBudgets, type BudgetAlert } from './budgets'
 import { emitManualTransactionSaved, emitTransactionsChanged } from './events'
 import { newId } from './ids'
@@ -35,6 +35,8 @@ export interface SaveResult {
 export async function saveTransaction(draft: TransactionDraft, existingId?: string): Promise<SaveResult> {
   const error = validateTransaction(draft) ?? amountProblem(draft.adminFee) ?? (existingId ? null : await walletBlocker(draft))
   if (error) throw new ValidationError(error)
+  const noteMissing = noteProblem(draft)
+  if (noteMissing) throw new NoteMissingError(noteMissing)
 
   const now = Date.now()
   const id = existingId ?? newId()
@@ -107,12 +109,17 @@ export async function restoreTransactions(rows: Transaction[]): Promise<void> {
   await checkBudgets(rows.map((tx) => tx.date))
 }
 
-/** Same transaction again, today at the current time (FR-1.7). Rejects with a ValidationError when its wallet is archived. */
-export async function duplicateTransaction(id: string): Promise<SaveResult | null> {
+/**
+ * Same transaction again, today at the current time (FR-1.7). `note` is only for an old one that
+ * lacks the note it needs now (FR-1.11); any other is copied with the note it has. Rejects with a
+ * ValidationError when its wallet is archived or when there is no note at all.
+ */
+export async function duplicateTransaction(id: string, note: string): Promise<SaveResult | null> {
   const tx = await db.transactions.get(id)
   if (!tx || tx.type === 'adjustment') return null
   const fee = tx.type === 'transfer' ? await db.transactions.where('linkedId').equals(id).first() : undefined
   const now = new Date()
+  const stored = storedNote(tx)
   return saveTransaction({
     type: tx.type,
     amount: tx.amount,
@@ -121,7 +128,7 @@ export async function duplicateTransaction(id: string): Promise<SaveResult | nul
     toWalletId: tx.toWalletId,
     date: todayKey(now),
     time: toTimeKey(now),
-    note: storedNote(tx),
+    note: noteProblem({ type: tx.type, note: stored }) ? note : stored,
     adminFee: fee?.amount,
   })
 }
@@ -142,11 +149,4 @@ export async function createAdjustment(walletId: string, delta: number, note = t
     updatedAt: now.getTime(),
   })
   emitTransactionsChanged()
-}
-
-/** Deterministic order: date, then time, then createdAt — newest first (FR-4.2). */
-export function compareNewestFirst(a: Transaction, b: Transaction): number {
-  if (a.date !== b.date) return a.date < b.date ? 1 : -1
-  if (a.time !== b.time) return a.time < b.time ? 1 : -1
-  return b.createdAt - a.createdAt
 }

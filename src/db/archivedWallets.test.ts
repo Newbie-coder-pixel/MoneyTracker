@@ -154,12 +154,12 @@ describe('a schedule whose wallet is archived (FR-7.3)', () => {
 
 describe('new transactions in an archived wallet', () => {
   it('are refused when duplicating, on either side of a transfer', async () => {
-    const base = { amount: 10_000, date: todayKey(), time: '12:00', note: '' }
+    const base = { amount: 10_000, date: todayKey(), time: '12:00', note: 'Titipan' }
     const expense = await saveTransaction({ ...base, type: 'expense', categoryId: 'cat-food', walletId: 'bca' })
     const transfer = await saveTransaction({ ...base, type: 'transfer', walletId: 'cash', toWalletId: 'bca' })
     await archive('bca')
-    await expect(duplicateTransaction(expense.id)).rejects.toThrow('BCA')
-    await expect(duplicateTransaction(transfer.id)).rejects.toThrow('BCA')
+    await expect(duplicateTransaction(expense.id, '')).rejects.toThrow('BCA')
+    await expect(duplicateTransaction(transfer.id, '')).rejects.toThrow('BCA')
     expect(await db.transactions.count()).toBe(2)
     // An old transaction can still be corrected.
     await saveTransaction({ ...base, type: 'expense', categoryId: 'cat-food', walletId: 'bca', note: 'Makan siang' }, expense.id)
@@ -171,7 +171,7 @@ describe('what a deleted transaction leaves in archived wallets', () => {
   const left = async (rows: Parameters<typeof archivedWithBalance>[0]) => (await archivedWithBalance(rows)).map(({ wallet, balance }) => [wallet.id, balance])
 
   it('is reported per wallet, on both sides of a transfer, until it is undone', async () => {
-    const base = { amount: 10_000, date: todayKey(), time: '12:00', note: '' }
+    const base = { amount: 10_000, date: todayKey(), time: '12:00', note: 'Titipan' }
     await saveTransaction({ ...base, type: 'income', categoryId: 'cat-salary', walletId: 'bca' })
     const { id } = await saveTransaction({ ...base, type: 'transfer', walletId: 'bca', toWalletId: 'gopay' })
     await saveTransaction({ ...base, type: 'expense', categoryId: 'cat-food', walletId: 'gopay' })
@@ -185,7 +185,7 @@ describe('what a deleted transaction leaves in archived wallets', () => {
   })
 
   it('leaves out wallets in use and archived ones it did not touch', async () => {
-    const base = { amount: 10_000, date: todayKey(), time: '12:00', note: '' }
+    const base = { amount: 10_000, date: todayKey(), time: '12:00', note: 'Titipan' }
     const { id } = await saveTransaction({ ...base, type: 'expense', categoryId: 'cat-food', walletId: 'cash' })
     await db.wallets.update('bca', { archived: true, initialBalance: 5_000 })
     expect(await left(await deleteTransaction(id))).toEqual([])

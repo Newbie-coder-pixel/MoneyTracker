@@ -90,8 +90,15 @@ export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName
   })
 }
 
+/** Deterministic order: date, then time, then createdAt — newest first (FR-4.2). */
+export function compareNewestFirst(a: Transaction, b: Transaction): number {
+  if (a.date !== b.date) return a.date < b.date ? 1 : -1
+  if (a.time !== b.time) return a.time < b.time ? 1 : -1
+  return b.createdAt - a.createdAt
+}
+
 /** The order of a ledger, for the files that leave the app (FR-9.3, FR-9.8). */
-export const oldestFirst = (a: Transaction, b: Transaction): number => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.createdAt - b.createdAt
+export const oldestFirst = (a: Transaction, b: Transaction): number => compareNewestFirst(b, a)
 
 export interface DayGroup {
   date: DateKey

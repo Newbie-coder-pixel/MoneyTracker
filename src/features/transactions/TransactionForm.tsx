@@ -1,10 +1,11 @@
 import { ArrowDownUp, ArrowRight, Check, ChevronDown, ChevronLeft, CopyPlus, Repeat, Trash2, Undo2, X } from 'lucide-react'
-import { createElement, useMemo, useState, type ReactNode } from 'react'
+import { createElement, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AmountKeypad } from '../../components/AmountKeypad'
 import { AsyncButton } from '../../components/AsyncButton'
+import { bringIntoView } from '../../components/bringIntoView'
 import { iconFor } from '../../components/icons'
 import { IconBadge } from '../../components/IconBadge'
-import { AmountProblem, ColorPicker, DateInput, IconPicker, inputClass } from '../../components/Pickers'
+import { ColorPicker, DateInput, FieldProblem, IconPicker, inputClass } from '../../components/Pickers'
 import { OptionSheet } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { useAmountText } from '../../components/useAmountText'
@@ -18,10 +19,11 @@ import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { balanceWarnings } from '../../lib/balance'
 import { formatDayShort, formatDayShortYear, formatRelativeDay, toDateKey, toTimeKey } from '../../lib/dates'
 import { addCapped, formatNumber, moneyFor } from '../../lib/money'
+import { noteSuggestions, sameNote, shownSuggestions } from '../../lib/noteSuggestions'
 import { PICKER_COLORS } from '../../lib/palette'
 import { isScheduled } from '../../lib/scheduled'
 import { storedNote } from '../../lib/systemNotes'
-import { NOTE_MAX, ValidationError } from '../../lib/validation'
+import { needsNote, NOTE_MAX, NoteMissingError, noteProblem, ValidationError } from '../../lib/validation'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/useT'
 import { announceBudgetAlerts } from '../budgets/announce'
@@ -40,6 +42,13 @@ type Props = {
   /** Prefilled transfer destination, e.g. paying a credit card. */
   defaultToWalletId?: string
   onDone: () => void
+}
+
+/** What is in the note field, and how it came there. */
+interface NoteEntry {
+  text: string
+  /** The category it was suggested for, when it was tapped instead of typed. */
+  tappedFor?: string
 }
 
 /** Starting icon for a category named after picking "Lainnya"; the user can change it. */
@@ -79,7 +88,9 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   const startedAt = useStartedAt(!existing && !categoryId && amount === 0)
   const [date, setDate] = useDefaulted(toDateKey(startedAt), existing?.date)
   const [time, setTime] = useDefaulted(toTimeKey(startedAt), existing?.time)
-  const [note, setNote] = useState(existing ? storedNote(existing) : '')
+  const [noteEntry, setNoteEntry] = useState<NoteEntry>({ text: existing ? storedNote(existing) : '' })
+  /** How often saving or copying was refused because there is no note; 0 again once there is one. */
+  const [noteRefusals, setNoteRefusals] = useState(0)
   const [adminFee, setAdminFee] = useState(existingFee?.amount ?? 0)
   const fee = useAmountText(adminFee, setAdminFee)
   const [error, setError] = useState<string | null>(null)
@@ -113,6 +124,15 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   const existingNamed = needsNewCategory ? findCategoryByName(categories ?? [], newCategoryName) : undefined
   const newLook = existingNamed && !isOtherCategory(existingNamed) ? existingNamed : { icon: newCategoryIcon, color: newColor }
 
+  // Another category, kind or refund option takes a note away that was only tapped for the old one (FR-1.11).
+  const noteCategoryId = isTransfer ? undefined : needsNewCategory ? existingNamed?.id : categoryId
+  if (noteEntry.tappedFor !== undefined && noteEntry.tappedFor !== noteCategoryId) setNoteEntry({ text: '' })
+  const note = noteEntry.text
+  const changeNote = (entry: NoteEntry) => {
+    setNoteEntry(entry)
+    if (entry.text.trim()) setNoteRefusals(0)
+  }
+
   const switchKind = (next: AddKind) => {
     setKind(next)
     setIsRefund(false)
@@ -121,6 +141,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     setNewCategoryIcon(NEW_CATEGORY_ICON)
     setNewCategoryColor(null)
     setError(null)
+    setNoteRefusals(0)
     setKindOpen(false)
     setOpenList(null)
     // A new entry restarts at the first step of that kind; an edit stays on its summary.
@@ -144,6 +165,13 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     return balanceWarnings(wallets, balances.balances, original, next, today)
   }, [balances, wallets, existing, existingFee, type, amount, walletId, isTransfer, toWalletId, date, adminFee, today])
 
+  /** Says what the user can correct: a missing note at its field, the rest above the button. */
+  const refuse = (e: unknown) => {
+    if (e instanceof NoteMissingError) setNoteRefusals((n) => n + 1)
+    else if (e instanceof ValidationError) setError(e.message)
+    else throw e
+  }
+
   const save = async () => {
     if (saving) return
     setSaving(true)
@@ -151,7 +179,8 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     let finalCategoryId = categoryId
     let createdCategoryId: string | undefined
     try {
-      if (needsNewCategory) {
+      // Only with a note: without one `saveTransaction` refuses below, and an empty category must not be there even for a moment.
+      if (needsNewCategory && !noteProblem({ type, note })) {
         try {
           const result = await findOrCreateCategory(newCategoryName, categoryKind, { icon: newCategoryIcon, color: newColor })
           finalCategoryId = result.id
@@ -171,8 +200,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     } catch (e) {
       // Don't leave an unused category behind when the transaction itself was rejected.
       if (createdCategoryId) await deleteCategory(createdCategoryId).catch(() => {})
-      if (e instanceof ValidationError) setError(e.message)
-      else throw e
+      refuse(e)
     } finally {
       setSaving(false)
     }
@@ -188,14 +216,13 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     if (!existing) return
     setError(null)
     try {
-      const result = await duplicateTransaction(existing.id)
+      const result = await duplicateTransaction(existing.id, note)
       onDone()
       showToast(m.duplicated)
       if (result) announceBudgetAlerts(result.alerts)
     } catch (e) {
-      // Its wallet is archived: say so and stay here.
-      if (e instanceof ValidationError) setError(e.message)
-      else throw e
+      // Its wallet is archived, or it is an old one without a note: say so and stay here.
+      refuse(e)
     }
   }
 
@@ -432,7 +459,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                         <ArrowDownUp className="size-4" aria-hidden="true" /> {m.swapWallets}
                       </button>
                     </div>
-                    <AmountProblem id={fee.problemId}>{fee.problem}</AmountProblem>
+                    <FieldProblem id={fee.problemId}>{fee.problem}</FieldProblem>
                   </>
                 ) : (
                   <>
@@ -478,16 +505,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                   </span>
                 </div>
 
-                <label className={ROW}>
-                  <span className={ROW_LABEL}>{m.note}</span>
-                  <input
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    maxLength={NOTE_MAX}
-                    placeholder={msg.common.optional}
-                    className="min-w-0 flex-1 bg-transparent py-3 outline-none"
-                  />
-                </label>
+                <NoteField required={needsNote(type)} note={note} categoryId={noteCategoryId} transactions={balances?.transactions} refusals={noteRefusals} onChange={changeNote} />
               </div>
 
               {openedLater.map((w) => (
@@ -551,6 +569,119 @@ function SummaryRow({ label, onClick, children }: { label: string; onClick: () =
       <span className="min-w-0 flex-1">{children}</span>
       <span className="text-[13px] font-semibold text-accent">{msg.common.change}</span>
     </button>
+  )
+}
+
+/**
+ * The note, with suggestions to tap right below it (FR-1.11). Typing may need more room for them, but
+ * only a tap on one of them gives it back. If leaving the field did, the tap that ends the typing would
+ * land on something else.
+ */
+function NoteField({
+  required,
+  note,
+  categoryId,
+  transactions,
+  refusals,
+  onChange,
+}: {
+  required: boolean
+  note: string
+  /** Where the suggestions come from; a transfer and a category that is still to be made have none. */
+  categoryId?: string
+  /** All of them, once they are read. */
+  transactions?: Transaction[]
+  /** How often saving or copying was refused because the note is missing. */
+  refusals: number
+  onChange: (entry: NoteEntry) => void
+}) {
+  const msg = useT()
+  const m = msg.transaction
+  const today = useToday()
+  const suggestions = useMemo(() => (transactions && categoryId ? noteSuggestions(transactions, categoryId, today) : []), [transactions, categoryId, today])
+  // Not only where it is required here: Duplikat copies what is stored, and the form may have become a transfer.
+  const problem = refusals > 0 && !note.trim() ? msg.validation.noteRequired : null
+  const block = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  /** The note as it was stored or tapped last, whatever was typed since. */
+  const [kept, setKept] = useState(note)
+  const [typing, setTyping] = useState(false)
+  /** The height the suggestions have had since the typing began, however few are left. */
+  const [room, setRoom] = useState<number>()
+  const keepRoom = () => setRoom(list.current?.offsetHeight)
+  const problemId = useId()
+
+  useEffect(() => {
+    if (refusals > 0) bringIntoView(block.current)
+  }, [refusals])
+
+  // The phone itself only makes room for the field when its keyboard opens, and not for the suggestions.
+  useEffect(() => {
+    const look = () => document.activeElement === input.current && bringIntoView(block.current)
+    window.visualViewport?.addEventListener('resize', look)
+    return () => window.visualViewport?.removeEventListener('resize', look)
+  }, [])
+
+  return (
+    <div
+      ref={block}
+      onBlur={(e) => {
+        // The Tab key goes from the field to the suggestions as they are filtered, so the typing isn't over then.
+        if (e.currentTarget.contains(e.relatedTarget)) return
+        keepRoom()
+        setTyping(false)
+      }}
+    >
+      <label className={ROW}>
+        <span className={ROW_LABEL}>{m.note}</span>
+        <input
+          ref={input}
+          value={note}
+          onChange={(e) => {
+            keepRoom()
+            setTyping(true)
+            onChange({ text: e.target.value })
+          }}
+          maxLength={NOTE_MAX}
+          placeholder={required ? m.notePlaceholder : msg.common.optional}
+          aria-required={required}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? problemId : undefined}
+          className="min-w-0 flex-1 bg-transparent py-3 outline-none"
+        />
+      </label>
+      {/* A new one every time, so that a screen reader says it again. */}
+      <FieldProblem key={refusals} id={problemId}>
+        {problem}
+      </FieldProblem>
+      {suggestions.length > 0 && (
+        <div ref={list} role="group" aria-label={m.noteSuggestions} style={{ minHeight: room }} className="mt-2 flex flex-wrap content-start gap-2">
+          {shownSuggestions(suggestions, kept, typing ? note : undefined).map((suggestion) => {
+            const chosen = !typing && sameNote(suggestion, note)
+            return (
+              <button
+                key={suggestion}
+                type="button"
+                aria-pressed={chosen}
+                // The field keeps the focus until the tap is over, because without it the other suggestions come back.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  input.current?.blur()
+                  setTyping(false)
+                  setRoom(undefined)
+                  setKept(suggestion)
+                  onChange(chosen ? { text: '' } : { text: suggestion, tappedFor: categoryId })
+                }}
+                className={`min-h-11 max-w-[calc(50%-0.25rem)] rounded-full px-4 text-[13px] leading-tight font-medium ${chosen ? 'glass-ink' : 'glass text-text-muted'}`}
+              >
+                <span className="line-clamp-2 wrap-anywhere">{suggestion}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
 
