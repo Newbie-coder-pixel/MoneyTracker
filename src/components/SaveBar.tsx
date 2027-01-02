@@ -14,6 +14,8 @@ type Props = {
   dirty: boolean
   /** Stores the changes; should clear the draft so `dirty` turns false. Throwing keeps the draft. */
   onSave: () => Promise<void>
+  /** Comes last, when the screen is being left already if that was asked for. For what makes all screens anew, such as another language: the question would be gone before it could leave. */
+  onSaved?: () => Promise<void>
   /** Drops the draft and shows the stored values again. */
   onDiscard: () => void
 }
@@ -24,21 +26,25 @@ type Props = {
  * is stored, and leaving the screen before saving asks first (save, leave anyway or
  * stay). One per screen: the router supports a single blocker at a time.
  */
-export function SaveBar({ dirty, onSave, onDiscard }: Props) {
+export function SaveBar({ dirty, onSave, onSaved, onDiscard }: Props) {
   const { busy, showSpinner, run } = useAsyncAction()
   const t = useT()
   const blocker = useBlocker(({ currentLocation, nextLocation }) => shouldGuardLeave(dirty, currentLocation, nextLocation))
   const visible = dirty || busy
 
-  /** true when stored; a failure is shown and the draft stays for another try. */
-  const save = async (): Promise<boolean> => {
+  /** Stores the changes, and then leaves if `leave` says how. A failure is shown, and the draft stays for another try. */
+  const save = async (leave?: () => void) => {
     try {
       await onSave()
-      return true
     } catch (e) {
-      showToast(e instanceof Error && e.message ? e.message : messages().common.saveFailed, { tone: 'danger', duration: 5000 })
-      return false
+      return showToast(e instanceof Error && e.message ? e.message : messages().common.saveFailed, { tone: 'danger', duration: 5000 })
     }
+    try {
+      leave?.()
+    } catch {
+      // The question got another answer while this was being stored.
+    }
+    await onSaved?.()
   }
 
   return (
@@ -63,7 +69,7 @@ export function SaveBar({ dirty, onSave, onDiscard }: Props) {
             <button
               type="button"
               aria-busy={busy || undefined}
-              onClick={() => void run(save)}
+              onClick={() => void run(() => save())}
               className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-primary px-4 font-semibold text-on-primary"
             >
               {showSpinner ? <Spinner /> : <Check className="size-5" aria-hidden="true" />}
@@ -77,15 +83,7 @@ export function SaveBar({ dirty, onSave, onDiscard }: Props) {
         <div className="space-y-2">
           <AsyncButton
             icon={<Check className="size-5" aria-hidden="true" />}
-            onClick={async () => {
-              if (!(await save())) return
-              // A language change remounts the screen, which drops this blocker; then stay put.
-              try {
-                blocker.proceed?.()
-              } catch {
-                /* blocker gone */
-              }
-            }}
+            onClick={() => save(blocker.proceed)}
             className="flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-primary font-semibold text-on-primary"
           >
             {t.common.saveAndLeave}

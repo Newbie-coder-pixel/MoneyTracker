@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import withPin from '../../e2e/fixtures/backup-2026-08-20-with-pin.json'
 import { settingsFromRows } from '../db/settings'
 import type { RecurringTemplate } from '../db/types'
+import { MAX_AMOUNT } from './money'
 import { backupAgeDays, backupFileName, BACKUP_TABLES, checkBackup, isOutdated, passwordAccount, type AppData, type BackupTable } from './backup'
 
 const wallet = { id: 'w1', name: 'Tunai', type: 'cash', initialBalance: 0, initialDate: '2026-01-01', archived: false }
@@ -112,6 +113,11 @@ describe('checkBackup', () => {
       ['onboarded', true, 1],
       ['lastBackupAt', 1_700_000_000_000, 'yesterday'],
       ['lastWalletId', 'w1', 5],
+      ['amountToKeep', 0, -1],
+      ['amountToKeep', MAX_AMOUNT, MAX_AMOUNT + 1],
+      ['amountToKeep', 200_000, 200_000.5],
+      ['answeredSalaries', ['t1', 't2'], 't1'],
+      ['answeredSalaries', [], [5]],
     ] as const) {
       expect(setting(key, good), key).toBeNull()
       expect(setting(key, bad), key).toBe('nilai')

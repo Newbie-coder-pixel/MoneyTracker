@@ -102,6 +102,13 @@ describe('mergeData', () => {
     expect(merged(mine, theirs)).toEqual(mine)
   })
 
+  it('leaves the answers to "Gaji sudah masuk?" in the backup, because the start that they moved may not come along', () => {
+    const merged = (mine: SettingRow[], theirs: SettingRow[]) => mergeData(data({ settings: mine }), data({ settings: theirs }), {}).settings
+    const answers = (id: string) => setting('answeredSalaries', [id])
+    expect(merged([setting('monthStartDay', 25)], [setting('monthStartDay', 31), setting('periodOverrides', { '2026-12': '2026-12-24' }), answers('theirs')])).toEqual([setting('monthStartDay', 25)])
+    expect(merged([answers('mine')], [answers('theirs')])).toEqual([answers('mine')])
+  })
+
   it('changes nothing the second time, down to the rows themselves', () => {
     const phone = data({ wallets: [wallet('a', 1)], transactions: [tx('mine')], recurringOccurrences: [occurrence('here', 'pending')] })
     const backup = data({

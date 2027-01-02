@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DateKey, Frequency, Recurring, RecurringOccurrence, Wallet } from '../db/types'
 import { upcomingBills } from './bills'
-import { daysInMonth, eachDay, isDateKey, isoWeekday, minKey, parseDateKey } from './dates'
+import { daysInMonth, eachDay, isDateKey, isoWeekday, parseDateKey } from './dates'
 import { catchUp, describeSchedule, dueDates, MAX_MISSED, nextOccurrence, occurrencesBetween, tooManyMissed, waitsUntil, type Schedule } from './recurring'
 
 const monthly = (over: Partial<Schedule> = {}): Schedule => ({
@@ -188,6 +188,15 @@ describe('nextOccurrence', () => {
     expect(nextOccurrence(monthly({ dayOfMonth: 1, startDate: '2026-01-01', maxCount: 2 }), '2026-09-29')).toBeNull()
   })
 
+  it('passes over dates that were skipped, and has none left when the last one was', () => {
+    const rent = monthly({ dayOfMonth: 1, startDate: '2026-01-01', endDate: '2027-01-01' })
+    const next = (...skipped: DateKey[]) => nextOccurrence(rent, '2026-10-01', new Set(skipped))
+    expect([next('2026-09-01'), next('2026-10-01'), next('2026-11-01'), next('2026-10-01', '2026-11-01')]).toEqual(['2026-10-01', '2026-11-01', '2026-10-01', '2026-12-01'])
+    expect(next('2026-10-01', '2026-11-01', '2026-12-01', '2027-01-01')).toBeNull()
+    // A file can have any number of them in a row.
+    expect(nextOccurrence({ frequency: 'daily', interval: 1, startDate: '2026-01-01' }, '2026-01-01', new Set(eachDay('2026-01-01', '2069-12-31')))).toBe('2070-01-01')
+  })
+
   it('finds it however far away it is', () => {
     expect(nextOccurrence({ frequency: 'daily', interval: 1, startDate: '2029-05-05' }, '2026-09-29')).toBe('2029-05-05')
     expect(nextOccurrence({ frequency: 'yearly', interval: 40, startDate: '1990-05-05' }, '2026-09-29')).toBe('2030-05-05')
@@ -201,22 +210,31 @@ describe('occurrencesBetween', () => {
     return { date, month, day, weekday: isoWeekday(date), lastDay: daysInMonth(year, month) }
   })
 
-  /** The same dates found by going through the calendar, day by day. */
-  function inCalendar(s: Schedule, from: DateKey, to: DateKey): DateKey[] {
+  type Day = (typeof CALENDAR)[number]
+  /** The days of every kind of schedule so far, such as each Tuesday. Kept, because going through the calendar takes long on a busy computer. */
+  const daysOf = new Map<string, DateKey[]>()
+
+  /** All dates of a schedule until the calendar ends, found by going through it day by day. */
+  function inCalendar(s: Schedule): DateKey[] {
     const start = parseDateKey(s.startDate)
-    const last = minKey(to, s.endDate ?? to)
     const [weekday, dayOfMonth, monthOfYear] = [s.dayOfWeek ?? isoWeekday(s.startDate), s.dayOfMonth ?? start.day, s.monthOfYear ?? start.month]
-    const isDue = {
-      daily: () => true,
-      weekly: (d) => d.weekday === weekday,
-      monthly: (d) => d.day === Math.min(dayOfMonth, d.lastDay),
-      yearly: (d) => d.month === monthOfYear && d.day === Math.min(dayOfMonth, d.lastDay),
-    } satisfies Record<Frequency, (day: (typeof CALENDAR)[number]) => boolean>
-    const all = CALENDAR.filter((d) => d.date >= s.startDate && d.date <= last && isDue[s.frequency](d)).filter((_, i) => i % s.interval === 0)
-    return all.slice(0, s.maxCount ?? all.length).flatMap(({ date }) => (date >= from ? [date] : []))
+    const isDayOfMonth = (d: Day) => d.day === Math.min(dayOfMonth, d.lastDay)
+    const kinds: Record<Frequency, [name: string, isDue: (d: Day) => boolean]> = {
+      daily: ['every day', () => true],
+      weekly: [`weekday ${weekday}`, (d) => d.weekday === weekday],
+      monthly: [`day ${dayOfMonth}`, isDayOfMonth],
+      yearly: [`day ${dayOfMonth} of month ${monthOfYear}`, (d) => d.month === monthOfYear && isDayOfMonth(d)],
+    }
+    const [name, isDue] = kinds[s.frequency]
+    const days = daysOf.get(name) ?? CALENDAR.filter(isDue).map(({ date }) => date)
+    daysOf.set(name, days)
+    return days
+      .filter((date) => date >= s.startDate && date <= (s.endDate ?? date))
+      .filter((_, i) => i % s.interval === 0)
+      .slice(0, s.maxCount)
   }
 
-  it('has the same dates as the calendar, for all kinds of schedules', () => {
+  it('has the same dates as the calendar, for all kinds of schedules', { timeout: 60_000 }, () => {
     // The same "random" numbers on every run.
     let seed = 7
     const upTo = (n: number) => (seed = (seed * 48271) % 2147483647) % n
@@ -235,10 +253,11 @@ describe('occurrencesBetween', () => {
       if (!upTo(3)) s.maxCount = 1 + upTo(40)
       const [a, b] = [date(8), date(8)]
       const [from, to] = a < b ? [a, b] : [b, a]
-      const expected = inCalendar(s, from, to)
+      const fromThen = inCalendar(s).filter((date) => date >= from)
+      const expected = fromThen.filter((date) => date <= to)
       found += expected.length
       expect(occurrencesBetween(s, from, to), JSON.stringify({ s, from, to })).toEqual(expected)
-      expect(nextOccurrence(s, from), JSON.stringify({ s, from })).toBe(inCalendar(s, from, '2040-12-31')[0] ?? null)
+      expect(nextOccurrence(s, from), JSON.stringify({ s, from })).toBe(fromThen[0] ?? null)
     }
     expect(found).toBeGreaterThan(10_000)
   })
@@ -269,13 +288,18 @@ describe('occurrencesBetween', () => {
     }
   })
 
-  it('is quick for hundreds of schedules that run for more than a century', () => {
+  it('does not go through every date of hundreds of schedules that run for more than a century', () => {
     const recurring = Array.from({ length: 2000 }, (_, i) => ({ id: `${i}`, name: 'x', frequency: 'daily', interval: 1, startDate: '1900-01-01', lastProcessedDate: '9999-12-31', paused: false, template: { type: 'expense', amount: 1 } }) as Recurring)
-    const started = performance.now()
-    expect(upcomingBills({ recurring, handled: new Set(), cards: [], txs: [] }, '2026-10-05', 7)).toHaveLength(14_000)
-    expect(tooManyMissed(recurring.map((r) => ({ ...r, lastProcessedDate: undefined })), '2026-10-05')?.dates).toBe(2000 * 46_299)
-    // Going through every date since 1900 takes half a minute.
-    expect(performance.now() - started).toBeLessThan(2000)
+    // Counted, because how long it takes depends on what else the computer is doing. Every step through the calendar makes a date.
+    let made = 0
+    vi.stubGlobal('Date', new Proxy(Date, { construct: (date, parts) => (made++, Reflect.construct(date, parts)) }))
+    try {
+      expect(upcomingBills({ recurring, handled: new Set(), cards: [], txs: [] }, '2026-10-05', 7)).toHaveLength(14_000)
+      expect(tooManyMissed(recurring.map((r) => ({ ...r, lastProcessedDate: undefined })), '2026-10-05')?.dates).toBe(2000 * 46_299)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(made / recurring.length).toBeLessThan(100)
   })
 })
 

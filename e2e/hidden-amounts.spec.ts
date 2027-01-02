@@ -76,6 +76,14 @@ const tooltip = (page: Page) => page.locator('.recharts-tooltip-wrapper').filter
 
 const SCREENS: [string, (page: Page) => Promise<unknown>][] = [
   ['Beranda', (page) => page.goto('/')],
+  [
+    'the sum behind "Aman dibelanjakan"',
+    async (page) => {
+      await page.goto('/')
+      await page.getByRole('button', { name: /^Aman dibelanjakan/ }).click()
+      await expect(page.getByRole('dialog', { name: 'Aman dibelanjakan' })).toBeVisible()
+    },
+  ],
   ['Riwayat', (page) => page.goto('/riwayat')],
   ['Riwayat with a filter', (page) => page.goto('/riwayat?min=1000&max=9000000')],
   ['Dompet', (page) => page.goto('/lainnya/dompet')],
@@ -214,6 +222,8 @@ test('an amount in a field shows once it is tapped, and is stored as it was when
     ['/lainnya/dompet/card/ubah', undefined],
     ['/lainnya/rutin/kos', undefined],
     ['/lainnya/budget', 'Ubah total anggaran'],
+    // "Sisihkan", which is 0 here.
+    ['/', /^Aman dibelanjakan/],
     ['/lainnya/rutin', 'Ubah nominal'],
     ['/riwayat?min=1000&max=9000000', /^Filter/],
   ] as const) {

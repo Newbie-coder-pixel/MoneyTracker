@@ -131,7 +131,7 @@ function BudgetView({ period, currentKey, offset, setOffset }: { period: Period;
                 <span>{rich(m.ofAmount, { amount: <b className="font-semibold text-text">{money.rupiah(summary.amount)}</b> })}</span>
               </p>
               <ProgressBar spent={summary.spent} amount={summary.amount} />
-              <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 text-[13px] text-text-muted">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-border pt-3 text-[13px] text-text-muted">
                 <span>
                   {m.perDayLeft} <b className="font-semibold text-text">{money.rupiah(perDayAllowance(summary.amount, summary.spent, daysLeft))}</b>
                 </span>

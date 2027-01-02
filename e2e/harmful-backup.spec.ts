@@ -163,6 +163,35 @@ test('1,500 cards and as many budgets do not hold up Beranda', async ({ page }) 
   expect(await costWith(page, file)).toBeLessThan(MOST)
 })
 
+test('15,000 transactions and 500 daily schedules do not hold up "Aman dibelanjakan"', async ({ page }) => {
+  const file = backup()
+  const { template } = file.data.recurring.find((r) => (r.template as { type: string }).type === 'expense')!
+  // The first day of a period, so that there is room to leave for 30 dates of every schedule. Half of the transactions are of today, the others are planned.
+  file.data.settings.find(({ key }) => key === 'monthStartDay')!.value = 30
+  file.data.recurring = Array.from({ length: 500 }, (_, i) => ({ id: `r${i}`, name: `Jadwal ${i + 1}`, template, frequency: 'daily', interval: 1, startDate: '2026-12-31', mode: 'auto', paused: false, createdAt: 1 }))
+  for (let i = 0; i < 15_000; i++) {
+    file.data.transactions.push({ id: `tx${i}`, type: 'expense', amount: 1, categoryId: 'cat-food', walletId: 'wallet-cash', date: i % 2 ? '2026-12-30' : `2027-01-${10 + (i % 15)}`, time: '10:00', linkedId: `tx${i + 1}`, createdAt: 1 })
+  }
+  expect(await costWith(page, file)).toBeLessThan(MOST)
+  await page.getByRole('button', { name: /^Aman dibelanjakan/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('Jatah hari ini')
+  await expect(page.getByRole('dialog').getByRole('listitem').filter({ hasText: /^\d+ lainnya/ })).toHaveText(/^22450 lainnya-Rp/)
+})
+
+test('5,000 dates that were marked as paid are not all listed in Transaksi Rutin', async ({ page }) => {
+  await page.clock.install({ time: NOON })
+  await onboard(page, 100_000)
+  const { template } = backup().data.recurring[0]
+  await putRows(page, {
+    recurring: [{ id: 'r', name: 'Parkir', template, frequency: 'daily', interval: 1, startDate: '2026-12-31', mode: 'auto', paused: false, createdAt: 1 }],
+    recurringOccurrences: Array.from({ length: 5_000 }, (_, i) => ({ id: `o${i}`, recurringId: 'r', date: new Date(Date.UTC(2026, 11, 31 + i)).toISOString().slice(0, 10), status: 'skipped', createdAt: 1, updatedAt: 1 })),
+  })
+  await page.goto('/lainnya/rutin')
+  // The next date is the one after all of them.
+  await expect(main(page)).toContainText('5001 hari lagi')
+  await expect(main(page).getByRole('button', { name: /^Batalkan: Parkir/ })).toHaveCount(50)
+})
+
 test.describe('500 daily schedules since 1900', () => {
   const schedules = (over: object): Data[string] => {
     const { template } = backup().data.recurring.find((r) => (r.template as { type: string }).type === 'expense')!

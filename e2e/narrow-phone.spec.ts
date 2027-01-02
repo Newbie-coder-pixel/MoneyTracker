@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { button, onboard, reach } from './helpers.ts'
+import { button, main, onboard, putRows, reach } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 /** Icons keep their 16 px, labels stay on one line with some room beside them, and the row fits its container. */
@@ -89,3 +89,73 @@ test('on a 320 px wide phone both rows stay inside the screen', async ({ page })
   expect(last.x + last.width).toBeLessThan(card.x + card.width)
   expect(await width()).toBe(320)
 })
+
+for (const width of [320, 360]) {
+  test(`"Aman dibelanjakan" and the line below the budget fit a ${width} px wide phone, however much there is`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2027-01-02T12:00:00+07:00') })
+    await page.setViewportSize({ width, height: 640 })
+    await onboard(page, 999_999_999_999)
+    const most = { amount: 99_999_999_999, categoryId: 'cat-housing', walletId: 'wallet-cash', note: '' }
+    // A name without a space, and one with more words than there is room for.
+    const plan = { ...most, id: 'plan', type: 'expense', date: '2027-01-20', time: '10:00', note: 'PembayaranCicilanRumahYangKeduaBelasDanTerakhir', createdAt: 1, updatedAt: 1 }
+    const rent = { id: 'kos', name: 'Sewa rumah kontrakan di Jalan Kebon Jeruk bagian belakang', template: { ...most, type: 'expense' }, frequency: 'monthly', interval: 1, dayOfMonth: 5, startDate: '2027-01-05', mode: 'auto', paused: false, createdAt: 1 }
+    await putRows(page, {
+      budgets: [{ id: 'b1', categoryId: '__total__', period: '2027-01', amount: 999_999_999_999, autoRepeat: true, alerted80: false, alerted100: false }],
+      settings: [{ key: 'amountToKeep', value: 99_999_999_999 }],
+    })
+    const card = page.getByRole('button', { name: /^Aman dibelanjakan/ })
+    const sheet = page.getByRole('dialog', { name: 'Aman dibelanjakan' })
+    for (const { says, lines, rows } of [
+      { says: 'aman sampai 31 Jan', lines: 8, rows: { transactions: [plan], recurring: [rent] } },
+      { says: 'Kurang Rp 99.999.999.999 sampai 31 JanUang yang disisihkan terpakai semua', lines: 9, rows: { transactions: [{ ...plan, amount: 999_999_999_999 }] } },
+      { says: 'aman sampai 31 Jan', lines: 7, rows: { transactions: [plan], recurring: [{ ...rent, paused: true }] } },
+    ]) {
+      await putRows(page, rows)
+      await page.goto('/')
+      await expect(card).toContainText(says)
+      await expect(main(page).getByRole('link', { name: /^Sewa dan langganan/ })).toHaveCount(lines === 7 ? 1 : 0)
+      // Two texts below the budget, each of them on one line.
+      const texts = main(page).getByText(/^Sisa budget per hari/).locator('xpath=..').locator('> span')
+      await expect(texts).toHaveCount(2)
+      expect(await texts.evaluateAll((all) => all.map((el) => el.getClientRects().length))).toEqual([1, 1])
+      expect(await reach(page)).toBe(width)
+      await card.click()
+      await expect(sheet.getByRole('listitem')).toHaveCount(lines)
+      expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      // Nothing of a line is cut off or covers its amount, or the button below that.
+      for (const line of await sheet.getByRole('listitem').all()) {
+        const [text, amount] = await line.locator('> span').all()
+        const [left, right] = [(await text.boundingBox())!, (await amount.boundingBox())!]
+        expect(left.x + left.width, await line.innerText()).toBeLessThanOrEqual(right.x)
+        expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth), await line.innerText()).toBeLessThanOrEqual(0)
+      }
+      for (const paid of await sheet.getByRole('button', { name: /^Sudah dibayar/ }).all()) expect((await paid.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+  })
+
+  test(`the question about the salary and a date that was paid fit a ${width} px wide phone`, async ({ page }) => {
+    await page.clock.install({ time: new Date('2027-01-28T12:00:00+07:00') })
+    await page.setViewportSize({ width, height: 640 })
+    await onboard(page, 1_000_000)
+    const salary = { categoryId: 'cat-salary', walletId: 'wallet-cash', note: 'Gaji' }
+    await putRows(page, {
+      transactions: [{ ...salary, id: 'salary', type: 'income', amount: 8_000_000, date: '2027-01-28', time: '09:00', createdAt: 1, updatedAt: 1 }],
+      recurring: [{ id: 'kos', name: 'Sewa rumah kontrakan di Jalan Kebon Jeruk bagian belakang', template: { ...salary, type: 'expense', amount: 99_999_999_999, categoryId: 'cat-housing' }, frequency: 'monthly', interval: 1, dayOfMonth: 30, startDate: '2027-01-30', mode: 'auto', paused: false, createdAt: 1 }],
+      recurringOccurrences: [{ id: 'paid', recurringId: 'kos', date: '2027-01-30', status: 'skipped', createdAt: 1, updatedAt: 1 }],
+    })
+    /** A text and the button beside it, which is as big as a finger needs. */
+    const expectBeside = async (text: Locator, control: Locator) => {
+      const [left, right] = [(await text.boundingBox())!, (await control.boundingBox())!]
+      expect(left.x + left.width).toBeLessThanOrEqual(right.x)
+      expect(right.x + right.width).toBeLessThanOrEqual(width)
+      expect(Math.min(right.width, right.height)).toBeGreaterThanOrEqual(44)
+      // The filters in Rutin may reach further, because they scroll on their own.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    }
+    await page.goto('/')
+    await expectBeside(main(page).getByText(/^Gaji sudah masuk/), button(page, 'Tutup'))
+    expect((await button(page, 'Mulai periode baru').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await page.goto('/lainnya/rutin')
+    await expectBeside(main(page).getByText('30 Jan sudah dibayar'), page.getByRole('button', { name: /^Batalkan: / }))
+  })
+}

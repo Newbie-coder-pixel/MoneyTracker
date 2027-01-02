@@ -96,6 +96,9 @@ export function dueDates(r: Schedule & Pick<Recurring, 'lastProcessedDate'>, tod
 /** What makes an occurrence unique: a schedule has at most one per date. */
 export const occurrenceKey = (recurringId: string, date: DateKey) => `${recurringId}|${date}`
 
+/** "Sudah dibayar" made it (`markPaid`, FR-4.5). "Lewati" changes one that was waiting, so that one has a later `updatedAt`. */
+export const isPaidByHand = ({ status, createdAt, updatedAt }: RecurringOccurrence) => status === 'skipped' && createdAt === updatedAt
+
 /** Whether the catch-up still has days to handle for a schedule. */
 export const isBehind = (r: Pick<Recurring, 'lastProcessedDate'>, today: DateKey) => !r.lastProcessedDate || r.lastProcessedDate < today
 
@@ -200,8 +203,12 @@ export function catchUp(
   return result
 }
 
-/** Next occurrence on/after `from`, or null when the schedule has ended. */
-export const nextOccurrence = (s: Schedule, from: DateKey): DateKey | null => occurrencesBetween(s, from, LAST_DAY, 1)[0] ?? null
+/** Next occurrence on/after `from` that wasn't `skipped`, or null when the schedule has ended. */
+export function nextOccurrence(s: Schedule, from: DateKey, skipped?: Set<DateKey>): DateKey | null {
+  let [next] = occurrencesBetween(s, from, LAST_DAY, 1)
+  while (next && skipped?.has(next)) [next] = occurrencesBetween(s, addDays(next, 1), LAST_DAY, 1)
+  return next ?? null
+}
 
 /** Whether the schedule will still record something: not paused, and not past its last occurrence. */
 export function isActiveSchedule(r: Schedule & Pick<Recurring, 'paused' | 'lastProcessedDate'>): boolean {

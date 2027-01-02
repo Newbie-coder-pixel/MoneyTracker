@@ -111,6 +111,7 @@ const oneOf =
     typeof v === 'string' && Object.hasOwn(values, v)
 const isTimeKey = matches(/^([01]\d|2[0-3]):[0-5]\d$/)
 const isPeriodKey = matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+const isIdList: Check = (v) => Array.isArray(v) && v.every(isName)
 const isPeriodStarts: Check = (v) => isObject(v) && Object.entries(v).every(([key, start]) => isPeriodKey(key) && isDateKey(start))
 
 /**
@@ -124,8 +125,10 @@ const SETTINGS = new Map<string, Check | 'phone'>(
     monthStartDay: isBetween(1, 31),
     paydayWeekend: oneOf<WeekendRule>({ before: true, after: true, none: true }),
     periodOverrides: isPeriodStarts,
+    answeredSalaries: isIdList,
     paydayPromptDone: isFlag,
     hideBalance: isFlag,
+    amountToKeep: isBetween(0, MAX_AMOUNT),
     dailyReminderTime: isTimeKey,
     lastBackupAt: isMoment,
     onboarded: isFlag,

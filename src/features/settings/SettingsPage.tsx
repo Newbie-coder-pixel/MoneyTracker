@@ -87,10 +87,11 @@ export function SettingsPage() {
     }
     if (hideBalance !== settings.hideBalance) await setSetting('hideBalance', hideBalance)
     if (theme !== preference) setPreference(theme)
-    // Last: switching the language remounts every screen, this one included.
-    if (language !== lang) await applyLanguage(language)
     discard()
-    // Read at call time, so after a language switch the toast is in the new language.
+  }
+  /** Another language remounts every screen, also this one. The toast is read at call time, so it is in the new language. */
+  const finish = async () => {
+    await applyLanguage(language)
     showToast(messages().common.changesSaved)
   }
 
@@ -271,7 +272,7 @@ export function SettingsPage() {
 
         <p className="text-center text-xs text-text-muted">{m.version(__APP_VERSION__)}</p>
       </main>
-      <SaveBar dirty={dirty} onSave={saveChanges} onDiscard={discard} />
+      <SaveBar dirty={dirty} onSave={saveChanges} onSaved={finish} onDiscard={discard} />
 
       <Sheet open={pinFlow !== null} onClose={() => setPinFlow(null)} title={m.pinSheet[pinFlow ?? 'set']}>
         {pinFlow && <PinFlow key={pinFlow} flow={pinFlow} settings={settings} onDone={() => setPinFlow(null)} />}

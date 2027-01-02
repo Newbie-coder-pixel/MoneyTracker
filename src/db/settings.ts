@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS: Settings = {
   monthStartDay: 1,
   paydayWeekend: 'none',
   hideBalance: false,
+  amountToKeep: 0,
   dailyReminderTime: '21:00',
   onboarded: false,
   pushEnabled: false,

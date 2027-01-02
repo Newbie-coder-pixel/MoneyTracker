@@ -94,6 +94,33 @@ export async function skipOccurrence(occurrenceId: string): Promise<void> {
   await db.recurringOccurrences.update(occurrenceId, { status: 'skipped', updatedAt: Date.now() })
 }
 
+/**
+ * "Sudah dibayar" on a date that isn't recorded yet (FR-4.5): the schedule skips it, because the user has
+ * paid and recorded it by hand. It records no transaction. Gives the id for `unmarkPaid`, or nothing
+ * when that date was recorded, skipped or marked in the meantime. `isPaidByHand` knows it by its times.
+ */
+export async function markPaid(recurringId: string, date: DateKey): Promise<string | undefined> {
+  return db.transaction('rw', db.recurringOccurrences, async () => {
+    if (await db.recurringOccurrences.where('[recurringId+date]').equals([recurringId, date]).count()) return undefined
+    const now = Date.now()
+    return db.recurringOccurrences.add({ id: newId(), recurringId, date, status: 'skipped', createdAt: now, updatedAt: now })
+  })
+}
+
+/** "Urungkan" and "Batalkan": nothing is left of it, so the schedule records the date when it comes, and today's at once. */
+export async function unmarkPaid(occurrenceId: string): Promise<void> {
+  const today = todayKey()
+  await db.transaction('rw', db.recurringOccurrences, db.recurring, async () => {
+    const skipped = await db.recurringOccurrences.get(occurrenceId)
+    if (!skipped) return
+    await db.recurringOccurrences.delete(occurrenceId)
+    // Once its day has come, the daily run has passed it: that looks at it again.
+    const schedule = await db.recurring.get(skipped.recurringId)
+    if (skipped.date <= today && schedule?.lastProcessedDate === today) await db.recurring.update(schedule.id, { lastProcessedDate: addDays(skipped.date, -1) })
+  })
+  await recordMissed()
+}
+
 export type RecurringDraft = Omit<Recurring, 'id' | 'createdAt' | 'lastProcessedDate' | 'paused'>
 
 /**

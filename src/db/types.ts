@@ -177,9 +177,13 @@ export interface Settings {
   paydayWeekend: WeekendRule
   /** One-off period starts (salary early before a holiday), keyed by period key `YYYY-MM`. */
   periodOverrides?: Record<string, DateKey>
+  /** The incomes in "Gaji" for which "Gaji sudah masuk?" was answered, the last ones only (FR-4.5). */
+  answeredSalaries?: string[]
   /** The payday has been chosen (onboarding or settings) or the Beranda prompt was dismissed. */
   paydayPromptDone?: boolean
   hideBalance: boolean
+  /** "Sisihkan": what is not to be spent, so it isn't in "Aman dibelanjakan" (FR-4.5). */
+  amountToKeep: number
   dailyReminderTime: TimeKey
   pinHash?: string
   pinSalt?: string

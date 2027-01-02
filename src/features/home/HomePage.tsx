@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, Eye, EyeOff, ReceiptText, Repeat } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { EmptyState } from '../../components/EmptyState'
@@ -16,9 +16,11 @@ import { computeBalances, totalBalance, totalCreditDebt } from '../../lib/balanc
 import { upcomingBills } from '../../lib/bills'
 import { budgetLevel, budgetPercent, perDayAllowance } from '../../lib/budget'
 import { formatDayLong, formatDayShort } from '../../lib/dates'
+import { earlySalary } from '../../lib/earlySalary'
 import { compareNewestFirst } from '../../lib/filter'
 import { daysRemaining, monthPeriodOf, periodConfig } from '../../lib/period'
-import { tooManyMissed } from '../../lib/recurring'
+import { isActiveSchedule, tooManyMissed } from '../../lib/recurring'
+import { safeToSpend } from '../../lib/safeToSpend'
 import { flowTotals, percentText, spentByCategory } from '../../lib/stats'
 import { InstallBanner } from '../../pwa/InstallBanner'
 import { BackupBanner } from '../backup/BackupBanner'
@@ -27,6 +29,8 @@ import { PaydayBanner } from '../settings/PaydayBanner'
 import { ReminderBell } from '../reminders/ReminderBell'
 import { TransactionRow } from '../transactions/TransactionRow'
 import { useTransactionSheet } from '../transactions/useTransactionSheet'
+import { SafeToSpendCard } from './SafeToSpendCard'
+import { SafeToSpendSheet } from './SafeToSpendSheet'
 
 /** How many bills are listed. More than any real week has, but hundreds of schedules must not hold up this screen. */
 const BILLS_SHOWN = 50
@@ -50,7 +54,8 @@ function useHomeData() {
   return useMemo(() => {
     if (!raw) return undefined
     const { settings, wallets, txs, recurring, occurrences, budgets } = raw
-    const period = monthPeriodOf(today, periodConfig(settings))
+    const rule = periodConfig(settings)
+    const period = monthPeriodOf(today, rule)
     const balances = computeBalances(wallets, txs, today)
     const todayFlow = flowTotals(txs, { key: today, start: today, end: today }, today)
     const monthFlow = flowTotals(txs, period, today)
@@ -79,6 +84,9 @@ function useHomeData() {
       todayFlow,
       todayCount: txs.filter((t) => t.date === today && (t.type === 'expense' || t.type === 'income')).length,
       monthFlow,
+      safe: safeToSpend({ wallets, balances, txs, recurring, occurrences }, period, today, settings.amountToKeep),
+      hasBills: recurring.some((r) => r.template.type === 'expense' && isActiveSchedule(r)),
+      salary: earlySalary(txs, rule, today, settings.answeredSalaries),
       budget,
       daysLeft: daysRemaining(period, today),
       bills: upcomingBills({ recurring, handled, cards: wallets, txs }, today, 7),
@@ -95,6 +103,7 @@ export function HomePage() {
   const categories = useCategoryMap()
   const walletMap = useWalletMap()
   const sheet = useTransactionSheet()
+  const [sumOpen, setSumOpen] = useState(false)
   const t = useT()
   const money = useMoney()
 
@@ -169,6 +178,8 @@ export function HomePage() {
         <BackupBanner />
         <InstallBanner />
 
+        <SafeToSpendCard safe={data.safe} hasIncome={data.monthFlow.income > 0} hasBills={data.hasBills} salary={data.salary} onOpen={() => setSumOpen(true)} />
+
         <section className="card grid grid-cols-2 divide-x divide-border py-4">
           <div className="px-4">
             <p className="label-caps">{t.home.today}</p>
@@ -197,7 +208,7 @@ export function HomePage() {
                 style={{ width: `${Math.min(100, budgetPercent(data.budget.spent, data.budget.amount))}%` }}
               />
             </div>
-            <div className="mt-2.5 flex items-center justify-between text-xs text-text-muted">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-text-muted">
               <span>
                 {t.home.perDayLeft} <b className="font-semibold text-text">{money.rupiah(perDayAllowance(data.budget.amount, data.budget.spent, data.daysLeft))}</b>
               </span>
@@ -265,6 +276,7 @@ export function HomePage() {
           )}
         </section>
       </main>
+      <SafeToSpendSheet safe={data.safe} categories={categories} open={sumOpen} onClose={() => setSumOpen(false)} />
     </>
   )
 }

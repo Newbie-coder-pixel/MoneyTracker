@@ -88,6 +88,11 @@ for (const width of [360, 390]) {
     await button(page, 'Atur total anggaran (opsional)').click()
     await expectReadable(page, 'a budget', 1)
 
+    await page.goto('/')
+    await page.getByRole('button', { name: /^Aman dibelanjakan/ }).click()
+    await page.getByLabel('Sisihkan').fill('999999999999')
+    await expectReadable(page, 'the money to keep', 1)
+
     await page.goto('/lainnya/rutin/baru')
     await page.getByRole('button', { name: /^Berakhir/ }).click()
     await page.getByRole('option', { name: 'Pada tanggal' }).click()

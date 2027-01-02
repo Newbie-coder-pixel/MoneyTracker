@@ -80,11 +80,13 @@ function paydayOf(settings: SettingRow[]): string {
 /**
  * This phone's settings, and those it has none of. Period starts that were moved belong to the
  * payday they were set for (`savePayday` clears them), so they don't come along to another one.
+ * The answers to "Gaji sudah masuk?" never do: they may be about a start that stays behind.
  * Only a backup file of this phone's own data counts as its last backup (FR-9.4).
  */
 function mergedSettings(phone: SettingRow[], backup: SettingRow[]): SettingRow[] {
   const samePayday = paydayOf(withMissing('settings', phone, backup)) === paydayOf(backup)
-  return withMissing('settings', phone, backup.filter(({ key }) => key !== 'lastBackupAt' && (key !== 'periodOverrides' || samePayday)))
+  const stays = ({ key }: SettingRow) => key === 'lastBackupAt' || key === 'answeredSalaries' || (key === 'periodOverrides' && !samePayday)
+  return withMissing('settings', phone, backup.filter((row) => !stays(row)))
 }
 
 /**

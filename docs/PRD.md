@@ -160,7 +160,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 
 ### 4.4 Beranda dan riwayat
 
-- **FR-4.1** Beranda menampilkan: saldo total dengan ikon mata (FR-4.4), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir. Total yang 0 ditulis "Rp 0" tanpa tanda plus atau minus, juga di Riwayat dan Statistik.
+- **FR-4.1** Beranda menampilkan: saldo total dengan ikon mata (FR-4.4), yang aman dibelanjakan (FR-4.5), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir. Total yang 0 ditulis "Rp 0" tanpa tanda plus atau minus, juga di Riwayat dan Statistik.
 - **FR-4.2** Riwayat dikelompokkan per hari dengan subtotal harian, scroll tanpa batas (muat per 50 transaksi). Urutan pasti: tanggal, lalu jam, lalu waktu input (createdAt), terbaru di atas.
 - **FR-4.3** Pencarian berdasarkan catatan dan nama kategori; filter berdasarkan rentang tanggal, jenis, kategori, dompet, dan rentang nominal.
 - **FR-4.4 Sembunyikan nominal:** ikon mata di Beranda menyembunyikan semua nominal di semua layar, juga di chart dan tooltip-nya, budget, pengingat, toast, form, dan layar Backup & Ekspor. Pilihannya tersimpan dan juga ada di Pengaturan (FR-10.1).
@@ -169,6 +169,21 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
   - Nominal tersimpan di sebuah kolom tampil sebagai titik-titik sampai kolomnya diketuk. Bila tidak diketuk, nilainya tetap. Apakah saldo sebuah dompet di bawah 0, atau apakah ada utang kartu kredit, juga tidak tampil, selain di peringatan sebelum menyimpan (FR-3.9), yang menyebutnya tanpa angka.
   - Pratinjau restore punya ikon mata sendiri, karena saldo yang tidak terlihat tidak bisa dibandingkan. Ikon itu hanya berlaku di sana. Bila nominal di HP ini sedang disembunyikan, restore tidak menampilkannya lagi, apa pun isi filenya.
   - Isi file (backup, CSV, PDF) tidak berubah, dan layarnya menyebut bahwa file tetap berisi semua nominal.
+- **FR-4.5 Aman dibelanjakan:** saldo total terlihat seperti uang yang bebas dipakai, padahal sebagian sudah diperlukan untuk tagihan sebelum gajian. Karena itu kartu di atas "Hari ini / Bulan ini" menyebut berapa yang masih aman dibelanjakan hari ini dan, di bawahnya, berapa yang aman sampai hari terakhir periode ini. Perhitungannya ada di bagian 6.2.
+  - Jatah hari ini habis: "Rp 0" dan "Lewat Rp … dari jatah hari ini". Nominal minus tidak pernah tampil sebagai aman.
+  - Tidak cukup hanya karena "Sisihkan": "Memakai Rp … dari uang yang disisihkan", bukan "Kurang".
+  - Uangnya tidak cukup untuk tagihan, juga dengan yang disisihkan: "Kurang Rp … sampai" hari terakhir itu, yaitu yang benar-benar kurang untuk tagihan. Bila ada yang disisihkan, di bawahnya "Uang yang disisihkan terpakai semua", dan di sheet keduanya menjadi baris sendiri. Bila belum ada pemasukan di periode ini, itu disebut juga.
+  - Tanpa jadwal pengeluaran yang aktif ada ajakan untuk menambahkan sewa dan langganan, karena tanpa itu angkanya terlalu tinggi.
+  - Dengan ikon mata tertutup, kartu dan sheet-nya tidak menampilkan nominal dan tampak sama persis, cukup atau tidak uangnya.
+  - Ketukan pada kartu membuka sheet dengan seluruh hitungannya, baris per baris: saldo dompet, utang kartu, setiap tagihan dan rencana dengan nama dan tanggalnya, lalu yang disisihkan. Baris-barisnya berjumlah tepat sama dengan totalnya. Mulai tagihan ke-51, sisanya menjadi satu baris.
+  - **Sisihkan**, di sheet yang sama, adalah uang yang tidak ingin dipakai; bawaannya 0. Ikut di file backup, dan backup lama tanpa isian ini tetap bisa dipulihkan (menjadi 0).
+  - **Sudah dibayar:** tagihan yang dibayar sebelum tanggalnya akan dikurangkan dua kali, dan jadwalnya akan mencatatnya lagi. Karena itu setiap tagihan dan transfer dari jadwal di sheet punya tombol "Sudah dibayar". Jadwalnya melewati tanggal itu (status `skipped`, FR-7.7) dan berjalan seperti biasa pada tanggal berikutnya; tagihannya hilang dari hitungan, "Tagihan 7 hari ke depan", dan pengingat.
+    - Tombol ini tidak mencatat transaksi, dan pesannya menyebut itu: "Jadwal tanggal ini dilewati. Pastikan pembayarannya sudah dicatat.", dengan "Urungkan". Setelah itu bisa dibatalkan di Transaksi Rutin (FR-7.7).
+    - Tagihan yang masih menunggu konfirmasi punya "Konfirmasi", yang membuka Transaksi Rutin.
+    - Tanggal yang dilewati tetap dihitung satu kali pada jadwal yang berakhir setelah sejumlah kali. Bila hari jadwalnya diubah setelah itu, tagihannya ada lagi pada tanggal yang baru, karena yang ditandai hanya tanggal yang lama.
+  - **Gaji yang masuk lebih awal** akan dibagi ke beberapa hari terakhir periode ini saja. Karena itu, bila ada pemasukan dengan kategori bawaan Gaji dalam 7 hari sebelum periode berikutnya, kartunya bertanya "Gaji sudah masuk? Mulai periode baru dari 24 Des". Tombol "Mulai periode baru" menggeser awal periode berikutnya ke tanggal itu, sama seperti "Gaji masuk tanggal lain?" di Riwayat. Pertanyaannya bisa ditutup untuk gaji itu, tidak muncul lagi setelah periodenya digeser, dan tampil juga saat ikon mata tertutup, karena tidak menyebut nominal. Setelah tanggal gajian diganti di Pengaturan, pertanyaannya bisa muncul lagi, karena awal periode yang digeser ikut terhapus.
+    - "Urungkan" mengembalikan tanggalnya dan pertanyaannya, dan hanya menghapus salinan budget yang dibuat oleh ketukan itu dan belum diubah. Budget yang sudah ada sebelumnya tetap, dan yang sejak ketukan itu disebut lonceng tentang budget periode itu hilang lagi.
+    - Semua transaksi sejak tanggal itu ikut pindah ke periode baru, juga di Riwayat, Statistik, dan budget. Periode itu menjadi sampai 7 hari lebih panjang, misalnya 38 hari, dengan budget yang sama. Budget yang karena itu melewati 80% atau 100% hanya disebut di lonceng.
 
 ### 4.5 Chart dan statistik
 
@@ -197,7 +212,7 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
 - **FR-6.2** Opsi "Salin budget bulan lalu" dan "Ulangi otomatis tiap bulan" (default aktif).
 - **FR-6.3** Progress bar dengan tiga warna: aman (< 80%), hampir habis (80–99%), terlampaui (≥ 100%). Pemakaian di bawah 1% ditulis "<1%", juga di Beranda; 0% berarti belum ada yang terpakai.
 - **FR-6.4** Peringatan muncul saat menyimpan transaksi yang membuat budget melewati 80% atau 100%: banner di aplikasi dan, bila diizinkan, notifikasi.
-- **FR-6.5** Tampilkan "sisa per hari" = sisa budget ÷ sisa hari dalam periode.
+- **FR-6.5** Tampilkan "Sisa budget per hari" = sisa budget ÷ sisa hari dalam periode. Namanya menyebut budget, supaya tidak tertukar dengan yang aman dibelanjakan hari ini (FR-4.5), yang dihitung dari uang yang benar-benar ada.
 - **FR-6.6** Setiap ambang (80%, 100%) hanya memicu satu peringatan per kategori per periode. Bila pemakaian turun lagi di bawah ambang karena transaksi dihapus atau diedit, penanda ambang itu di-reset sehingga peringatan bisa muncul lagi.
   - **FR-6.7** Setiap tambah, edit, atau hapus transaksi menghitung ulang budget untuk periode tanggal lama dan tanggal baru transaksi tersebut, bukan hanya periode berjalan. Budget juga dicek ulang saat aplikasi dibuka dan saat hari berganti, karena transaksi Terjadwal (FR-1.10) mulai dihitung pada tanggalnya.
 
@@ -216,6 +231,7 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
   - Selisih satu hari tidak diberi catatan, karena itu terjadi saat bepergian ke zona waktu lain. Aplikasi tidak pernah memperbaikinya sendiri.
 
 * **FR-7.7 Status setiap kejadian jadwal** disimpan di tabel `recurringOccurrences` dengan status `pending` (menunggu konfirmasi atau dompet pengganti), `done` (sudah jadi transaksi), atau `skipped` (dilewati). Daftar "Perlu dikonfirmasi" = semua occurrence berstatus pending.
+  * Tanggal yang akan datang, dan hari ini bila belum tercatat, bisa dilewati lebih dulu dengan "Sudah dibayar" (FR-4.5). Transaksi Rutin menampilkan tanggal berikutnya yang belum dilewati, dan di bawahnya, sampai tanggal itu lewat, "1 Feb sudah dibayar" dengan tombol "Batalkan". Tombol itu menghapus occurrence-nya, sehingga tagihannya kembali ke hitungan, "Tagihan 7 hari ke depan", dan pengingat, dan jadwalnya mencatatnya pada tanggalnya, atau langsung bila tanggal itu hari ini.
 * **FR-7.8** Menghapus transaksi hasil jadwal tidak menghapus occurrence-nya, sehingga catch-up tidak membuatnya ulang. Mengubah templat jadwal hanya berlaku untuk kejadian berikutnya; transaksi yang sudah tercatat tidak ikut berubah.
 
 ### 4.8 Reminder
@@ -310,7 +326,7 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
   - Transaksi rutin yang tanggalnya sudah tercatat atau dilewati di HP ini (recurringId dan occurrenceDate sama) tidak ditambahkan. Yang sudah dicatat lalu dihapus di HP ini boleh kembali dari backup.
   - Tagihan rutin yang masih menunggu di HP ini, tetapi sudah dicatat atau dilewati di backup, mengikuti backup supaya tidak tercatat dua kali.
   - Biaya admin selalu mengikuti transfernya: keduanya ditambahkan atau keduanya dilewati.
-  - Tanggal mulai periode yang pernah digeser hanya ikut bila tanggal gajian di HP ini sama dengan di backup.
+  - Tanggal mulai periode yang pernah digeser hanya ikut bila tanggal gajian di HP ini sama dengan di backup. Jawaban atas "Gaji sudah masuk?" (FR-4.5) tidak pernah ikut.
 - **Semua atau tidak sama sekali:** bila satu langkah gagal, data lama tetap persis seperti semula.
 - **PIN:** PIN di backup lama diabaikan. HP ini tetap memakai PIN-nya sendiri, atau tetap tanpa PIN. Setelah file seperti itu dipulihkan, kartu di Beranda menyarankan membuat backup baru dan menghapus file lama itu; kartunya tampil sampai ditutup, sekali saja.
 
@@ -338,7 +354,7 @@ Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, 
 
 | Slot bottom bar | Layar | Isi utama |
 | --- | --- | --- |
-| 1 | Beranda | Saldo total, hari ini, sisa budget, tagihan mendatang, transaksi terakhir, lonceng reminder |
+| 1 | Beranda | Saldo total, aman dibelanjakan, hari ini, sisa budget, tagihan mendatang, transaksi terakhir, lonceng reminder |
 | 2 | Riwayat | Daftar per hari, pencarian, filter |
 | 3 (tengah) | Tambah transaksi | Bottom sheet: tab Pengeluaran / Pemasukan / Transfer |
 | 4 | Statistik | Segmen Mingguan / Bulanan, chart, ringkasan |
@@ -357,10 +373,14 @@ Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, 
 │ Rp 4.250.000                │
 │ [Cash 350rb][GoPay 120rb]…  │  ← chip dompet, geser samping
 ├─────────────────────────────┤
+│ Aman dibelanjakan hari ini  │
+│ Rp 108.500                › │  ← buka hitungannya (FR-4.5)
+│ 1.400.000 aman s.d. 11 Jan  │
+├─────────────────────────────┤
 │ Hari ini   − Rp 87.000      │
 │ Bulan ini  − Rp 2.140.000   │
 │ Budget ███████░░ 72%        │
-│ Sisa per hari Rp 95.000     │
+│ Sisa budget per hari 95.000 │
 ├─────────────────────────────┤
 │ Tagihan 7 hari ke depan     │
 │ Kos · 1 Okt · Rp 1.500.000  │
@@ -445,7 +465,7 @@ Semua data disimpan di IndexedDB (lewat Dexie.js) dalam tujuh tabel. Nominal dis
 | `budgets` | id, categoryId (null = total), period (`YYYY-MM` sesuai tanggal mulai bulan), amount, autoRepeat, alerted80, alerted100 | id, period, \[period+categoryId\] |
 | `recurring` | id, template {type, amount, categoryId, walletId, toWalletId, note}, frequency (`daily`/`weekly`/`monthly`/`yearly`), interval, dayOfWeek, dayOfMonth, startDate, endDate, maxCount, mode (`auto`/`confirm`), paused, lastProcessedDate, createdAt | id, paused |
 | `reminders` | id, kind (`daily`/`bill`/`budget`/`backup`), refId, title, body, dueAt, status (`active`/`done`/`dismissed`), createdAt | id, status, dueAt |
-| `settings` | key, value (pasangan kunci-nilai: monthStartDay, theme, hideBalance, dailyReminderTime, pinHash, pinSalt, pinTries, lastBackupAt, schemaVersion, onboarded, pushEnabled, pushClientId, lastSnapshotId, unconfirmedBackup, pinInOldBackup) | key |
+| `settings` | key, value (pasangan kunci-nilai: monthStartDay, theme, hideBalance, dailyReminderTime, pinHash, pinSalt, pinTries, lastBackupAt, schemaVersion, onboarded, pushEnabled, pushClientId, lastSnapshotId, unconfirmedBackup, pinInOldBackup, amountToKeep, answeredSalaries) | key |
 | recurringOccurrences | id, recurringId, date (YYYY-MM-DD), status (pending/done/skipped), transactionId, amountOverride, createdAt, updatedAt | id, status, \[recurringId+date\] unik |
 
 ### 6.2 Aturan bisnis
@@ -456,7 +476,16 @@ Semua data disimpan di IndexedDB (lewat Dexie.js) dalam tujuh tabel. Nominal dis
 - **Periode bulan** dengan tanggal mulai N: periode "Oktober" = N Oktober sampai (N−1) November. Default N = 1. Periode dinamai menurut bulan tanggal mulainya: dengan N = 25, periode "September 2026" = 25 September s.d. 24 Oktober 2026, jadi gaji yang masuk 25 September termasuk periode September. Chart dan budget selalu menampilkan rentangnya, misalnya "September 2026 (25 Sep – 24 Okt)".
 - **Periode minggu** = Senin 00.00 sampai Minggu 23.59 waktu lokal perangkat.
 - **Persentase perubahan** = (periode ini − periode lalu) ÷ periode lalu × 100%; bila periode lalu 0, tampilkan "Baru" alih-alih persen.
-- **Sisa per hari** = max(0, budget − terpakai) ÷ jumlah hari tersisa termasuk hari ini.
+- **Sisa budget per hari** = max(0, budget − terpakai) ÷ jumlah hari tersisa termasuk hari ini.
+- **Aman dibelanjakan** (FR-4.5) = saldo dompet yang ikut saldo total, tanpa kartu kredit − utang semua kartu aktif − yang masih diperlukan sampai hari terakhir periode ini − yang disisihkan. Periodenya mengikuti tanggal gajian, aturan akhir pekan, dan gajian yang digeser.
+  - **Yang masih diperlukan:** pengeluaran dari jadwal mulai hari ini yang belum dicatat atau dilewati, juga yang lebih lama dan masih menunggu konfirmasi; pengeluaran Terjadwal (FR-1.10); serta transfer dari jadwal atau Terjadwal ke dompet yang tidak ikut saldo total, dengan biaya adminnya.
+  - Tagihan kartu kredit tidak dikurangkan lagi, karena utangnya sudah. Karena itu transfer ke kartu kredit juga tidak.
+  - Yang dibayar dari dompet di luar saldo total tidak dihitung, kecuali dengan kartu kredit. Jadwal yang dompetnya diarsipkan dihitung, karena pada tanggalnya dompet lain yang harus membayar (FR-7.3).
+  - Pemasukan yang belum masuk tidak pernah diandalkan.
+- **Jatah hari ini** = (aman dibelanjakan + dibelanjakan hari ini) ÷ jumlah hari tersisa termasuk hari ini, dibulatkan ke bawah dan tidak di bawah 0. **Sisa hari ini** = jatah hari ini − dibelanjakan hari ini. Dengan begitu belanja hari ini langsung mengurangi sisanya, dan jatahnya baru berubah besok.
+  - **Dibelanjakan hari ini** dihitung seperti pengeluaran di chart, jadi refund mengurangi kategorinya dan hasilnya tidak pernah di bawah 0, tetapi hanya dari dompet yang ikut saldo total dan kartu kredit. Yang dicatat oleh jadwal, dan yang tanggalnya setelah hari pencatatannya, tidak ikut: uangnya sudah disiapkan sebelumnya.
+  - Hal yang sama berlaku untuk tagihan yang dibayar hari ini dan hari ini juga ditandai "Sudah dibayar": untuk setiap tagihan, satu pengeluaran di kategorinya tidak ikut, yaitu yang nominalnya paling dekat, dan paling banyak sebesar tagihannya. Pengeluaran 7 hari sebelumnya dan dari dompet lain juga dibandingkan. Jadi sewa yang dibayar kemarin dan ditandai hari ini tidak menyembunyikan belanja hari ini.
+- **Kurang** = yang kurang dari aman dibelanjakan di bawah 0, dikurangi yang disisihkan. Yang disisihkan terpakai lebih dulu, jadi dengan saldo Rp 3.000.000, tagihan Rp 3.000.001, dan Rp 200.000 disisihkan, yang kurang adalah Rp 1.
 - **Anti-duplikat transaksi rutin:** sebelum membuat transaksi dari jadwal, cek tabel recurringOccurrences pada \[recurringId+date\]; bila sudah ada dengan status apa pun (pending, done, skipped), lewati. Mode Otomatis membuat occurrence berstatus done beserta transaksinya; mode Konfirmasi, atau jadwal yang dompetnya diarsipkan (FR-7.3), membuat occurrence berstatus pending tanpa transaksi. Setelah selesai, perbarui lastProcessedDate.
 - **Budget otomatis:** saat periode baru dimulai dan belum ada budget, salin dari periode sebelumnya untuk budget dengan autoRepeat = true, reset alerted80/alerted100.
 - **Migrasi skema:** setiap perubahan tabel menaikkan versi Dexie dengan fungsi upgrade; file backup dan versi sebelumnya (FR-9.6) menyimpan schemaVersion untuk restore.
@@ -596,6 +625,15 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Transaksi tanpa catatan dari backup lama pulih, dihapus, dan diurungkan tanpa perubahan, dan baru meminta catatan saat diedit atau diduplikat.
 * [ ] Di iPhone, dengan keyboard terbuka, kolom catatan dan baris saran pertama terlihat. Satu ketukan pada saran mengisinya dan menutup keyboard, dan satu ketukan pada Simpan menyimpan.
 * [ ] Saran catatan tetap lancar dengan 15.000 transaksi.
+* [ ] Dompet Rp 3.000.000, tabungan di luar saldo total Rp 5.000.000, utang kartu Rp 400.000, sewa Rp 900.000 sebelum gajian, pengeluaran Terjadwal Rp 100.000, disisihkan Rp 200.000, hari ini sudah belanja Rp 35.000, sisa 10 hari → aman Rp 1.400.000, jatah hari ini Rp 143.500, sisa hari ini Rp 108.500, dan baris-baris di sheet-nya berjumlah Rp 1.400.000.
+* [ ] Belanja hari ini mengurangi sisa hari ini sebesar itu, dan jatahnya baru berubah besok. Sewa yang hari ini dicatat oleh jadwalnya tidak mengubah keduanya.
+* [ ] Dengan ikon mata tertutup, kartu "Aman dibelanjakan" dan sheet-nya sama persis saat uangnya cukup maupun kurang.
+* [ ] Saldo Rp 3.000.000, tagihan Rp 3.000.001, disisihkan Rp 200.000 → "Kurang Rp 1" dan "Uang yang disisihkan terpakai semua", dan di sheet baris Rp 200.000 dan Rp 1.
+* [ ] Tagihan yang ditandai "Sudah dibayar" hilang dari hitungan, "Tagihan 7 hari ke depan", dan pengingat. Jadwalnya tidak mencatat apa pun pada tanggal itu, dan mencatat seperti biasa pada tanggal berikutnya. "Urungkan" dan "Batalkan" mengembalikan semuanya.
+* [ ] Sewa yang hari ini dicatat sendiri dan ditandai "Sudah dibayar" tidak mengubah sisa hari ini. Sewa yang dibayar kemarin dan ditandai hari ini tidak menyembunyikan belanja hari ini.
+* [ ] Gajian tanggal 31, gaji Desember masuk tanggal 24 → kartu bertanya "Gaji sudah masuk? Mulai periode baru dari 24 Des". Setelah tombolnya diketuk, yang aman dibagi sampai 30 Januari. "Urungkan" mengembalikan semuanya, dan budget yang sudah ada atau sudah diubah tetap.
+* [ ] "Aman dibelanjakan" tetap lancar dengan 15.000 transaksi dan 500 jadwal.
+* [ ] "Simpan & keluar" menyimpan dan keluar, juga setelah bahasa diganti di Pengaturan.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import type { Table } from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import august20 from '../../e2e/fixtures/backup-2026-08-20-with-pin.json'
 import { BACKUP_TABLES, checkBackup, type BackupFile } from '../lib/backup'
 import { computeBalances } from '../lib/balance'
 import type { OpeningChoices } from '../lib/merge'
@@ -181,6 +182,39 @@ describe('the eye on Beranda (FR-4.4)', () => {
     await setSetting('hideBalance', false)
     await restore(closed, mode)
     expect(await hidden()).toBe(true)
+  })
+})
+
+describe('"Sisihkan" (FR-4.5)', () => {
+  const kept = async () => (await getSettings()).amountToKeep
+
+  it('comes back with a backup, and is 0 after one that was made before it existed', async () => {
+    expect(await kept()).toBe(0)
+    await setSetting('amountToKeep', 200_000)
+    const file = await backup()
+    await setSetting('amountToKeep', 50_000)
+    await restore(file, 'replace')
+    expect(await kept()).toBe(200_000)
+
+    const old = checkBackup(august20, SCHEMA_VERSION)
+    if (!old.ok) throw new Error(old.error)
+    await restore(old.file, 'replace')
+    expect(await kept()).toBe(0)
+  })
+
+  it('stays as it is here in a merge, unless nothing was ever set here', async () => {
+    await setSetting('amountToKeep', 200_000)
+    const file = await backup()
+    await db.transactions.add(tx({}))
+    // Nothing to keep is an answer as well.
+    for (const mine of [50_000, 0]) {
+      await setSetting('amountToKeep', mine)
+      await restore(file, 'merge')
+      expect(await kept()).toBe(mine)
+    }
+    await db.settings.delete('amountToKeep')
+    await restore(file, 'merge')
+    expect(await kept()).toBe(200_000)
   })
 })
 
