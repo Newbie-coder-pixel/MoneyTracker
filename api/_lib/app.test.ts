@@ -166,6 +166,23 @@ describe('registering again', () => {
     expect(server.push.received()).toEqual(['daily'])
   })
 
+  it('says nothing about a day on which only an older transaction was changed', async () => {
+    await app.enablePush()
+    await spend()
+    await server.passTime(DAY)
+    asked = []
+    const { saveTransaction } = await import('../../src/db/transactions.js')
+    const [lunch] = await data.db.transactions.toArray()
+    await saveTransaction({ type: 'expense', amount: 12_000, categoryId: 'cat-food', walletId: 'wallet-cash', date: TODAY, time: '12:00', note: 'Makan siang' }, lunch.id)
+    await settle()
+    await server.passTime(4 * SECOND)
+    await settle()
+    expect(asked).toEqual(['update 200'])
+    await server.setTime('2026-10-01T14:05:00Z') // 21:05
+    await server.cron()
+    expect(server.push.received()).toEqual(['daily'])
+  })
+
   it('also when the server lost the registration on the day itself', async () => {
     await app.enablePush()
     await server.redis('DEL', `mt:client:${(await settings()).pushClientId}`)

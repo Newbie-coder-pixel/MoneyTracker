@@ -38,8 +38,11 @@ type SheetProps<T extends string | number> = {
 export function OptionSheet<T extends string | number>({ open, onClose, title, options, value, onSelect, columns }: SheetProps<T>) {
   const t = useT()
   const selectedRef = useRef<HTMLButtonElement>(null)
+  // It opens at its top, and only goes down to a choice that is out of sight there.
   useEffect(() => {
-    if (open) selectedRef.current?.scrollIntoView({ block: 'center' })
+    const row = selectedRef.current
+    if (!open || !row) return
+    if (row.getBoundingClientRect().bottom > row.closest('dialog')!.getBoundingClientRect().bottom) row.scrollIntoView({ block: 'center' })
   }, [open])
 
   const pick = (v: T) => {

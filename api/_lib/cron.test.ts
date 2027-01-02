@@ -99,14 +99,12 @@ describe('a reminder counts as sent only after its own push was taken (FR-8.4)',
     await at('2026-09-29T17:05:00Z') // 30 Sep, 00:05
     await server.register({ time: '23:59', dues: [{ date: '2026-10-01', kind: 'bill' }, { date: '2026-10-03', kind: 'credit' }] })
     const received: Record<string, string[]> = {}
-    for (let hour = 0; hour < 5 * 24; hour++) {
-      const local = new Date(Date.now() + 7 * HOUR).toISOString()
-      const before = server.push.accepted.length
-      await server.cron()
-      const now = server.push.accepted.slice(before).filter((p) => p.kind !== 'daily')
-      if (now.length) received[local.slice(0, 13)] = now.map((p) => p.body.slice(0, p.body.indexOf('.')))
-      await server.passTime(HOUR)
+    server.push.answer = ({ kind, body }) => {
+      const hour = new Date(Date.now() + 7 * HOUR).toISOString().slice(0, 13)
+      if (kind !== 'daily') (received[hour] ??= []).push(body.slice(0, body.indexOf('.')))
+      return 201
     }
+    await server.cronEvery(HOUR, 5 * 24)
     expect(received).toEqual({
       '2026-09-30T08': ['Jatuh tempo besok', 'Jatuh tempo 3 hari lagi'],
       '2026-10-01T08': ['Jatuh tempo hari ini'],
@@ -370,11 +368,7 @@ describe('what the scheduler hears, and “last ran” (FR-8.12)', () => {
     const refused = await server.register({ time: '00:00' })
     const fine = await server.register({ time: '21:00' })
     server.push.answer = (push) => (push.endpoint === refused.endpoint ? 403 : 201)
-    const statuses: number[] = []
-    for (let run = 0; run < 3 * 96; run++) {
-      statuses.push((await server.cron()).status)
-      await server.passTime(15 * MINUTE)
-    }
+    const statuses = await server.cronEvery(15 * MINUTE, 3 * 96)
     expect(server.push.received(fine.endpoint)).toHaveLength(3)
     expect(statuses.slice(0, 13)).toEqual([...Array(12).fill(502), 200])
     const inARow = statuses.join('').split('200').map((errors) => errors.length / 3)
@@ -443,10 +437,7 @@ describe('what the scheduler hears, and “last ran” (FR-8.12)', () => {
 describe('90 days without the app (FR-8.13)', () => {
   it('removes the registration, however often the scheduler ran', async () => {
     const phone = await server.register()
-    for (let day = 0; day < 89; day++) {
-      await server.cron()
-      await server.passTime(DAY)
-    }
+    await server.cronEvery(DAY, 89)
     expect(server.push.received()).toHaveLength(89)
     await server.passTime(2 * DAY)
     await server.cron()

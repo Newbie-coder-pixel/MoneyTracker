@@ -64,17 +64,23 @@ export async function choosePin(page: Page, pin: string) {
  */
 export async function swipe(page: Page, from: { x: number; y: number }, { up = 0, left = 0 }) {
   const browser = await page.context().newCDPSession(page)
-  const touch = (type: 'touchStart' | 'touchMove', part: number) =>
-    browser.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: from.x - left * part, y: from.y - up * part }] })
-  await touch('touchStart', 0)
+  const start = Date.now()
+  /** Each touch says itself when it was. A busy computer passes them on late, and the rest at the end would then be too short. */
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', after: number, part = 1) =>
+    browser.send('Input.dispatchTouchEvent', {
+      type,
+      timestamp: (start + after) / 1000,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: from.x - left * part, y: from.y - up * part }],
+    })
+  await touch('touchStart', 0, 0)
   for (let step = 1; step <= 10; step++) {
     await wait(16)
-    await touch('touchMove', step / 10)
+    await touch('touchMove', step * 16, step / 10)
   }
   // It rests before it goes up, or the page would glide on.
   await wait(150)
-  await touch('touchMove', 1)
-  await browser.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await touch('touchMove', 310)
+  await touch('touchEnd', 310)
   await browser.detach()
 }
 

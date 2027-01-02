@@ -140,7 +140,7 @@ export function HistoryPage() {
       />
       <main className="space-y-3 p-4">
         <div className="flex gap-2">
-          <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl glass px-4 focus-within:border-text">
+          <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl glass px-4 field-ring">
             <Search className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
             <span className="sr-only">{t.history.search}</span>
             <input

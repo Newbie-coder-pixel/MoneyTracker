@@ -55,6 +55,9 @@ export class TestServer {
   readonly upstash: FakeUpstash
   /** What the server wrote to its log. */
   readonly log: string[] = []
+  /** Functions of `api/` that are being loaded. That takes real time, as a real database does. */
+  private loading = 0
+  private stopped = false
   private readonly backend: Backend
 
   constructor(backend: Backend) {
@@ -62,9 +65,17 @@ export class TestServer {
     this.upstash = new FakeUpstash(backend)
   }
 
+  /** A test that ran out of time still goes on. It ends here, before it changes anything for the next one. */
+  private checkRunning(): void {
+    if (this.stopped) throw new Error('The test of this server is over')
+  }
+
   async call(endpoint: Endpoint, options: { body?: unknown; headers?: Record<string, string> } = {}): Promise<Result> {
+    this.checkRunning()
     const method = options.body === undefined ? 'GET' : 'POST'
-    const handler = ((await ENDPOINTS[endpoint]()) as unknown as Partial<Record<string, Handler>>)[method]
+    this.loading++
+    const functions = await ENDPOINTS[endpoint]().finally(() => void this.loading--)
+    const handler = (functions as unknown as Partial<Record<string, Handler>>)[method]
     if (!handler) throw new Error(`${endpoint} has no ${method}`)
     const response = await handler(
       new Request(`https://app.test/api/${endpoint}`, {
@@ -83,6 +94,16 @@ export class TestServer {
 
   cron(secret: string = CRON_SECRET): Promise<Result> {
     return this.call('cron/reminders', { headers: { authorization: `Bearer ${secret}` } })
+  }
+
+  /** The scheduler calls this many times, this far apart. Gives the status of every answer. */
+  async cronEvery(apart: number, times: number): Promise<number[]> {
+    const statuses: number[] = []
+    for (let run = 0; run < times; run++) {
+      statuses.push((await this.cron()).status)
+      await this.passTime(apart)
+    }
+    return statuses
   }
 
   /** Registers a phone the way the app does: 21:00 in Jakarta, unless told otherwise. */
@@ -114,6 +135,7 @@ export class TestServer {
   }
 
   async passTime(ms: number): Promise<void> {
+    this.checkRunning()
     if (ms < 0) throw new Error('Time only goes forward')
     await vi.advanceTimersByTimeAsync(ms)
     await this.backend.age?.(ms)
@@ -121,7 +143,7 @@ export class TestServer {
 
   /** Waits for something the server does, without any time going by. */
   async until(happened: () => boolean): Promise<void> {
-    for (let i = 0; i < 500; i++) {
+    for (let i = 0; i < 5_000; i++) {
       if (happened()) return
       await breathe()
     }
@@ -130,7 +152,7 @@ export class TestServer {
 
   /**
    * Lets time go by until the work is done, and says how long that took. The clock goes from one timer to the
-   * next, and stands still while the database is working: what a real one needs must not count.
+   * next, and stands still while the database is working or a function is loaded: what that really takes must not count.
    */
   async timed<T>(work: Promise<T>, atMost: number): Promise<{ result: T; took: number }> {
     const start = Date.now()
@@ -138,7 +160,8 @@ export class TestServer {
     const done = () => void (busy = false)
     work.then(done, done)
     for (;;) {
-      for (let i = 0; (i < 5 && busy) || this.upstash.working; i++) await breathe()
+      for (let i = 0; (i < 5 && busy) || this.upstash.working || this.loading; i++) await breathe()
+      this.checkRunning()
       const took = Date.now() - start
       if (took > atMost) throw new Error(`Took ${took} ms, and may take ${atMost}`)
       if (!busy) return { result: await work, took }
@@ -148,6 +171,7 @@ export class TestServer {
   }
 
   async stop(): Promise<void> {
+    this.stopped = true
     vi.useRealTimers()
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()

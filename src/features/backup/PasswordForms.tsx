@@ -91,7 +91,7 @@ function PasswordField({ fileName, label, value, onChange, shown, onToggle }: Pa
           {...AS_TYPED}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="min-h-12 w-full rounded-xl border border-border bg-surface pr-12 pl-4 text-base outline-none focus-visible:border-text"
+          className="min-h-12 w-full rounded-xl border border-border bg-surface pr-12 pl-4 text-base field-ring"
         />
         <button type="button" onClick={onToggle} aria-label={shown ? m.hidePassword : m.showPassword} className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-xl text-text-muted">
           {shown ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
@@ -248,7 +248,7 @@ function TypedPassword({ value, onChange }: { value: string; onChange: (value: s
         autoFocus={!value}
         value={value}
         onChange={(e) => edit(e.target, (e.nativeEvent as InputEvent).inputType)}
-        className="mt-1.5 block min-h-12 w-full resize-none rounded-xl border border-border bg-surface px-4 py-2.5 text-base outline-none [scrollbar-width:none] focus-visible:border-text"
+        className="mt-1.5 block min-h-12 w-full resize-none rounded-xl border border-border bg-surface px-4 py-2.5 text-base field-ring [scrollbar-width:none]"
       />
     </div>
   )

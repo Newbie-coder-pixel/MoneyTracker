@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackupFile } from '../lib/backup'
 import { monthPeriodOf } from '../lib/period'
 import { addDays, todayKey } from '../lib/dates'
+import { isLoggedToday } from '../lib/loggedToday'
 import { budgetsWithSpend, checkBudgets } from './budgets'
+import { onManualTransactionSaved, onTransactionsChanged } from './events'
 import { processRecurring, saveRecurring, setRecurringPaused, type RecurringDraft } from './recurring'
 import { db } from './schema'
 import { CASH_WALLET_ID, ensureSeeded } from './seed'
@@ -106,6 +108,37 @@ describe('transfer with admin fee (FR-1.5)', () => {
 
     await deleteTransaction(id)
     expect(await db.transactions.count()).toBe(0)
+  })
+
+  it('keeps the moment the transfer was entered, so that an edit is not something logged today (FR-8.1, FR-8.3)', async () => {
+    const wallet = (await db.wallets.get(CASH_WALLET_ID))!
+    await db.wallets.add({ ...wallet, id: 'bca', name: 'BCA', type: 'bank' })
+    const transfer = { type: 'transfer', amount: 100_000, walletId: 'bca', toWalletId: CASH_WALLET_ID, date: '2026-12-27', time: '10:00', note: '' } as const
+    const logged = vi.fn()
+    const changed = vi.fn()
+    const stop = [onManualTransactionSaved(logged), onTransactionsChanged(changed)]
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T10:00:00') })
+    try {
+      const [withFee, without] = [await saveTransaction({ ...transfer, adminFee: 2_500 }), await saveTransaction(transfer)]
+      expect([logged, changed].map((told) => told.mock.calls.length)).toEqual([2, 2])
+
+      vi.setSystemTime(new Date('2026-12-30T21:30:00'))
+      await saveTransaction({ ...transfer, amount: 90_000, adminFee: 2_500 }, withFee.id)
+      // One that gets its fee only now is an old transfer all the same.
+      await saveTransaction({ ...transfer, adminFee: 6_500 }, without.id)
+      const all = await db.transactions.toArray()
+      expect(all.filter((tx) => tx.linkedId).map((tx) => tx.amount).sort()).toEqual([2_500, 6_500])
+      expect(isLoggedToday(all, new Date())).toBe(false)
+      // The server hears nothing of it, but the due dates it knows may have to change.
+      expect([logged, changed].map((told) => told.mock.calls.length)).toEqual([2, 4])
+
+      await saveTransaction({ ...transfer, date: '2026-12-30', adminFee: 2_500 })
+      expect(isLoggedToday(await db.transactions.toArray(), new Date())).toBe(true)
+      expect(logged).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+      stop.forEach((end) => end())
+    }
   })
 
   it('rejects the same source and destination', async () => {

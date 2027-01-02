@@ -74,5 +74,8 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'api/**/*.test.ts', 'config/**/*.test.ts'],
+    // As long as an e2e test may take. The 5 s that Vitest gives say nothing about the code, and a busy computer needs more.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 })

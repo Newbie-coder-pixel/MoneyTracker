@@ -47,7 +47,7 @@ function CountInput({ value, onChange, width }: { value: string; onChange: (type
       inputMode="numeric"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={`min-h-12 rounded-xl border border-border bg-surface px-3 text-center outline-none focus-visible:border-text ${width}`}
+      className={`min-h-12 rounded-xl border border-border bg-surface px-3 text-center field-ring ${width}`}
     />
   )
 }

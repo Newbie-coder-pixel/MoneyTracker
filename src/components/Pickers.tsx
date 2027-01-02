@@ -18,7 +18,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   )
 }
 
-export const inputClass = 'mt-1.5 min-h-12 w-full rounded-xl border border-border bg-surface px-4 outline-none focus-visible:border-text'
+export const inputClass = 'mt-1.5 min-h-12 w-full rounded-xl border border-border bg-surface px-4 field-ring'
 
 /**
  * A day, from the phone's own picker. Not every picker keeps to the limits and a year can be
@@ -76,7 +76,7 @@ export function AmountInput({ value, onChange, signed = false, noMinus, stored, 
             {concealed ? '±' : negative ? '−' : '+'}
           </button>
         )}
-        <div className="flex min-h-12 min-w-0 flex-1 items-center rounded-xl border border-border bg-surface px-4 focus-within:border-text">
+        <div className="flex min-h-12 min-w-0 flex-1 items-center rounded-xl border border-border bg-surface px-4 field-ring">
           <span className="mr-2 text-text-muted">Rp</span>
           <input id={id} placeholder="0" {...input} className="min-w-0 flex-1 bg-transparent py-3 text-lg font-semibold tabular-nums outline-none" />
         </div>

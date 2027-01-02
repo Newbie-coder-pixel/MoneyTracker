@@ -149,7 +149,7 @@ export function safeToSpend({ wallets, balances, txs, recurring, occurrences }: 
   }
   needed.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 
-  /** Entered on an earlier day. Editing a transfer makes its fee anew, so there the transfer says when that was. */
+  /** Entered on an earlier day. An older version made the fee of an edited transfer anew with the time of the edit, so the transfer says when that was. */
   const wasPlanned = ({ createdAt, linkedId = '' }: Transaction) => enteredOn(todays.get(linkedId)?.createdAt ?? createdAt) < today
   const bought = new Set([...todays.values()].filter((tx) => pays(tx.walletId) && !tx.recurringId && !wasPlanned(tx)))
   const paid = paymentsOf(markedToday, [...lately, ...todays.values()], bought)

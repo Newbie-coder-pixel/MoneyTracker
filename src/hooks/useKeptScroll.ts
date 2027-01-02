@@ -21,6 +21,8 @@ function storedPlaces(): [key: string, place: number][] {
 
 /** How far down each screen in the history is, by the key of its entry. */
 const places = new Map(storedPlaces())
+/** The screen that is on the page. None yet after a start, which begins at the top by itself. Kept here, because another language makes every screen anew, and this hook with it. */
+let shown: string | undefined
 
 function storePlaces() {
   try {
@@ -32,7 +34,7 @@ function storePlaces() {
 
 /**
  * Where a screen starts (PRD §5). Going back puts it where it was left, and everything that is opened
- * starts at the top. A filter, a tab or a sheet on the same screen moves nothing.
+ * starts at the top. A filter, a tab, a sheet or another language on the same screen moves nothing.
  *
  * The browser's own way to go back to a place is off. It tries that only once, before the data of the
  * screen is there, and the question about unsaved changes (`SaveBar`), for which the router takes a step
@@ -41,15 +43,17 @@ function storePlaces() {
 export function useKeptScroll(): void {
   const { key, pathname, state } = useLocation()
   const goesBack = useNavigationType() === 'POP'
-  /** The screen that is on the page. None yet after a start, which begins at the top by itself. */
-  const shown = useRef<string>(undefined)
+  const isNew = useRef(true)
 
   useLayoutEffect(() => {
     window.history.scrollRestoration = 'manual'
-    const before = shown.current
-    shown.current = pathname
+    const before = shown
+    shown = pathname
     const isOther = before !== undefined && before !== pathname
-    const place = before !== undefined && goesBack ? (places.get(key) ?? 0) : null
+    /** The same screen was made anew, so it has to get its content again. */
+    const isAgain = isNew.current && before === pathname
+    isNew.current = false
+    const place = isAgain || (before !== undefined && goesBack) ? (places.get(key) ?? 0) : null
 
     if (place !== null) window.scrollTo(0, place)
     else {
@@ -61,7 +65,7 @@ export function useKeptScroll(): void {
     const left = new AbortController()
     const options = { passive: true, signal: left.signal }
     /** The place to go to, for as long as the screen may still be getting its content. */
-    let waitsFor = isOther ? place : null
+    let waitsFor = isOther || isAgain ? place : null
     window.addEventListener(
       'scroll',
       () => {

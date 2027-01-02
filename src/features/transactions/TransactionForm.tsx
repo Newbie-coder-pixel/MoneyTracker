@@ -1,5 +1,5 @@
 import { ArrowDownUp, ArrowRight, Check, ChevronDown, ChevronLeft, CopyPlus, Repeat, Trash2, Undo2, X } from 'lucide-react'
-import { createElement, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AmountKeypad } from '../../components/AmountKeypad'
 import { AsyncButton } from '../../components/AsyncButton'
 import { bringIntoView } from '../../components/bringIntoView'
@@ -96,6 +96,11 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [step, setStep] = useState<Step>(firstStep(initialKind, !!existing))
+  const form = useRef<HTMLDivElement>(null)
+  // Each step is a screen of its own, so it starts at its top, however far the one before was scrolled.
+  useLayoutEffect(() => {
+    form.current!.closest('dialog')!.scrollTop = 0
+  }, [step])
   const [reviewed, setReviewed] = useState(!!existing)
   // With the eye closed (FR-4.4) a typed amount stays visible, and a stored one shows once it is opened to be changed.
   const [amountSeen, setAmountSeen] = useState(!existing)
@@ -245,7 +250,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   const kindLabel = msg.types[kind]
 
   return (
-    <div className="space-y-4">
+    <div ref={form} className="space-y-4">
       {/* One step per screen: category, then amount, then the rest. Nothing else is shown
           while a step is open, so the sheet never looks crowded. */}
       <div className="flex items-center gap-1">
@@ -446,7 +451,7 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                     />
                     <div className={ROW}>
                       <span className={ROW_LABEL}>{m.adminFee}</span>
-                      <input aria-label={m.adminFee} placeholder={msg.common.optional} {...fee.input} className="min-w-0 flex-1 bg-transparent py-3 font-semibold outline-none placeholder:font-normal" />
+                      <input aria-label={m.adminFee} placeholder={msg.common.optional} {...fee.input} className="min-w-0 flex-1 bg-transparent py-3 font-semibold placeholder:font-normal" />
                       <button
                         type="button"
                         onClick={() => {
@@ -648,7 +653,7 @@ function NoteField({
           aria-required={required}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? problemId : undefined}
-          className="min-w-0 flex-1 bg-transparent py-3 outline-none"
+          className="min-w-0 flex-1 bg-transparent py-3"
         />
       </label>
       {/* A new one every time, so that a screen reader says it again. */}

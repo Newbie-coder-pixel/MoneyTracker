@@ -281,6 +281,30 @@ test('the place of a screen survives a reload of the one after it', async ({ pag
   await expectAt(page, 300)
 })
 
+test('another language leaves Pengaturan where it was, and the screen before it too', async ({ page }) => {
+  await useApp(page)
+  await tab(page, 'Lainnya').click()
+  await onScreen(page, 'Lainnya')
+  await scrollTo(page, 200)
+  await tap(link(page, '/lainnya/pengaturan'))
+  await onScreen(page, 'Pengaturan')
+  const choose = async (language: string, save: string, title: string) => {
+    await tap(page.getByRole('radio', { name: language }))
+    await scrollTo(page, 600)
+    await tap(button(page, save))
+    await onScreen(page, title)
+    await expectAt(page, 600, language)
+  }
+  await choose('English', 'Simpan perubahan', 'Settings')
+  // After a start of the app on this screen as well.
+  await page.reload()
+  await onScreen(page, 'Settings')
+  await choose('Bahasa Indonesia', 'Save changes', 'Pengaturan')
+  await back(page)
+  await onScreen(page, 'Lainnya')
+  await expectAt(page, 200, 'Lainnya')
+})
+
 test('a sheet that closes because of a jump to another screen leaves that one in its place', async ({ page }) => {
   await useApp(page)
   for (const at of [0, 200]) {

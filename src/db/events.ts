@@ -15,7 +15,7 @@ function signal() {
 const manualSave = signal()
 const change = signal()
 
-/** The user saved a transaction (not a schedule): the server hears "already logged today" (FR-8.3). */
+/** The user entered a new transaction (not a schedule, and not an edit): the server hears "already logged today" (FR-8.3). */
 export const onManualTransactionSaved = manualSave.on
 
 /**

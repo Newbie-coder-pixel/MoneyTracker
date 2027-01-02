@@ -238,9 +238,9 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
 
 Reminder mencatat harian wajib muncul sebagai notifikasi di perangkat meskipun aplikasi tertutup. Web tidak bisa menjadwalkan notifikasi sendiri, jadi rilis 1.0 memakai **Web Push dengan server kecil** yang tidak menyimpan data keuangan dan tidak butuh login.
 
-- **FR-8.1** Jenis reminder: (a) catat harian pada jam pilihan, default 21.00, dikirim hanya jika hari itu belum ada transaksi yang diinput manual (dihitung dari waktu input, bukan tanggal transaksi; transaksi bertanggal mundur tetap dihitung; transaksi yang dibuat otomatis oleh jadwal rutin tidak dihitung); (b) tagihan rutin H-1 dan hari-H; (c) jatuh tempo kartu kredit H-3 dan hari-H, lalu tetap ada di pusat reminder selama lewat jatuh tempo dan belum lunas (bila ditutup, muncul lagi keesokan harinya); (d) budget 80% dan 100%.
+- **FR-8.1** Jenis reminder: (a) catat harian pada jam pilihan, default 21.00, dikirim hanya jika hari itu belum ada transaksi yang diinput manual (dihitung dari waktu input, bukan tanggal transaksi; transaksi bertanggal mundur tetap dihitung; transaksi yang dibuat otomatis oleh jadwal rutin tidak dihitung, begitu juga perubahan pada transaksi lama); (b) tagihan rutin H-1 dan hari-H; (c) jatuh tempo kartu kredit H-3 dan hari-H, lalu tetap ada di pusat reminder selama lewat jatuh tempo dan belum lunas (bila ditutup, muncul lagi keesokan harinya); (d) budget 80% dan 100%.
 - **FR-8.2 Alur aktivasi:** pengguna mengaktifkan reminder → aplikasi meminta izin notifikasi → `PushManager.subscribe()` dengan kunci publik VAPID → kirim subscription, jam reminder, dan zona waktu (misal `Asia/Jakarta`) ke server → server memberi `pushClientId` acak yang disimpan di settings. Izin hanya diminta setelah pengguna menekan tombol, tidak saat pertama buka.
-- **FR-8.3 Menandai sudah mencatat:** setelah transaksi diinput manual, aplikasi mengirim `POST /api/push/logged` berisi pushClientId dan tanggal hari ini saja (tanpa nominal atau kategori). Bila belum diterima server, karena offline, server bermasalah, atau terlalu banyak permintaan, kabar itu menunggu di HP dan dikirim lagi.
+- **FR-8.3 Menandai sudah mencatat:** setelah transaksi diinput manual, aplikasi mengirim `POST /api/push/logged` berisi pushClientId dan tanggal hari ini saja (tanpa nominal atau kategori). Bila belum diterima server, karena offline, server bermasalah, atau terlalu banyak permintaan, kabar itu menunggu di HP dan dikirim lagi. Mengubah transaksi lama tidak dikabarkan, juga bila itu transfer dengan biaya admin.
 - **FR-8.4 Server:** `POST /api/push/subscribe`, `update` (jam, zona waktu, bahasa, daftar jadwal), `logged`, `unsubscribe`, dan `test`; `GET /api/push/key` dan `status`; dan `GET /api/cron/reminders`, yang dipanggil tiap 15 menit oleh cron-job.org (utama) dan GitHub Actions (cadangan).
   - **Kapan dikirim:** setiap panggilan mengirim semua reminder hari itu (menurut zona waktu HP) yang jamnya sudah lewat dan belum dikirim. Panggilan yang terlambat mengirim terlambat, bukan tidak sama sekali. Reminder harian tidak dikirim bila hari itu sudah mencatat; tagihan dan kartu kredit dikirim mulai jam 08.00.
   - **Ditandai terkirim** baru setelah layanan push menerimanya, masing-masing sendiri. Yang gagal dicoba lagi pada panggilan berikutnya di hari yang sama. Subscription yang dibalas 404/410 oleh layanan push dihapus.
@@ -362,7 +362,7 @@ Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, 
 
 **Kembali.** Setelah menyimpan atau menghapus jadwal atau dompet, aplikasi mundur ke layar asalnya; layar dompet baru menggantikan formnya. Dengan begitu setiap layar cukup ditutup dengan satu kali "Kembali". Bila form dibuka langsung (tautan, tab baru) dan tidak ada layar asal di bawahnya, layar asal itu menggantikan form. "Kembali" tidak pernah keluar dari aplikasi: tanpa layar sebelumnya, tujuannya Lainnya.
 
-**Posisi layar.** "Kembali", juga dengan tombol atau usapan dari HP, menampilkan layar sebelumnya di posisi saat ditinggalkan, juga bila isinya baru muncul sesaat kemudian. Pertanyaan tentang perubahan yang belum disimpan tidak menggeser apa pun, baik pengguna tetap di layar itu maupun keluar. Layar yang dibuka dari bottom bar atau tautan mulai dari atas, dan mengetuk tab dari layar yang sedang terbuka membawanya ke atas. Filter, sheet, dan daftar pilihan tidak memindahkan layarnya, dan layar yang sudah digeser sendiri oleh pengguna tidak ditarik kembali.
+**Posisi layar.** "Kembali", juga dengan tombol atau usapan dari HP, menampilkan layar sebelumnya di posisi saat ditinggalkan, juga bila isinya baru muncul sesaat kemudian. Pertanyaan tentang perubahan yang belum disimpan tidak menggeser apa pun, baik pengguna tetap di layar itu maupun keluar. Layar yang dibuka dari bottom bar atau tautan mulai dari atas, dan mengetuk tab dari layar yang sedang terbuka membawanya ke atas. Filter, sheet, daftar pilihan, dan mengganti bahasa tidak memindahkan layarnya, dan layar yang sudah digeser sendiri oleh pengguna tidak ditarik kembali.
 
 ### 5.1 Wireframe teks: Beranda
 
@@ -441,6 +441,8 @@ Di iPhone yang membuka aplikasi lewat Safari, langkah 4 dipindah ke paling depan
 
 **Saat hari berganti dan aplikasi masih terbuka:** aplikasi memeriksa tanggal lokal setiap menit dan setiap kali kembali ke layar. Bila tanggalnya berubah, transaksi rutin diproses, budget dicek ulang, reminder diperbarui, langganan push dicocokkan (tidak pernah dua kali bersamaan), dan semua layar yang memakai "hari ini" ikut berubah tanpa dimuat ulang. Form yang sedang diisi tetap memakai tanggal dan periodenya.
 
+**Sheet selalu terbuka dari atas,** dengan judulnya terlihat penuh, juga bila sebelumnya ditutup saat sudah digeser. Begitu juga setiap langkah tambah transaksi, dan daftar pilihan; daftar itu hanya langsung bergeser bila pilihan yang sekarang tidak terlihat dari atas.
+
 **Saat sheet, daftar pilihan, atau layar PIN terbuka:** layar di belakangnya tidak ikut bergeser, dan sheet yang lebih tinggi dari layar bisa digeser sampai habis. Setelah ditutup, layar di belakangnya ada di tempat semula, juga bila keyboard menggesernya. Baris yang bisa digeser ke samping, pemilih tanggal bawaan HP, memilih teks, dan geser ke pemilih aplikasi tetap jalan.
 
 **Bila ada yang gagal:**
@@ -506,7 +508,7 @@ Stack yang direkomendasikan adalah React + TypeScript di atas Vite, dengan Dexie
 | Ukuran bundle | < 300 KB gzip untuk JS awal; chart dan pembuat PDF dimuat lazy |
 | Kompatibilitas | Chrome Android 100+, Safari iOS 16.4+, Chrome/Edge desktop |
 | Lebar layar | HP dengan lebar 360 px ke atas: ikon tombol tidak menyusut dan labelnya tetap satu baris |
-| Kolom isian | Teksnya minimal 16 px, karena iPhone memperbesar halaman saat kolom dengan teks lebih kecil diketuk |
+| Kolom isian | Teksnya minimal 16 px, karena iPhone memperbesar halaman saat kolom dengan teks lebih kecil diketuk. Kolom yang sedang diisi punya satu garis tepi tebal di sekeliling seluruh kolomnya, termasuk "Rp" |
 | Aksesibilitas | Target sentuh ≥ 44 px, kontras WCAG AA, label untuk pembaca layar, hormati reduced motion |
 | Privasi | Tidak ada data keuangan yang dikirim ke server; tanpa analytics pihak ketiga. Server push hanya menyimpan: subscription anonim, jam reminder, zona waktu, bahasa, dan tanggal jatuh tempo (sampai 90 hari setelah aplikasi terakhir menghubungi server); per hari apakah sudah mencatat dan reminder mana yang sudah dikirim (3 hari); kode dari alamat IP pemanggil, yang tidak bisa dibaca balik menjadi alamatnya (10 menit); dan kapan penjadwal terakhir selesai |
 | Kebijakan keamanan | Halaman hanya menjalankan dan memuat berkas dari aplikasi ini, dan hanya terhubung ke servernya sendiri (Content Security Policy di `vercel.json`, seketat yang bisa). Build berhenti bila hash skrip di `index.html` tidak cocok. Rilis yang hanya mengubah kebijakan ini pun berlaku di HP setelah "Muat ulang" |
@@ -634,6 +636,10 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Gajian tanggal 31, gaji Desember masuk tanggal 24 → kartu bertanya "Gaji sudah masuk? Mulai periode baru dari 24 Des". Setelah tombolnya diketuk, yang aman dibagi sampai 30 Januari. "Urungkan" mengembalikan semuanya, dan budget yang sudah ada atau sudah diubah tetap.
 * [ ] "Aman dibelanjakan" tetap lancar dengan 15.000 transaksi dan 500 jadwal.
 * [ ] "Simpan & keluar" menyimpan dan keluar, juga setelah bahasa diganti di Pengaturan.
+* [ ] Setelah bahasa diganti dengan "Simpan perubahan", Pengaturan tetap di posisi semula.
+* [ ] Di iPhone, sheet yang ditutup saat sudah digeser terbuka lagi dari atas, dengan judulnya terlihat penuh.
+* [ ] Kolom nominal yang sedang diisi punya satu garis tepi, bukan dua.
+* [ ] Mengubah transfer lama yang punya biaya admin tidak menghentikan reminder harian hari ini.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 
@@ -680,7 +686,7 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di fi
 - **Identitas visual:** sudah dibuat di Google Stitch; screenshot hasilnya diberikan langsung ke coding agent sebagai acuan UI.
 
 * **Pengguna:** pemakaian pribadi, tidak dipublikasikan di rilis 1.0.
-* **Definisi sudah mencatat:** ada transaksi yang diinput manual hari itu, apa pun tanggal transaksinya (FR-8.1).
+* **Definisi sudah mencatat:** ada transaksi yang diinput manual hari itu, apa pun tanggal transaksinya. Mengubah transaksi lama tidak dihitung (FR-8.1).
 * **Penamaan periode:** menurut bulan tanggal mulainya; dengan tanggal mulai 25, periode 25 Sep – 24 Okt disebut September (bagian 6.2).
 * **Hari mulai minggu:** selalu Senin, tidak bisa diubah.
 * **Saldo negatif:** diizinkan dengan peringatan (FR-3.9).

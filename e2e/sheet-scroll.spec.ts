@@ -169,6 +169,79 @@ test('a sheet that closes because of a jump to another screen does not move that
   expect(await pageAt(page)).toBe(0)
 })
 
+/** WebKit opens a dialog where it was scrolled to the last time. Chromium doesn't, so here it has to. */
+const openWhereItWas = (page: Page) =>
+  page.addInitScript(() => {
+    const places = new WeakMap<EventTarget, number>()
+    addEventListener('scroll', ({ target }) => target instanceof HTMLDialogElement && places.set(target, target.scrollTop), true)
+    const { showModal } = HTMLDialogElement.prototype
+    HTMLDialogElement.prototype.showModal = function () {
+      showModal.call(this)
+      this.scrollTop = places.get(this) ?? 0
+    }
+  })
+
+test('a sheet opens at its top, however far it was scrolled before, and so does every step of a form in it', async ({ page }) => {
+  await openWhereItWas(page)
+  await page.clock.install({ time: NOON })
+  await onboard(page, 1_000_000)
+  // So low that there is more in them than fits.
+  await page.setViewportSize({ width: 412, height: 420 })
+  await page.goto('/riwayat')
+  const startsAtTop = async (sheet: Locator, title: Locator) => {
+    expect(await restsAt(sheet)).toBe(0)
+    await expect(title).toBeInViewport({ ratio: 1 })
+    // Not with a finger: what may be left of a swipe would move the next step.
+    await sheet.evaluate((el) => el.scrollTo(0, 250))
+    expect(await restsAt(sheet)).toBeGreaterThan(100)
+  }
+  for (let time = 0; time < 2; time++) {
+    await openFilters(page)
+    await startsAtTop(filters(page), filters(page).getByRole('heading', { name: 'Filter' }))
+    // "Tutup" is out of sight now. This is the same as a tap next to the sheet.
+    await page.keyboard.press('Escape')
+    await expect(filters(page)).toBeHidden()
+  }
+
+  await page.goto('/?add=expense')
+  const form = page.getByRole('dialog', { name: 'Tambah Transaksi' })
+  const kind = form.getByRole('button', { name: /^Jenis transaksi/ })
+  await slidIn(form)
+  await startsAtTop(form, kind)
+  await button(page, 'Cicilan & Utang').click()
+  await expect(button(page, '5')).toBeAttached()
+  await startsAtTop(form, kind)
+  await button(page, '5').click()
+  await form.getByRole('button', { name: /^Lanjut/ }).click()
+  await expect(form.getByRole('textbox', { name: 'Catatan' })).toBeAttached()
+  await startsAtTop(form, kind)
+})
+
+test('a dropdown opens at its top as well, unless what was chosen is out of sight there', async ({ page }) => {
+  await openWhereItWas(page)
+  await page.clock.install({ time: NOON })
+  await onboard(page, 1_000_000)
+  await page.goto('/riwayat')
+  await openFilters(page)
+  const list = categories(page)
+  const choices = list.getByRole('option')
+  const opens = async () => {
+    await openCategories(page)
+    await expect(list.locator('p').filter({ hasText: 'Kategori' })).toBeAttached()
+    return restsAt(list)
+  }
+  expect(await opens()).toBe(0)
+  await choices.last().click()
+  expect(await opens()).toBeGreaterThan(100)
+  await expect(choices.last()).toBeInViewport({ ratio: 1 })
+  // One in the lower half of the screen, which is in sight from the top.
+  const low = choices.nth(8)
+  await low.click()
+  expect(await opens()).toBe(0)
+  await expect(low).toBeInViewport({ ratio: 1 })
+  await expect(low).toHaveAttribute('aria-selected', 'true')
+})
+
 test('the guard takes no touch away: what scrolls sideways, pickers and the selection of text go on working', async ({ page }) => {
   await page.clock.install({ time: NOON })
   await onboard(page, 1_000_000)

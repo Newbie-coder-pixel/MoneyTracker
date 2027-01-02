@@ -29,6 +29,8 @@ export function Sheet({ open, onClose, title, subtitle, bareHeader = false, chil
     if (!dialog || !open || dialog.open || locked) return
     pageAt.current = window.scrollY
     dialog.showModal()
+    // WebKit puts it back where it was scrolled to the last time.
+    dialog.scrollTop = 0
   }, [open, locked])
 
   // Before the page goes to its place on another screen (`useKeptScroll`), when it closes because of a jump to that one.

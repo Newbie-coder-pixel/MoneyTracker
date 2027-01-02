@@ -40,11 +40,10 @@ export async function saveTransaction(draft: TransactionDraft, existingId?: stri
 
   const now = Date.now()
   const id = existingId ?? newId()
-  let previousDate: DateKey | undefined
+  let previous: Transaction | undefined
 
   await db.transaction('rw', db.transactions, db.settings, async () => {
-    const previous = existingId ? await db.transactions.get(existingId) : undefined
-    previousDate = previous?.date
+    previous = existingId ? await db.transactions.get(existingId) : undefined
     const isTransfer = draft.type === 'transfer'
 
     const row: Transaction = {
@@ -77,15 +76,18 @@ export async function saveTransaction(draft: TransactionDraft, existingId?: stri
         time: draft.time,
         note: t().transaction.adminFeeNote,
         linkedId: id,
-        createdAt: now,
+        // Entered with its transfer: one that is made again by an edit is nothing new.
+        createdAt: row.createdAt,
         updatedAt: now,
       })
     }
     await setSetting('lastWalletId', draft.walletId)
   })
 
-  emitManualTransactionSaved()
-  return { id, alerts: await checkBudgets([previousDate, draft.date]) }
+  // Only a new one is something logged today (FR-8.3).
+  if (previous) emitTransactionsChanged()
+  else emitManualTransactionSaved()
+  return { id, alerts: await checkBudgets([previous?.date, draft.date]) }
 }
 
 /** Deletes a transaction and its linked admin fee; returns the rows so the toast can undo (FR-1.6). */
