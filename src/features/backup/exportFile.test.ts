@@ -84,6 +84,10 @@ describe('makeExport', () => {
     const lines = async (selected: typeof input) => (await (await makeExport('csv', selected, madeAt)).text()).trimEnd().split('\r\n').slice(1)
     expect(await lines(input)).toEqual(['2026-12-04;08:00;Transfer;;BCA;CASH;5000;isi saldo', '2026-12-04;08:00;Pengeluaran;Makan;BCA;;2500;biaya', '2026-12-05;08:00;Pengeluaran;Makan;CASH;;5000;kopi'])
     expect(await lines(forCash)).toEqual(['2026-12-04;08:00;Transfer;;BCA;CASH;5000;isi saldo', '2026-12-05;08:00;Pengeluaran;Makan;CASH;;5000;kopi'])
+    // A person is named where the wallet of the money would be (FR-11.7).
+    const riski: Wallet = { ...wallet('riski', '2000-01-01'), name: 'Riski; kantor', type: 'person', initialBalance: 0 }
+    const withRiski = { ...input, wallets: [...wallets, riski], transactions: [tx('pinjam', '2026-12-06', { type: 'transfer', categoryId: undefined, toWalletId: 'riski' }), tx('soto', '2026-12-07', { walletId: 'riski' })] }
+    expect(await lines(withRiski)).toEqual(['2026-12-06;08:00;Transfer;;CASH;"Riski; kantor";5000;pinjam', '2026-12-07;08:00;Pengeluaran;Makan;"Riski; kantor";;5000;soto'])
     // Excel only reads accents and emoji right with the mark at the start.
     expect(new Uint8Array(await (await makeExport('csv', input, madeAt)).arrayBuffer()).slice(0, 3)).toEqual(new Uint8Array([0xef, 0xbb, 0xbf]))
   })

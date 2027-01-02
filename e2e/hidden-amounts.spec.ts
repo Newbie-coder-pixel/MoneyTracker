@@ -14,7 +14,7 @@ const schedule = (id: string, name: string, amount: number, over: object) => ({
   id, name, template: { type: 'expense', amount, categoryId: 'cat-housing', walletId: 'wallet-cash', note: '' }, frequency: 'monthly', interval: 1, paused: false, createdAt, ...over,
 })
 
-/** An app with something on every screen that has amounts: a wallet below 0, a card with an older bill, budgets, schedules and reminders. */
+/** An app with something on every screen that has amounts: a wallet below 0, a card with an older bill, people who owe and are owed, budgets, schedules and reminders. */
 async function useApp(page: Page) {
   await page.clock.install({ time: NOON })
   await onboard(page, 1_234_000)
@@ -24,6 +24,8 @@ async function useApp(page: Page) {
       wallet('bank', 'Mandiri', { initialBalance: 50_000 }),
       wallet('card', 'Kartu', { type: 'credit', creditLimit: 5_000_000, statementDay: 20, dueDay: 1 }),
       wallet('old', 'Lama', { archived: true }),
+      wallet('riski', 'Riski', { type: 'person', includeInTotal: false, initialBalance: 150_000 }),
+      wallet('dina', 'Dina', { type: 'person', includeInTotal: false, initialBalance: -75_000 }),
     ],
     transactions: [
       transaction('food', 'expense', 23_456, '2026-12-30', { categoryId: 'cat-food' }),
@@ -89,6 +91,17 @@ const SCREENS: [string, (page: Page) => Promise<unknown>][] = [
   ['Dompet', (page) => page.goto('/lainnya/dompet')],
   ['a wallet below 0', (page) => page.goto('/lainnya/dompet/bank')],
   ['a card', (page) => page.goto('/lainnya/dompet/card')],
+  ['Utang piutang', (page) => page.goto('/lainnya/utang')],
+  ['someone who owes the user', (page) => page.goto('/lainnya/utang/riski')],
+  ['someone the user owes', (page) => page.goto('/lainnya/utang/dina')],
+  [
+    'what someone is let off',
+    async (page) => {
+      await page.goto('/lainnya/utang/riski?add=expense&let_off=riski')
+      await button(page, 'Sosial & Hadiah').click()
+      await expect(page.getByRole('dialog')).toContainText(/Rp (150\.000|••••••)/)
+    },
+  ],
   ['Budget', (page) => page.goto('/lainnya/budget')],
   ['Rutin', (page) => page.goto('/lainnya/rutin')],
   ['Pengingat', (page) => page.goto('/pengingat')],
@@ -99,7 +112,7 @@ const SCREENS: [string, (page: Page) => Promise<unknown>][] = [
     async (page) => {
       await page.goto('/?edit=moved')
       await page.getByRole('button', { name: /^Ke\b/ }).click()
-      await expect(page.getByRole('option')).toHaveCount(3)
+      await expect(page.getByRole('option')).toHaveCount(5)
     },
   ],
   [
@@ -152,10 +165,10 @@ test('with the eye closed no screen, sheet or chart has an amount on it', async 
     expect(await amountsOn(page), name).toEqual([])
   }
   // Whether a balance is below 0 is not said either, of a card neither.
-  for (const path of ['/lainnya/dompet', '/']) {
+  for (const [path, debt] of [['/lainnya/dompet', 'Utang'], ['/', 'Utang kartu kredit']]) {
     await page.goto(path)
     await expect(main(page)).toContainText('MandiriRp ••••••')
-    await expect(main(page)).not.toContainText('Utang')
+    await expect(main(page)).not.toContainText(debt)
   }
   await button(page, 'Tampilkan nominal').click()
   await expect(main(page)).toContainText('Utang kartu kredit Rp 643.087')

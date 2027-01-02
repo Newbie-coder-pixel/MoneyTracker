@@ -12,6 +12,8 @@ export type Option<T extends string | number> = {
   short?: string
   /** Muted text on the right (a wallet balance, "(jadwal)"). */
   detail?: string
+  /** Muted text below the label, for what is too long to be beside it (who owes whom, and how much). */
+  below?: string
   /** A colour dot in front (wallets, categories). */
   color?: string
   icon?: ReactNode
@@ -94,7 +96,10 @@ export function OptionSheet<T extends string | number>({ open, onClose, title, o
                       className={`flex min-h-13 w-full items-center gap-3 rounded-xl px-4 text-left text-[15px] ${selected ? 'bg-accent-soft font-semibold' : ''}`}
                     >
                       {o.icon ?? (o.color && <span className="size-2.5 shrink-0 rounded-full" style={{ background: o.color }} aria-hidden="true" />)}
-                      <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                      <span className="min-w-0 flex-1 py-1.5">
+                        <span className="block truncate">{o.label}</span>
+                        {o.below && <span className="block text-[13px] font-normal text-text-muted">{o.below}</span>}
+                      </span>
                       {o.detail && <span className="shrink-0 text-[13px] font-normal text-text-muted">{o.detail}</span>}
                       {selected && <Check className="size-5 shrink-0 text-accent" strokeWidth={2.5} aria-hidden="true" />}
                     </button>

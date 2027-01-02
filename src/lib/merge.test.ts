@@ -18,8 +18,8 @@ describe('openingConflicts', () => {
     const phone = [wallet('same', 5), wallet('balance', 5), wallet('date', 5), wallet('mine')]
     const backup = [wallet('same', 5), wallet('balance', 7), wallet('date', 5, '2026-02-01'), wallet('theirs')]
     expect(openingConflicts(phone, backup)).toEqual([
-      { id: 'balance', name: 'balance', phone: { initialBalance: 5, initialDate: '2026-01-01' }, backup: { initialBalance: 7, initialDate: '2026-01-01' } },
-      { id: 'date', name: 'date', phone: { initialBalance: 5, initialDate: '2026-01-01' }, backup: { initialBalance: 5, initialDate: '2026-02-01' } },
+      { id: 'balance', name: 'balance', person: false, phone: { initialBalance: 5, initialDate: '2026-01-01' }, backup: { initialBalance: 7, initialDate: '2026-01-01' } },
+      { id: 'date', name: 'date', person: false, phone: { initialBalance: 5, initialDate: '2026-01-01' }, backup: { initialBalance: 5, initialDate: '2026-02-01' } },
     ])
   })
 })

@@ -9,7 +9,8 @@ import type { Wallet } from '../../db/types'
 import { FROM_PARENT } from '../../hooks/useBack'
 import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
-import { WALLET_TYPES } from './walletTypes'
+import { isInTotal } from '../../lib/people'
+import { isOwnWallet, WALLET_TYPES } from './walletTypes'
 import { useT } from '../../i18n/useT'
 
 export function WalletsPage() {
@@ -26,13 +27,15 @@ export function WalletsPage() {
     )
   }
 
-  const active = data.wallets.filter((w) => !w.archived)
-  const archived = data.wallets.filter((w) => w.archived)
+  // People have a list of their own (FR-11.2).
+  const own = data.wallets.filter(isOwnWallet)
+  const active = own.filter((w) => !w.archived)
+  const archived = own.filter((w) => w.archived)
   const groups = [...new Set(WALLET_TYPES.map((info) => info.group))].map((group) => ({
     group,
     wallets: active.filter((w) => WALLET_TYPES.find((info) => info.type === w.type)?.group === group),
   }))
-  const assets = active.filter((w) => w.includeInTotal).reduce((s, w) => s + Math.max(0, data.balances.get(w.id) ?? 0), 0)
+  const assets = active.filter(isInTotal).reduce((s, w) => s + Math.max(0, data.balances.get(w.id) ?? 0), 0)
 
   return (
     <>

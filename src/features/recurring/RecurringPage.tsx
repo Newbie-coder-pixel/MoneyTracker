@@ -11,18 +11,22 @@ import { AmountInput } from '../../components/Pickers'
 import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
-import { useCategoryMap, useWallets } from '../../db/hooks'
+import { useBalances, useCategoryMap } from '../../db/hooks'
 import { confirmOccurrence, recordMissed, setRecurringPaused, skipOccurrence } from '../../db/recurring'
 import { db } from '../../db/schema'
 import type { DateKey, Recurring, RecurringOccurrence, RecurringTemplate, Wallet } from '../../db/types'
 import { FROM_PARENT } from '../../hooks/useBack'
 import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
+import { debtChanges } from '../../lib/balance'
 import { diffDays, formatDayShort, formatDayShortYear } from '../../lib/dates'
+import { goesPastDebt, isPerson, pastDebtText } from '../../lib/people'
 import { describeSchedule, isActiveSchedule, isPaidByHand, monthlyEquivalent, nextOccurrence, occurrencesBetween, tooManyMissed, waitsUntil } from '../../lib/recurring'
 import { ValidationError } from '../../lib/validation'
 import { schedulePushUpdate } from '../../pwa/push'
+import { walletOptions } from '../people/walletOptions'
 import { refreshReminders } from '../reminders/refresh'
+import { offeredWallets } from '../transactions/walletDefaults'
 import { useT } from '../../i18n/useT'
 import { bringBackBill } from './paidByHand'
 import { TooManyMissedNote } from './TooManyMissedNote'
@@ -45,7 +49,7 @@ function archivedSides(template: RecurringTemplate, wallets: Wallet[]): Side[] {
 
 export function RecurringPage() {
   const categories = useCategoryMap()
-  const wallets = useWallets()
+  const current = useBalances()
   const today = useToday()
   const [filter, setFilter] = useState<Filter>('all')
   // Pausing and resuming wait for "Simpan perubahan": schedule id → paused.
@@ -60,7 +64,7 @@ export function RecurringPage() {
     return { schedules, pending: pending.sort(byDate), skipped: skipped.sort(byDate) }
   })
 
-  if (!data || !wallets) {
+  if (!data || !current) {
     return (
       <>
         <AppHeader title={m.title} back />
@@ -68,6 +72,7 @@ export function RecurringPage() {
       </>
     )
   }
+  const { wallets, balances } = current
   const byId = new Map(data.schedules.map((s) => [s.id, s]))
   // Only real differences count; toggling twice leaves nothing to save.
   const pauseChanges = data.schedules.filter((s) => s.id in pausedDraft && pausedDraft[s.id] !== !!s.paused)
@@ -135,7 +140,9 @@ export function RecurringPage() {
             <h2 className="label-caps">{m.needsConfirm(data.pending.length)}</h2>
             {data.pending.slice(0, PENDING_SHOWN).map((o) => {
               const s = byId.get(o.recurringId)
-              return s ? <PendingCard key={o.id} occurrence={o} schedule={s} categoryName={categories.get(s.template.categoryId ?? '')?.name} wallets={wallets} today={today} onDone={afterChange} /> : null
+              return s ? (
+                <PendingCard key={o.id} occurrence={o} schedule={s} categoryName={categories.get(s.template.categoryId ?? '')?.name} wallets={wallets} balances={balances} today={today} onDone={afterChange} />
+              ) : null
             })}
             {data.pending.length > PENDING_SHOWN && <p className="py-2 text-center text-sm text-text-muted">{m.needsConfirmRest(data.pending.length - PENDING_SHOWN)}</p>}
           </section>
@@ -249,6 +256,7 @@ function PendingCard({
   schedule,
   categoryName,
   wallets,
+  balances,
   today,
   onDone,
 }: {
@@ -256,6 +264,8 @@ function PendingCard({
   schedule: Recurring
   categoryName?: string
   wallets: Wallet[]
+  /** Of today. */
+  balances: Map<string, number>
   today: DateKey
   onDone: () => void
 }) {
@@ -273,6 +283,12 @@ function PendingCard({
   const choice = (side: Side) => (sides.includes(side) && isUsable(wallets, picked[side]) ? picked[side] : undefined)
   const nameOf = (id?: string) => wallets.find((w) => w.id === id)?.name
   const walletNames = [nameOf(template.walletId), template.type === 'transfer' && nameOf(template.toWalletId)].filter(Boolean).join(' → ')
+  const archivedNote = (wallet?: Wallet) => (isPerson(wallet) && wallet ? t.people.archivedPickOther(wallet.name) : m.walletArchived(wallet?.name ?? '?'))
+
+  // Why it waits, when it is more than what is still owed (FR-11.5): with the amount and the wallets as they are chosen here.
+  const people = new Map(wallets.filter((w) => isPerson(w) && !w.archived).map((w) => [w.id, w]))
+  const asChosen = { ...template, amount: editing ? amount : template.amount, walletId: choice('walletId') ?? template.walletId, toWalletId: choice('toWalletId') ?? template.toWalletId, date: occurrence.date }
+  const pastDebt = template.type === 'transfer' ? debtChanges(people, balances, asChosen, today).filter(({ before, after }) => goesPastDebt(before, after)) : []
 
   const record = async () => {
     try {
@@ -306,13 +322,16 @@ function PendingCard({
             const otherWallet = template.type === 'transfer' ? (choice(other) ?? template[other]) : undefined
             return (
               <div key={side} className="space-y-2">
-                <WarningNote>{m.walletArchived(nameOf(template[side]) ?? '?')}</WarningNote>
+                <WarningNote>{archivedNote(wallets.find((w) => w.id === template[side]))}</WarningNote>
                 <SelectField
                   label={template.type !== 'transfer' ? t.common.wallet : side === 'walletId' ? t.transaction.fromWallet : t.transaction.toWallet}
                   placeholder={t.transaction.chooseWallet}
                   value={choice(side)}
                   onChange={(id) => setPicked({ ...picked, [side]: id })}
-                  options={wallets.filter((w) => !w.archived && w.id !== otherWallet).map((w) => ({ value: w.id, label: w.name, color: w.color }))}
+                  options={walletOptions(
+                    offeredWallets(wallets, template.type).filter((w) => w.id !== otherWallet),
+                    template.type === 'expense' ? t.people.paidByGroup : t.people.group,
+                  )}
                 />
               </div>
             )
@@ -320,6 +339,11 @@ function PendingCard({
           <p className="text-xs text-text-muted">{m.walletForNext}</p>
         </div>
       )}
+      {pastDebt.map(({ person, before, after }) => (
+        <div key={person.id} className="mt-3">
+          <WarningNote>{pastDebtText(person.name, before, after, money)}</WarningNote>
+        </div>
+      ))}
       {/* "Ubah nominal" gets more room than the other two, so it stays on one line on a 360 px phone. */}
       <div className="mt-3 grid grid-cols-[1fr_1.5fr_1fr] gap-2 border-t border-border pt-3 text-[13px] font-semibold">
         <AsyncButton

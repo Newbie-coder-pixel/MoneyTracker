@@ -113,6 +113,30 @@ describe('the PDF report (FR-9.8)', () => {
     expect(later).toContain(row('Pengeluaran', '-Rp 1.636.500'))
   })
 
+  it('has what is owed in a line, in words and in the list, and a report for one person (FR-11.7)', async () => {
+    const person = (id: string, name: string, extra: Partial<Wallet> = {}) => wallet(id, name, 0, { type: 'person', initialDate: '2000-01-01', includeInTotal: false, ...extra })
+    const people = [wallets[0], person('riski', 'Riski 🏍️'), person('dina', 'Dina', { initialBalance: -30_000, initialDate: '2026-12-01' }), person('adi', 'Adi')]
+    const between = (amount: number, walletId: string, toWalletId: string, date: string) => tx('transfer', amount, walletId, date, { toWalletId })
+    const lent = [between(300_000, 'bca', 'riski', '2026-12-02'), between(100_000, 'riski', 'bca', '2026-12-10'), tx('expense', 50_000, 'dina', '2026-12-11', { note: 'Soto' })]
+    const look = async (walletId?: string, more: Partial<ReportInput> = {}) => flat(await read({ wallets: people, transactions: lent, selection: { ...december, walletId }, ...more }))
+
+    const all = await look()
+    expect(all).toContain(row('Pengeluaran', '-Rp 50.000', 'Utang piutang', 'Yang dipinjamkan, dibayar kembali, atau dibayarkan orang lain', '-Rp 150.000', 'Saldo akhir', 'Sampai hari ini, 30 Des 2026', 'Rp 1.800.000'))
+    expect(all).toContain(row('BCA', 'Rp 1.800.000', 'Saldo total', 'Rp 1.800.000', 'Utang piutang hari ini (30 Des 2026)', 'Riski', 'berutang ke kamu Rp 200.000', 'Dina', 'kamu berutang Rp 80.000', 'Transaksi (3)'))
+    expect(all).toContain(row('2 Des 2026 12:00', 'Utang piutang', 'BCA ke Riski', '-Rp 300.000', '10 Des 2026 12:00', 'Utang piutang', 'Riski ke BCA', '+Rp 100.000', '11 Des 2026 12:00', 'Makan & Minum', 'Dina', 'Soto', '-Rp 50.000'))
+
+    const riski = await look('riski')
+    expect(riski).toContain(row('Orang', 'Riski', 'Dibuat'))
+    expect(riski).toContain(row('Saldo awal', 'Tidak ada utang dengan Riski', 'Rp 0', 'Pemasukan', 'Rp 0', 'Pengeluaran', 'Rp 0', 'Uang ke Riski', '+Rp 300.000', 'Uang dari Riski', '-Rp 100.000', 'Saldo akhir', 'Riski berutang ke kamu Rp 200.000. Sampai hari ini, 30 Des 2026', 'Rp 200.000'))
+    expect(riski).toContain(row('Belum ada pengeluaran di periode ini.', 'Utang piutang hari ini (30 Des 2026)', 'Riski', 'berutang ke kamu Rp 200.000', 'Transaksi (2)'))
+    expect(riski).not.toContain('Saldo per dompet')
+    expect(await look('dina', { today: '2026-12-31' })).toContain(row('Utang sebelumnya', '-Rp 30.000', 'Saldo akhir', 'Kamu berutang ke Dina Rp 80.000', '-Rp 80.000'))
+    expect(await look('adi')).toContain(row('Utang piutang hari ini (30 Des 2026)', 'Adi', 'tidak ada utang', 'Transaksi (0)'))
+
+    // Without people nothing of it is there.
+    expect(flat(await read())).not.toContain('Utang piutang')
+  })
+
   it('leaves the emoji out of the file, and what is stored as it is', async () => {
     const before = structuredClone({ wallets, categories, transactions })
     const text = flat(await read({ wallets: [...wallets, wallet('party', '🎉🎉', 10_000)] }))

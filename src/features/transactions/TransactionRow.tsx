@@ -63,7 +63,7 @@ export function TransactionRow({ tx, categories, wallets, onOpen, showDate = fal
         )}
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-semibold">{transactionTitle(tx, categories)}</span>
+            <span className="truncate text-[15px] font-semibold">{transactionTitle(tx, categories, wallets)}</span>
             {tx.recurringId && <Repeat className="size-3.5 shrink-0 text-text-muted" aria-label={t.transaction.recurringBadge} />}
             {tx.type === 'refund' && <Undo2 className="size-3.5 shrink-0 text-income" aria-label={t.types.refund} />}
           </span>

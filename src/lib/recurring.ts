@@ -1,6 +1,8 @@
 import type { DateKey, Recurring, RecurringOccurrence, Transaction, Wallet } from '../db/types'
 import { t } from '../i18n'
+import { computeBalances, debtChanges } from './balance'
 import { addDays, addMonthsClamped, diffDays, isDateKey, isoWeekday, maxKey, minKey, parseDateKey } from './dates'
+import { goesPastDebt, isPerson } from './people'
 import { walletProblem } from './validation'
 
 export type Schedule = Pick<
@@ -160,15 +162,33 @@ export interface CatchUp {
 }
 
 /**
+ * The schedules with what adds to a debt before what pays it back (FR-11.5), so that nothing waits because of its
+ * place in the list: first everything that is no transfer with a person, then the loans, then one person who pays
+ * another for the user, which can be both, and then the payments. What a transfer is depends on who owes whom, so
+ * that is only asked once the others are in `balances`.
+ */
+function* debtsFirst(recurring: Recurring[], people: Map<string, Wallet>, balances: Map<string, number>, today: DateKey): Generator<Recurring> {
+  const withPerson = ({ template: { type, walletId, toWalletId = '' } }: Recurring) => type === 'transfer' && (people.has(walletId) || people.has(toWalletId))
+  yield* recurring.filter((r) => !withPerson(r))
+  const transfers = recurring.filter(withPerson).map((r) => {
+    const adds = debtChanges(people, balances, { ...r.template, date: today }, today).map(({ before, after }) => before * (after - before) > 0)
+    return { r, place: adds.every(Boolean) ? 0 : adds.some(Boolean) ? 1 : 2 }
+  })
+  for (const { r } of transfers.sort((a, b) => a.place - b.place)) yield r
+}
+
+/**
  * Everything the schedules still have to do up to today (FR-7.4): one occurrence per missed
  * date, with its transaction in "Otomatis" mode. A date that already has an occurrence
  * (pending, done or skipped) is left alone. Nothing is recorded in an archived wallet: those
- * wait for another wallet, also in "Otomatis" mode. The daily run and the restore preview both
- * use this, so what a preview says is what gets recorded. With `most` it stops after that many
- * dates; the schedule it was at then says how far it got, and the next call goes on from there.
+ * wait for another wallet, also in "Otomatis" mode. So does a transfer with a person that goes
+ * past what is owed (FR-11.5), which is why `transactions` has at least all of theirs. The daily
+ * run and the restore preview both use this, so what a preview says is what gets recorded. With
+ * `most` it stops after that many dates; the schedule it was at then says how far it got, and the
+ * next call goes on from there.
  */
 export function catchUp(
-  data: { recurring: Recurring[]; recurringOccurrences: RecurringOccurrence[]; wallets: Wallet[] },
+  data: { recurring: Recurring[]; recurringOccurrences: RecurringOccurrence[]; wallets: Wallet[]; transactions: Transaction[] },
   today: DateKey,
   newId: () => string,
   now = Date.now(),
@@ -176,8 +196,11 @@ export function catchUp(
 ): CatchUp {
   const handled = new Set(data.recurringOccurrences.map((o) => occurrenceKey(o.recurringId, o.date)))
   const result: CatchUp = { transactions: [], occurrences: [], schedules: [], finished: true }
+  const people = new Map(data.wallets.filter(isPerson).map((person) => [person.id, person]))
+  /** Of the people: today's, with what is recorded here on top. */
+  const balances = computeBalances([...people.values()], data.transactions, today)
   let left = most
-  for (const r of data.recurring) {
+  for (const r of debtsFirst(data.recurring, people, balances, today)) {
     if (!isBehind(r, today)) continue
     const records = r.mode === 'auto' && !walletProblem(r.template, data.wallets)
     // Paused schedules skip the dates they were paused for instead of catching up later (FR-7.6).
@@ -185,13 +208,15 @@ export function catchUp(
     for (const date of dates) {
       if (handled.has(occurrenceKey(r.id, date))) continue
       const occurrence: RecurringOccurrence = { id: newId(), recurringId: r.id, date, status: 'pending', createdAt: now, updatedAt: now }
-      if (records) {
-        const tx = transactionFromTemplate(r, date, r.template.amount, newId(), now)
-        result.transactions.push(tx)
-        occurrence.status = 'done'
-        occurrence.transactionId = tx.id
-      }
       result.occurrences.push(occurrence)
+      if (!records) continue
+      const tx = transactionFromTemplate(r, date, r.template.amount, newId(), now)
+      const changes = debtChanges(people, balances, tx, today)
+      if (tx.type === 'transfer' && changes.some(({ before, after }) => goesPastDebt(before, after))) continue
+      for (const { person, after } of changes) balances.set(person.id, after)
+      result.transactions.push(tx)
+      occurrence.status = 'done'
+      occurrence.transactionId = tx.id
     }
     left -= dates.length
     if (left === 0) {

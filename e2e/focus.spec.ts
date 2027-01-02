@@ -41,6 +41,12 @@ test('a field that has the focus has one ring, and an amount has it around its "
   await expectOne(amount.nth(1), 'Rp')
   await expectOne(page.getByRole('button', { name: /^Jatuh tempo/ }), 'Tgl 15')
 
+  await page.goto('/lainnya/utang/baru')
+  await expectOne(page.getByPlaceholder('Misal: Riski'))
+  await page.getByText('Dia berutang ke kamu').click()
+  await expectOne(amount, 'Rp')
+  await expectOne(main(page).locator('input[type="date"]'))
+
   await page.goto('/lainnya/rutin/baru')
   await expectOne(amount.first(), 'Rp')
   await expectOne(amount.nth(1))

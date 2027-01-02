@@ -98,6 +98,26 @@ test('a second tap on save, just before the list is back, does nothing', async (
   await onScreen(tab, 'Lainnya')
 })
 
+test('a second tap on save, just before the page of a new person is there, does not add them twice', async ({ page }) => {
+  await onboard(page, 0)
+  await page.goto('/lainnya/utang/baru')
+  await page.getByLabel('Nama').fill('Riski')
+  const save = page.getByRole('button', { name: 'Simpan' })
+  await save.evaluate((button: HTMLButtonElement) => {
+    // Their page takes the place of the form, and the tap comes when that is about to be shown.
+    const replace = history.replaceState.bind(history)
+    history.replaceState = (...to) => {
+      replace(...to)
+      button.click()
+    }
+  })
+  await save.click()
+  await onScreen(page, 'Riski')
+  await back(page)
+  await open(page, /^Utang piutang/)
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveText(['Tidak ada utang dengan Riski'])
+})
+
 async function deleteWallet(page: Page) {
   await page.getByRole('button', { name: 'Hapus dompet' }).click()
   await page.getByRole('button', { name: 'Ketuk lagi untuk menghapus' }).click()
@@ -146,6 +166,29 @@ test('deleting a wallet that was just added, or opened from Beranda, ends on the
   await onScreen(page, 'Dompet')
   await back(page)
   await onScreen(page, 'Beranda')
+})
+
+test('one "Kembali" is enough after adding, editing or deleting someone in Utang piutang', async ({ page }) => {
+  await onboard(page, 1_000_000)
+  const save = () => page.getByRole('button', { name: 'Simpan' }).click()
+  await open(page, /^Utang piutang/)
+  await page.getByRole('link', { name: 'Tambah' }).click()
+  await page.getByPlaceholder('Misal: Riski').fill('Riski')
+  await save()
+  await onScreen(page, 'Riski')
+  await page.getByRole('link', { name: 'Ubah orang' }).click()
+  await page.getByPlaceholder('Misal: Riski').fill('Riski Kantor')
+  await save()
+  await onScreen(page, 'Riski Kantor')
+  await back(page)
+  await onScreen(page, 'Utang piutang')
+
+  await page.getByRole('link', { name: /Riski Kantor/ }).click()
+  await page.getByRole('button', { name: 'Hapus orang ini' }).click()
+  await page.getByRole('button', { name: 'Ketuk lagi untuk menghapus' }).click()
+  await onScreen(page, 'Utang piutang')
+  await back(page)
+  await onScreen(page, 'Lainnya')
 })
 
 test('a wallet form opened directly ends on the wallet, and "Kembali" stays in the app', async ({ page }) => {

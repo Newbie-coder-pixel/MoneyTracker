@@ -38,6 +38,23 @@ describe('filterTransactions', () => {
     expect(filterTransactions(rows, { q: 'makan' }, name)).toHaveLength(2)
   })
 
+  it('finds a person by name on either side, also when there is a note (FR-11.7)', () => {
+    const people: Record<string, string> = { riski: 'Riski Pratama', dina: 'Dina' }
+    const rows = [
+      tx({ type: 'transfer', walletId: 'bca', toWalletId: 'riski' }),
+      tx({ type: 'transfer', walletId: 'riski', toWalletId: 'bca', note: 'Cicilan pertama' }),
+      tx({ walletId: 'riski', categoryId: 'food', note: 'Soto' }),
+      tx({ walletId: 'dina', categoryId: 'food', note: 'Kado buat Riski' }),
+      ...txs,
+    ]
+    const found = (q: string) => rows.indexOf(filterTransactions(rows, { q }, name, (id) => people[id])[0])
+    expect(filterTransactions(rows, { q: 'riski' }, name, (id) => people[id])).toHaveLength(4)
+    expect(filterTransactions(rows, { q: ' PRATAMA ' }, name, (id) => people[id])).toHaveLength(3)
+    expect(found('dina')).toBe(3)
+    // The names of own wallets are in the filter, and not in the search.
+    expect(filterTransactions(rows, { q: 'bca' }, name, (id) => people[id])).toHaveLength(0)
+  })
+
   it('matches a wallet on either side of a transfer', () => {
     expect(filterTransactions(txs, { walletId: 'gopay' }, name)).toHaveLength(2)
   })

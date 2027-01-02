@@ -1,64 +1,42 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { Archive, ArchiveRestore, ArrowLeftRight, CircleMinus, CreditCard, Pencil, SlidersHorizontal, Trash2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { ArrowLeftRight, CircleMinus, CreditCard, Pencil, SlidersHorizontal } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { AsyncButton } from '../../components/AsyncButton'
 import { PageLoading } from '../../components/PageLoading'
 import { IconBadge } from '../../components/IconBadge'
-import { AmountInput, ConfirmButton, Field } from '../../components/Pickers'
+import { AmountInput, Field } from '../../components/Pickers'
 import { Sheet } from '../../components/Sheet'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
-import { useCategoryMap, useWalletMap } from '../../db/hooks'
-import { db } from '../../db/schema'
 import { createAdjustment } from '../../db/transactions'
 import type { Wallet } from '../../db/types'
-import { archiveBlocker, archiveWallet, canDeleteWallet, deleteWallet, unarchiveWallet } from '../../db/wallets'
 import { FROM_PARENT, useBackTo } from '../../hooks/useBack'
 import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
-import { adjustmentFor, computeBalances } from '../../lib/balance'
-import { cardStatement, limitUsage } from '../../lib/creditCard'
+import { adjustmentFor } from '../../lib/balance'
+import { limitUsage } from '../../lib/creditCard'
 import { formatDayShort, formatDayShortYear } from '../../lib/dates'
-import { compareNewestFirst } from '../../lib/filter'
 import { formatNumber } from '../../lib/money'
 import { percentText } from '../../lib/stats'
 import { debtProblem } from '../../lib/validation'
-import { TransactionRow } from '../transactions/TransactionRow'
 import { useTransactionSheet } from '../transactions/useTransactionSheet'
 import { rich } from '../../i18n/rich'
 import { useT } from '../../i18n/useT'
+import { useWalletPage } from './useWalletPage'
+import { ActionButton, WalletEnd, WalletHistory } from './walletPageParts'
 
 export function WalletDetailPage() {
   const { id = '' } = useParams()
   const backToList = useBackTo('/lainnya/dompet')
   const sheet = useTransactionSheet()
-  const categories = useCategoryMap()
-  const wallets = useWalletMap()
   const [adjusting, setAdjusting] = useState(false)
   const today = useToday()
   const t = useT()
   const m = t.wallets
   const money = useMoney()
 
-  const data = useLiveQuery(async () => {
-    const [allWallets, txs] = await Promise.all([db.wallets.toArray(), db.transactions.toArray()])
-    const wallet = allWallets.find((w) => w.id === id)
-    if (!wallet) return null
-    const balance = computeBalances(allWallets, txs, today).get(id) ?? 0
-    const own = txs.filter((tx) => tx.walletId === id || tx.toWalletId === id).sort(compareNewestFirst)
-    return {
-      wallet,
-      balance,
-      recent: own.slice(0, 10),
-      count: own.length,
-      statement: wallet.type === 'credit' ? cardStatement(wallet, txs, today) : null,
-      blocker: wallet.archived ? null : await archiveBlocker(id, today),
-      deletable: await canDeleteWallet(id),
-    }
-  }, [id, today])
-
+  const data = useWalletPage(id, false)
   if (data === undefined) {
     return (
       <>
@@ -82,16 +60,6 @@ export function WalletDetailPage() {
   // Nothing says that a hidden balance is below 0.
   const below = balance < 0 && !money.hidden
 
-  const run = async (action: () => Promise<void>, message: string, after?: () => void) => {
-    try {
-      await action()
-      showToast(message)
-      after?.()
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : String(e), { tone: 'danger', duration: 5000 })
-    }
-  }
-
   return (
     <>
       <AppHeader
@@ -109,7 +77,7 @@ export function WalletDetailPage() {
             <IconBadge icon={wallet.icon} color={wallet.color} size="lg" />
             <div>
               <p className="text-sm text-text-muted">
-                {m.types[wallet.type]}
+                {wallet.type !== 'person' && m.types[wallet.type]}
                 {wallet.archived ? m.archivedSuffix : ''}
               </p>
               <p className="label-caps mt-0.5">{isCredit ? m.currentDebt : m.balance}</p>
@@ -195,80 +163,14 @@ export function WalletDetailPage() {
           </div>
         )}
 
-        <section className="card overflow-hidden">
-          <div className="flex min-h-12 items-center justify-between border-b border-border px-4">
-            <h2 className="label-caps">{m.transactions}</h2>
-            {data.count > 10 && (
-              <Link to={`/riwayat?wallet=${wallet.id}`} className="text-sm font-semibold text-accent">
-                {m.allCount(data.count)}
-              </Link>
-            )}
-          </div>
-          {data.recent.length ? (
-            <ul className="divide-y divide-border">
-              {data.recent.map((tx) => (
-                <TransactionRow key={tx.id} tx={tx} categories={categories} wallets={wallets} onOpen={sheet.openEdit} />
-              ))}
-            </ul>
-          ) : (
-            <p className="p-4 text-sm text-text-muted">{m.noTransactions}</p>
-          )}
-        </section>
-
-        <section className="space-y-2">
-          {wallet.archived ? (
-            <AsyncButton
-              icon={<ArchiveRestore className="size-5" aria-hidden="true" />}
-              onClick={() => run(() => unarchiveWallet(wallet.id), m.restored)}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full glass font-semibold"
-            >
-              {m.unarchive}
-            </AsyncButton>
-          ) : (
-            <>
-              <AsyncButton
-                icon={<Archive className="size-5" aria-hidden="true" />}
-                disabled={!!data.blocker}
-                onClick={() => run(() => archiveWallet(wallet.id), m.archived)}
-                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full glass font-semibold disabled:opacity-50"
-              >
-                {t.common.archive}
-              </AsyncButton>
-              {data.blocker && <p className="px-2 text-xs text-text-muted">{data.blocker}</p>}
-            </>
-          )}
-          {data.deletable && (
-            <ConfirmButton
-              label={
-                <>
-                  <Trash2 className="size-5" aria-hidden="true" /> {m.deleteWallet}
-                </>
-              }
-              confirmLabel={t.common.tapAgainToDelete}
-              onConfirm={() => run(() => deleteWallet(wallet.id), m.deleted, backToList)}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-expense/30 font-semibold text-expense"
-            />
-          )}
-        </section>
+        <WalletHistory page={data} all={`/riwayat?wallet=${wallet.id}`} none={m.noTransactions} />
+        <WalletEnd page={data} texts={{ archived: m.archived, restored: m.restored, deleted: m.deleted, delete: m.deleteWallet }} onDeleted={backToList} />
       </main>
 
       <Sheet open={adjusting} onClose={() => setAdjusting(false)} title={m.adjustTitle} subtitle={m.adjustSubtitle}>
         {adjusting && <AdjustForm wallet={wallet} balance={balance} onDone={() => setAdjusting(false)} />}
       </Sheet>
     </>
-  )
-}
-
-function ActionButton({ icon, label, onClick, primary }: { icon: ReactNode; label: string; onClick: () => void; primary?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border ${primary ? 'border-primary bg-primary text-on-primary' : 'border-border bg-surface active:bg-surface-muted'}`}
-    >
-      {icon}
-      {label}
-    </button>
   )
 }
 

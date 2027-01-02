@@ -12,25 +12,29 @@ import { useAmountText } from '../../components/useAmountText'
 import { WarningNote } from '../../components/WarningNote'
 import { deleteCategory, findCategoryByName, findOrCreateCategory, isOtherCategory } from '../../db/categories'
 import { useBalances, useCategoriesByUsage } from '../../db/hooks'
-import { duplicateTransaction, saveTransaction, type TransactionDraft } from '../../db/transactions'
+import { duplicateTransaction, overpaidByCopy, saveTransaction, type TransactionDraft } from '../../db/transactions'
 import type { Transaction, Wallet } from '../../db/types'
 import { useMoney } from '../../hooks/useMoney'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
-import { balanceWarnings } from '../../lib/balance'
+import { balanceWarnings, overpaid, type Overpaid } from '../../lib/balance'
 import { formatDayShort, formatDayShortYear, formatRelativeDay, toDateKey, toTimeKey } from '../../lib/dates'
 import { addCapped, formatNumber, moneyFor } from '../../lib/money'
 import { noteSuggestions, sameNote, shownSuggestions } from '../../lib/noteSuggestions'
 import { PICKER_COLORS } from '../../lib/palette'
+import { archivedText, debtDetail, isPerson, pastDebtText } from '../../lib/people'
 import { isScheduled } from '../../lib/scheduled'
 import { storedNote } from '../../lib/systemNotes'
 import { needsNote, NOTE_MAX, NoteMissingError, noteProblem, ValidationError } from '../../lib/validation'
 import { t } from '../../i18n'
 import { useT } from '../../i18n/useT'
 import { announceBudgetAlerts } from '../budgets/announce'
+import { balanceShown, walletOptions } from '../people/walletOptions'
 import type { AddKind } from './addSheetParam'
 import { deleteWithUndo } from './deleteWithUndo'
 import { firstStep, needsNewCategory as needsNewCategoryFor, nextStep, stepAfterCategory, stepsFor, type Step } from './formSteps'
+import { transferTitle } from './transactionDisplay'
 import { ScheduledTag } from './TransactionRow'
+import { defaultWallets, offeredWallets, walletsFor, type AskedWallets, type ChosenWallets } from './walletDefaults'
 
 type Props = {
   initialKind: AddKind
@@ -38,10 +42,20 @@ type Props = {
   /** Fee expense linked to an existing transfer. */
   existingFee?: Transaction
   wallets: Wallet[]
-  defaultWalletId: string
-  /** Prefilled transfer destination, e.g. paying a credit card. */
-  defaultToWalletId?: string
+  /** The wallet used last, and what the screen that opened the form asks for, e.g. paying a credit card. */
+  asked: AskedWallets
+  /**
+   * "Ikhlaskan" (FR-11.3b): what is owed with this person becomes an expense, or income when it is the user
+   * who owes it (a balance below 0). All of it or a part, but never more.
+   */
+  letOff?: LetOff
   onDone: () => void
+}
+
+export interface LetOff {
+  person: Wallet
+  /** As of today. */
+  balance: number
 }
 
 /** What is in the note field, and how it came there. */
@@ -68,24 +82,29 @@ function quickLabel(delta: number): string {
   return delta >= 1_000_000 ? `+${delta / 1_000_000}${m.million}` : `+${delta / 1000}${m.thousand}`
 }
 
-export function TransactionForm({ initialKind, existing, existingFee, wallets, defaultWalletId, defaultToWalletId, onDone }: Props) {
+export function TransactionForm({ initialKind, existing, existingFee, wallets, asked, letOff, onDone }: Props) {
   const today = useToday()
   const msg = useT()
   const m = msg.transaction
   const money = useMoney()
   const [kind, setKind] = useState<AddKind>(existing ? (existing.type === 'refund' ? 'income' : (existing.type as AddKind)) : initialKind)
   const [isRefund, setIsRefund] = useState(existing?.type === 'refund')
-  const [amount, setAmount] = useState(existing?.amount ?? 0)
+  const owed = letOff && Math.max(0, kind === 'income' ? -letOff.balance : letOff.balance)
+  const [amount, setAmount] = useState(existing?.amount ?? owed ?? 0)
   const [categoryId, setCategoryId] = useState<string | undefined>(existing?.categoryId)
-  const [toWalletId, setToWalletId] = useState<string | undefined>(
-    existing?.toWalletId ?? defaultToWalletId ?? wallets.find((w) => !w.archived && w.id !== (existing?.walletId ?? defaultWalletId))?.id,
+  const [chosen, setChosen] = useState<ChosenWallets>(() => {
+    const defaults = defaultWallets(wallets, asked)
+    return { kind, from: existing?.walletId ?? letOff?.person.id ?? defaults.from ?? '', to: existing?.toWalletId ?? defaults.to }
+  })
+  const { from: walletId, to: toWalletId } = useMemo(
+    () => walletsFor(kind, chosen, wallets, { isStored: !!existing, lastUsed: asked.lastUsed }),
+    [kind, chosen, wallets, existing, asked.lastUsed],
   )
-  // Never default the source to the prefilled destination.
-  const [walletId, setWalletId] = useState(
-    existing?.walletId ??
-      (defaultWalletId !== toWalletId ? defaultWalletId : (wallets.find((w) => !w.archived && w.id !== toWalletId && w.type !== 'credit')?.id ?? defaultWalletId)),
-  )
-  const startedAt = useStartedAt(!existing && !categoryId && amount === 0)
+  const choose = (change: Partial<Omit<ChosenWallets, 'kind'>>) => {
+    setChosen({ kind, from: walletId, to: toWalletId, ...change })
+    setOpenList(null)
+  }
+  const startedAt = useStartedAt(!existing && !categoryId && amount === (owed ?? 0))
   const [date, setDate] = useDefaulted(toDateKey(startedAt), existing?.date)
   const [time, setTime] = useDefaulted(toTimeKey(startedAt), existing?.time)
   const [noteEntry, setNoteEntry] = useState<NoteEntry>({ text: existing ? storedNote(existing) : '' })
@@ -101,9 +120,10 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
   useLayoutEffect(() => {
     form.current!.closest('dialog')!.scrollTop = 0
   }, [step])
-  const [reviewed, setReviewed] = useState(!!existing)
   // With the eye closed (FR-4.4) a typed amount stays visible, and a stored one shows once it is opened to be changed.
-  const [amountSeen, setAmountSeen] = useState(!existing)
+  // What is still owed is one too, so its step is passed over then.
+  const [reviewed, setReviewed] = useState(!!existing || (!!letOff && money.hidden))
+  const [amountSeen, setAmountSeen] = useState(!existing && !letOff)
   if (step === 'amount' && !amountSeen) setAmountSeen(true)
   const [kindOpen, setKindOpen] = useState(false)
   const [openList, setOpenList] = useState<'wallet' | 'toWallet' | null>(null)
@@ -118,7 +138,10 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
 
   const type: TransactionDraft['type'] = kind === 'income' && isRefund ? 'refund' : kind
   const isTransfer = kind === 'transfer'
-  const selectable = wallets.filter((w) => !w.archived || w.id === walletId || w.id === toWalletId)
+  const fromWallet = wallets.find((w) => w.id === walletId)
+  const toWallet = isTransfer ? wallets.find((w) => w.id === toWalletId) : undefined
+  const withPerson = isTransfer && (isPerson(fromWallet) || isPerson(toWallet))
+  const selectable = offeredWallets(wallets, type, [walletId, existing?.walletId, ...(isTransfer ? [toWalletId, existing?.toWalletId] : [])])
   const selectedCategory = categories?.find((c) => c.id === categoryId)
   const needsNewCategory =
     !!selectedCategory &&
@@ -161,14 +184,23 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     setCategoryId(undefined)
   }
 
-  // Yellow warnings before a wallet goes negative (FR-3.9) or an archived one isn't left empty (FR-3.8).
-  const warnings = useMemo(() => {
-    if (!balances || amount <= 0) return []
+  // Yellow warnings before a wallet goes negative (FR-3.9), an archived one isn't left empty (FR-3.8), or more is
+  // paid than is owed (FR-11.5). Who pays for something new isn't paying anything back, so that is not for a new
+  // expense. What a stored one does to a debt is up to `overpaid`, because it may be an "Ikhlaskan".
+  const paysDebt = isTransfer || !!letOff || !!existing
+  const { warnings, past } = useMemo(() => {
+    if (!balances || amount <= 0) return { warnings: [], past: [] }
     const original = [existing, existingFee].filter((tx) => tx !== undefined)
     const next = [{ type, amount, walletId, toWalletId: isTransfer ? toWalletId : undefined, date }]
     if (isTransfer && adminFee > 0) next.push({ type: 'expense', amount: adminFee, walletId, toWalletId: undefined, date })
-    return balanceWarnings(wallets, balances.balances, original, next, today)
-  }, [balances, wallets, existing, existingFee, type, amount, walletId, isTransfer, toWalletId, date, adminFee, today])
+    return {
+      warnings: balanceWarnings(wallets, balances.balances, original, next, today),
+      past: paysDebt ? overpaid(wallets, balances.transactions, next, today, existing).filter(({ person }) => !person.archived) : [],
+    }
+  }, [balances, wallets, existing, existingFee, type, amount, walletId, isTransfer, toWalletId, date, adminFee, paysDebt, today])
+
+  /** What a copy would pay too much, once "Duplikat" was tapped. It saves at once and whatever the fields say, so it asks first. */
+  const [copyPast, setCopyPast] = useState<Overpaid<Wallet>[]>([])
 
   /** Says what the user can correct: a missing note at its field, the rest above the button. */
   const refuse = (e: unknown) => {
@@ -179,6 +211,8 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
 
   const save = async () => {
     if (saving) return
+    // The amount step doesn't let more through, so something else was recorded with this person in the meantime.
+    if (owed !== undefined && amount > owed) return setError(msg.people.letOffMax(money.rupiah(owed)))
     setSaving(true)
     setError(null)
     let finalCategoryId = categoryId
@@ -221,6 +255,10 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     if (!existing) return
     setError(null)
     try {
+      if (!copyPast.length) {
+        const past = await overpaidByCopy(existing.id)
+        if (past.length) return setCopyPast(past)
+      }
       const result = await duplicateTransaction(existing.id, note)
       onDone()
       showToast(m.duplicated)
@@ -231,10 +269,8 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     }
   }
 
-  const fromWallet = wallets.find((w) => w.id === walletId)
-  const toWallet = wallets.find((w) => w.id === toWalletId)
   // Wallets whose opening balance is from a later date: this transaction won't change them (FR-3.10).
-  const openedLater = [...new Set([fromWallet, isTransfer ? toWallet : undefined])].filter((w): w is Wallet => !!w && date < w.initialDate)
+  const openedLater = [...new Set([fromWallet, toWallet])].filter((w): w is Wallet => !!w && date < w.initialDate)
   const steps = stepsFor(kind)
   const stepIndex = steps.indexOf(step)
   const advance = () => setStep(nextStep(kind, step, reviewed))
@@ -248,32 +284,28 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
     setStep(stepAfterCategory({ isOther: !!picked && isOtherCategory(picked), isRefund, existingCategoryId: existing?.categoryId, categoryId: id }, reviewed))
   }
   const kindLabel = msg.types[kind]
+  const tooMuch = owed !== undefined && amount > owed
 
   return (
     <div ref={form} className="space-y-4">
       {/* One step per screen: category, then amount, then the rest. Nothing else is shown
           while a step is open, so the sheet never looks crowded. */}
-      <div className="flex items-center gap-1">
-        {stepIndex > 0 && (
-          <button type="button" onClick={() => setStep(steps[stepIndex - 1])} aria-label={m.prevStep} className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full">
-            <ChevronLeft className="size-5" aria-hidden="true" />
+      <FormHeader onBack={stepIndex > 0 ? () => setStep(steps[stepIndex - 1]) : undefined} onClose={onDone}>
+        {letOff ? (
+          <p className="truncate">{msg.people.letOffTitle(letOff.person.name)}</p>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={kindOpen}
+            aria-label={m.kindLabel(kindLabel)}
+            onClick={() => setKindOpen(!kindOpen)}
+            className="flex min-h-11 max-w-full items-center gap-1.5"
+          >
+            <span className="truncate">{kindLabel}</span>
+            <ChevronDown className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
           </button>
         )}
-        <button
-          type="button"
-          aria-expanded={kindOpen}
-          aria-label={m.kindLabel(kindLabel)}
-          onClick={() => setKindOpen(!kindOpen)}
-          className="flex min-h-11 min-w-0 items-center gap-1.5 text-lg font-bold tracking-tight"
-        >
-          <span className="truncate">{kindLabel}</span>
-          <ChevronDown className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
-        </button>
-        <span className="flex-1" />
-        <button type="button" onClick={onDone} aria-label={msg.common.close} className="grid size-11 shrink-0 place-items-center rounded-full border border-border active:bg-surface-muted">
-          <X className="size-5" aria-hidden="true" />
-        </button>
-      </div>
+      </FormHeader>
 
       <OptionSheet
         open={kindOpen}
@@ -296,7 +328,8 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
           {step === 'category' && (
             <>
               <h3 className="text-xl font-bold tracking-tight">{isRefund ? m.refundFrom : m.pickCategory}</h3>
-              {kind === 'income' && (
+              {letOff && <p className="text-sm text-text-muted">{(kind === 'income' ? msg.people.letOffMeHint : msg.people.letOffHint)(letOff.person.name)}</p>}
+              {kind === 'income' && !letOff && (
                 <label className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-border px-4 py-2 text-sm">
                   <span>
                     <span className="font-semibold">{m.refundToggle}</span>
@@ -380,13 +413,13 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
             <>
               <div className="py-2 text-center">
                 <h3 className="label-caps">
-                  {selectedCategory && !isTransfer ? selectedCategory.name : m.amountOf[kind]}
+                  {selectedCategory && !isTransfer ? selectedCategory.name : withPerson ? transferTitle(fromWallet, toWallet) : m.amountOf[kind]}
                 </h3>
                 <p className={`mt-1 text-4xl leading-tight font-bold tracking-tight ${AMOUNT_INK[isRefund ? 'income' : kind]}`} aria-live="polite">
                   <span className="text-[1.75rem]">Rp</span> {formatNumber(amount)}
                 </p>
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
-                  {(isTransfer ? QUICK_ADD_TRANSFER : QUICK_ADD).map((delta) => (
+                  {(letOff ? [] : isTransfer ? QUICK_ADD_TRANSFER : QUICK_ADD).map((delta) => (
                     <button
                       key={delta}
                       type="button"
@@ -402,9 +435,14 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                     </button>
                   )}
                 </div>
+                {owed !== undefined && (
+                  <p key={String(tooMuch)} role={tooMuch ? 'alert' : undefined} className={`mt-3 text-[13px] ${tooMuch ? 'font-medium text-expense' : 'text-text-muted'}`}>
+                    {msg.people.letOffMax(moneyFor(false).rupiah(owed))}
+                  </p>
+                )}
               </div>
               <AmountKeypad value={amount} onChange={setAmount} />
-              <button type="button" onClick={openDetails} disabled={amount <= 0} className={PRIMARY}>
+              <button type="button" onClick={openDetails} disabled={amount <= 0 || tooMuch} className={PRIMARY}>
                 {msg.common.next} <ArrowRight className="size-5" aria-hidden="true" />
               </button>
             </>
@@ -426,39 +464,31 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                     <WalletDropdown
                       label={m.from}
                       title={m.fromWallet}
+                      peopleHeading={msg.people.group}
                       wallet={fromWallet}
                       wallets={selectable}
                       balances={balances?.balances}
                       open={openList === 'wallet'}
                       onToggle={() => setOpenList(openList === 'wallet' ? null : 'wallet')}
-                      onPick={(id) => {
-                        setWalletId(id)
-                        setOpenList(null)
-                      }}
+                      onPick={(from) => choose({ from })}
                     />
                     <WalletDropdown
                       label={m.to}
                       title={m.toWallet}
+                      peopleHeading={msg.people.group}
                       wallet={toWallet}
                       wallets={selectable}
                       balances={balances?.balances}
                       open={openList === 'toWallet'}
                       onToggle={() => setOpenList(openList === 'toWallet' ? null : 'toWallet')}
-                      onPick={(id) => {
-                        setToWalletId(id)
-                        setOpenList(null)
-                      }}
+                      onPick={(to) => choose({ to })}
                     />
                     <div className={ROW}>
                       <span className={ROW_LABEL}>{m.adminFee}</span>
                       <input aria-label={m.adminFee} placeholder={msg.common.optional} {...fee.input} className="min-w-0 flex-1 bg-transparent py-3 font-semibold placeholder:font-normal" />
                       <button
                         type="button"
-                        onClick={() => {
-                          if (!toWalletId) return
-                          setWalletId(toWalletId)
-                          setToWalletId(walletId)
-                        }}
+                        onClick={() => toWalletId && choose({ from: toWalletId, to: walletId })}
                         className="flex min-h-11 shrink-0 items-center gap-1.5 text-[13px] font-semibold text-accent"
                       >
                         <ArrowDownUp className="size-4" aria-hidden="true" /> {m.swapWallets}
@@ -480,19 +510,24 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
                         <span className="text-[15px] text-text-muted">{m.pickCategory}</span>
                       )}
                     </SummaryRow>
-                    <WalletDropdown
-                      label={msg.common.wallet}
-                      title={m.chooseWallet}
-                      wallet={fromWallet}
-                      wallets={selectable}
-                      balances={balances?.balances}
-                      open={openList === 'wallet'}
-                      onToggle={() => setOpenList(openList === 'wallet' ? null : 'wallet')}
-                      onPick={(id) => {
-                        setWalletId(id)
-                        setOpenList(null)
-                      }}
-                    />
+                    {letOff ? (
+                      <div className={`${ROW} py-1.5`}>
+                        <span className={ROW_LABEL}>{msg.people.group}</span>
+                        <ChosenWallet wallet={letOff.person} balance={letOff.balance} />
+                      </div>
+                    ) : (
+                      <WalletDropdown
+                        label={isPerson(fromWallet) ? msg.people.group : msg.common.wallet}
+                        title={m.chooseWallet}
+                        peopleHeading={type === 'expense' ? msg.people.paidByGroup : msg.people.group}
+                        wallet={fromWallet}
+                        wallets={selectable}
+                        balances={balances?.balances}
+                        open={openList === 'wallet'}
+                        onToggle={() => setOpenList(openList === 'wallet' ? null : 'wallet')}
+                        onPick={(from) => choose({ from })}
+                      />
+                    )}
                   </>
                 )}
 
@@ -514,13 +549,20 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
               </div>
 
               {openedLater.map((w) => (
-                <WarningNote key={w.id}>{m.beforeOpening(w.name, formatDayShortYear(w.initialDate))}</WarningNote>
+                <WarningNote key={w.id}>{(isPerson(w) ? msg.people : m).beforeOpening(w.name, formatDayShortYear(w.initialDate))}</WarningNote>
               ))}
               {warnings.map(({ wallet, balance, kind }) => (
                 <WarningNote key={wallet.id}>
-                  {/* Below 0 is what the second one is about, so it says so with the eye closed too. */}
-                  {kind === 'archived' ? m.archivedWarning(wallet.name, money.rupiah(balance)) : m.negativeWarning(wallet.name, `-${money.rupiah(-balance)}`)}
+                  {/* Below 0 is what the last one is about, so it says so with the eye closed too. */}
+                  {kind === 'archived'
+                    ? isPerson(wallet)
+                      ? archivedText(wallet.name, balance, money)
+                      : m.archivedWarning(wallet.name, money.rupiah(balance))
+                    : m.negativeWarning(wallet.name, `-${money.rupiah(-balance)}`)}
                 </WarningNote>
+              ))}
+              {past.map(({ person, before, after, planned }) => (
+                <WarningNote key={person.id}>{pastDebtText(person.name, before, after, money, planned)}</WarningNote>
               ))}
 
               {error && (
@@ -530,32 +572,55 @@ export function TransactionForm({ initialKind, existing, existingFee, wallets, d
               )}
 
               <AsyncButton icon={<Check className="size-5" aria-hidden="true" />} onClick={save} className={PRIMARY}>
-                {existing ? m.saveChanges : isTransfer ? msg.types.transfer : msg.common.save}
+                {existing ? m.saveChanges : isTransfer && !withPerson ? msg.types.transfer : msg.common.save}
               </AsyncButton>
 
               {existing && (
-                <div className="grid grid-cols-2 gap-2">
-                  <AsyncButton
-                    icon={<CopyPlus className="size-4" aria-hidden="true" />}
-                    spinnerClassName="size-4"
-                    onClick={duplicate}
-                    className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-border text-sm font-semibold active:bg-surface-muted"
-                  >
-                    {m.duplicate}
-                  </AsyncButton>
-                  <AsyncButton
-                    icon={<Trash2 className="size-4" aria-hidden="true" />}
-                    spinnerClassName="size-4"
-                    onClick={remove}
-                    className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-expense/30 text-sm font-semibold text-expense active:bg-expense-soft"
-                  >
-                    {msg.common.delete}
-                  </AsyncButton>
+                <div ref={copyPast.length ? bringIntoView : undefined} className="scroll-mb-4 space-y-3">
+                  {copyPast.map(({ person, before, after, planned }) => (
+                    <WarningNote key={person.id}>{pastDebtText(person.name, before, after, money, planned)}</WarningNote>
+                  ))}
+                  <div className="grid grid-cols-2 gap-2">
+                    <AsyncButton
+                      icon={<CopyPlus className="size-4 shrink-0" aria-hidden="true" />}
+                      spinnerClassName="size-4"
+                      onClick={duplicate}
+                      className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-border px-3 text-sm leading-tight font-semibold active:bg-surface-muted"
+                    >
+                      {copyPast.length ? m.duplicateAnyway : m.duplicate}
+                    </AsyncButton>
+                    <AsyncButton
+                      icon={<Trash2 className="size-4" aria-hidden="true" />}
+                      spinnerClassName="size-4"
+                      onClick={remove}
+                      className="flex min-h-12 items-center justify-center gap-2 rounded-full border border-expense/30 text-sm font-semibold text-expense active:bg-expense-soft"
+                    >
+                      {msg.common.delete}
+                    </AsyncButton>
+                  </div>
                 </div>
               )}
             </>
           )}
         </>
+    </div>
+  )
+}
+
+/** What is being recorded, between the way back to the step before and the button that closes the form. */
+export function FormHeader({ onBack, onClose, children }: { onBack?: () => void; onClose: () => void; children: ReactNode }) {
+  const msg = useT()
+  return (
+    <div className="flex items-center gap-1">
+      {onBack && (
+        <button type="button" onClick={onBack} aria-label={msg.transaction.prevStep} className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full">
+          <ChevronLeft className="size-5" aria-hidden="true" />
+        </button>
+      )}
+      <div className="min-w-0 flex-1 text-lg font-bold tracking-tight">{children}</div>
+      <button type="button" onClick={onClose} aria-label={msg.common.close} className="grid size-11 shrink-0 place-items-center rounded-full border border-border active:bg-surface-muted">
+        <X className="size-5" aria-hidden="true" />
+      </button>
     </div>
   )
 }
@@ -690,10 +755,27 @@ function NoteField({
   )
 }
 
+/** The wallet in a summary line: its balance beside it, or below a person what is owed. */
+function ChosenWallet({ wallet, balance }: { wallet: Wallet; balance: number }) {
+  const money = useMoney()
+  const person = isPerson(wallet)
+  return (
+    <span className="min-w-0 flex-1 text-[15px] font-semibold">
+      <span className="flex items-center gap-2">
+        <span className="size-2 shrink-0 rounded-full" style={{ background: wallet.color }} aria-hidden="true" />
+        <span className="truncate">{wallet.name}</span>
+        {!person && <span className="shrink-0 text-[13px] font-normal text-text-muted">{money.rupiah(balance)}</span>}
+      </span>
+      {person && <span className="block pl-4 text-[13px] font-normal text-text-muted">{debtDetail(balance, money)}</span>}
+    </span>
+  )
+}
+
 /** A summary line; tapping it opens the wallets as a bottom sheet. */
 function WalletDropdown({
   label,
   title,
+  peopleHeading,
   wallet,
   wallets,
   balances,
@@ -704,6 +786,8 @@ function WalletDropdown({
   label: string
   /** Heading of the wallet list. */
   title: string
+  /** And of the people at its end. */
+  peopleHeading: string
   wallet?: Wallet
   wallets: Wallet[]
   balances?: Map<string, number>
@@ -717,17 +801,11 @@ function WalletDropdown({
     <div className="border-b border-border">
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full items-center gap-3 py-1.5 text-left">
         <span className={ROW_LABEL}>{label}</span>
-        <span className="flex min-w-0 flex-1 items-center gap-2 text-[15px] font-semibold">
-          {wallet ? (
-            <>
-              <span className="size-2 shrink-0 rounded-full" style={{ background: wallet.color }} aria-hidden="true" />
-              <span className="truncate">{wallet.name}</span>
-              <span className="shrink-0 text-[13px] font-normal text-text-muted">{money.rupiah(balances?.get(wallet.id) ?? 0)}</span>
-            </>
-          ) : (
-            <span className="font-normal text-text-muted">{msg.transaction.chooseWallet}</span>
-          )}
-        </span>
+        {wallet ? (
+          <ChosenWallet wallet={wallet} balance={balances?.get(wallet.id) ?? 0} />
+        ) : (
+          <span className="min-w-0 flex-1 text-[15px] text-text-muted">{msg.transaction.chooseWallet}</span>
+        )}
         <ChevronDown className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
       </button>
       <OptionSheet
@@ -736,7 +814,7 @@ function WalletDropdown({
         title={title}
         value={wallet?.id}
         onSelect={onPick}
-        options={wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: money.rupiah(balances?.get(w.id) ?? 0) }))}
+        options={walletOptions(wallets, peopleHeading, balanceShown(balances, money))}
       />
     </div>
   )

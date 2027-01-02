@@ -43,6 +43,7 @@ Semua fitur yang Anda pilih masuk ke rilis 1.0, tetapi dibangun bertahap agar se
 | Chart mingguan & bulanan | MVP | Permintaan utama |
 | Install ke homescreen (PWA) + offline | MVP |  |
 | Budget bulanan per kategori + peringatan 80% dan 100% | 1.0 |  |
+| Utang piutang dengan orang | 1.0 | Setiap orang adalah jenis dompet, lihat bagian 4.11 |
 | Transaksi rutin otomatis (harian/mingguan/bulanan/tahunan) | 1.0 | Kos, langganan, cicilan |
 | Reminder: catat harian, tagihan jatuh tempo, budget | 1.0 | Notifikasi push ke perangkat, lihat bagian 4.8 |
 | Backup/restore JSON, tabel CSV, laporan PDF | 1.0 | Backup wajib karena tanpa akun |
@@ -77,6 +78,7 @@ Pengguna utama adalah pekerja muda atau fresh graduate di kota besar dengan bany
 | US-14 | membackup dan memulihkan data ke file | data tidak hilang saat ganti HP atau hapus cache |
 | US-15 | menyimpan transaksi sebagai tabel CSV atau laporan PDF | bisa diolah di Excel/Google Sheets, atau dibaca, dicetak, dan dibagikan |
 | US-16 | mengunci aplikasi dengan PIN | data keuangan tidak dilihat orang lain |
+| US-17 | mencatat uang yang saya pinjamkan, yang saya pinjam, dan yang dibayarkan teman | statistik tetap benar, dan saya tidak lupa siapa yang masih harus membayar |
 
 ## 4. Kebutuhan fungsional
 
@@ -85,12 +87,12 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 ### 4.1 Transaksi
 
 - **FR-1.1** Tiga jenis transaksi: Pengeluaran, Pemasukan, Transfer (antar dompet).
-- **FR-1.2** Form tambah transaksi berisi: jenis, nominal (wajib), kategori (wajib kecuali transfer), dompet asal (wajib), dompet tujuan (transfer saja), tanggal dan jam (default sekarang), catatan (wajib kecuali transfer, maks. 140 karakter; FR-1.11).
+- **FR-1.2** Form tambah transaksi berisi: jenis, nominal (wajib), kategori (wajib kecuali transfer), dompet asal (wajib; untuk pengeluaran boleh juga orang yang membayarkannya, FR-11.4), dompet tujuan (transfer saja), tanggal dan jam (default sekarang), catatan (wajib kecuali transfer, maks. 140 karakter; FR-1.11).
 - **FR-1.3** Input nominal memakai keypad angka besar di layar, otomatis diformat `Rp 25.000` saat mengetik, mendukung tombol cepat `000`.
-- **FR-1.4** Nilai default: dompet terakhir dipakai, kategori ditampilkan urut dari yang paling sering dipakai 30 hari terakhir.
+- **FR-1.4** Nilai default: dompet terakhir dipakai (tidak pernah orang, FR-11.4), kategori ditampilkan urut dari yang paling sering dipakai 30 hari terakhir.
 - **FR-1.5** Transfer mengurangi saldo dompet asal dan menambah dompet tujuan, tidak dihitung sebagai pengeluaran atau pemasukan di chart. Biaya admin transfer (opsional) dicatat sebagai pengeluaran kategori "Biaya Admin".
 - **FR-1.6** Edit dan hapus transaksi. Hapus menampilkan toast "Transaksi dihapus" dengan tombol Urungkan selama 5 detik. Bila akibatnya saldo dompet yang diarsipkan bukan Rp 0, toast itu juga menyebut dompet dan saldonya (FR-3.8).
-- **FR-1.7** Tombol Duplikat untuk mengulang transaksi yang sama hari ini, persis seperti yang tersimpan. Bila dompetnya (asal atau tujuan) sudah diarsipkan, duplikat ditolak dengan pesan yang menyebut dompet itu. Hanya untuk transaksi lama yang belum punya catatan, padahal wajib (FR-1.11), salinannya memakai catatan yang diisi di form; transaksi aslinya tidak berubah.
+- **FR-1.7** Tombol Duplikat untuk mengulang transaksi yang sama hari ini, persis seperti yang tersimpan. Bila dompetnya (asal atau tujuan) sudah diarsipkan, duplikat ditolak dengan pesan yang menyebut dompet itu. Bila salinannya membayar lebih dari sisa utang dengan seseorang, ketukan pertama hanya menyebutkannya (FR-11.5), dan baru "Tetap duplikat" yang menyimpannya. Hanya untuk transaksi lama yang belum punya catatan, padahal wajib (FR-1.11), salinannya memakai catatan yang diisi di form; transaksi aslinya tidak berubah.
 - **FR-1.8** Validasi: nominal > 0 dan maksimum Rp 999.999.999.999; dompet asal ≠ tujuan pada transfer. Tahun pada tanggal di semua form harus antara 2000 dan 2100, sehingga tahun yang salah ketik (misalnya 0202) ditolak.
   - Kolom nominal menerima angka yang diketik maupun ditempel, dalam kedua bahasa: "25000", "25.000", "25,000", dan "Rp 25.000" semuanya 25.000. Desimal hanya diterima bila semuanya nol, karena bank menulis "Rp 25.000,00".
   - Desimal lain, misalnya "25.000,50" atau "0,500", dan teks yang bukan nominal tetap tampil seperti yang ditulis dan ditolak dengan pesan. Selain berhenti di batas maksimum, nominal tidak pernah dibulatkan atau diubah diam-diam.
@@ -119,7 +121,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 
 ### 4.3 Dompet dan metode bayar
 
-- **FR-3.1** Tipe dompet: Cash, E-wallet (GoPay, OVO, DANA, ShopeePay, dll.), Bank, Kartu kredit (dicatat sebagai utang, lihat FR-3.7).
+- **FR-3.1** Tipe dompet: Cash, E-wallet (GoPay, OVO, DANA, ShopeePay, dll.), Bank, Kartu kredit (dicatat sebagai utang, lihat FR-3.7). Orang di Utang piutang (bagian 4.11) disimpan sebagai tipe kelima, tetapi tidak tampil di layar Dompet dan bukan uang pengguna.
 - **FR-3.2** Setiap dompet punya nama, tipe, warna, saldo awal, dan tanggal saldo awal. Tanggal saldo awal tidak boleh setelah hari ini, karena saldo awalnya langsung dihitung. Dompet yang sudah telanjur punya tanggal seperti itu (misalnya dari backup lama) dibaca apa adanya dan diberi peringatan di daftar dompet, di layarnya, dan di formnya. Aplikasi tidak mengubah tanggalnya sendiri; form dompet itu baru bisa disimpan setelah tanggalnya diperbaiki.
 - **FR-3.3** Saldo dompet = saldo awal + pemasukan − pengeluaran + transfer masuk − transfer keluar. Saldo dihitung dari transaksi, tidak disimpan sebagai angka mentah. Yang dihitung hanya transaksi sejak tanggal saldo awal (FR-3.10) sampai hari ini (FR-1.10).
 - **FR-3.4** Fitur Sesuaikan Saldo: bila saldo aplikasi berbeda dengan saldo nyata, aplikasi membuat transaksi penyesuaian sebesar selisihnya (tidak masuk chart).
@@ -145,11 +147,11 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 - Dompet bersaldo ≠ 0 tidak bisa diarsipkan sebelum saldonya dipindahkan (transfer) atau disesuaikan menjadi 0. Kartu kredit yang masih punya utang tidak bisa diarsipkan.
 - Dompet juga tidak bisa diarsipkan selama masih dipakai jadwal rutin yang aktif, sebagai dompet asal atau tujuan (pesannya menyebut nama jadwal), atau masih punya transaksi Terjadwal (FR-1.10). Jadwal yang dijeda atau sudah selesai tidak menghalangi.
 - Transaksi baru tidak bisa dicatat di dompet yang diarsipkan, termasuk lewat Duplikat (FR-1.7) dan jadwal rutin (FR-7.3). Transaksi lama di dompet itu tetap bisa diperbaiki atau dihapus. Bila perbaikannya membuat saldo dompet itu bukan Rp 0, juga saat transaksinya dipindahkan ke dompet lain, form menampilkan peringatan kuning yang menyebut dompet dan saldonya sebelum menyimpan. Saat dihapus, toast yang menyebutkannya (FR-1.6).
-- Minimal satu dompet aktif harus selalu ada.
+- Minimal satu dompet aktif harus selalu ada. Orang tidak dihitung (FR-11.4).
 
 **FR-3.9 Saldo negatif**
 
-- Transaksi tetap boleh disimpan walau membuat saldo dompet non-kredit menjadi negatif, agar pencatatan tidak terhambat.
+- Transaksi tetap boleh disimpan walau membuat saldo dompet non-kredit menjadi negatif, agar pencatatan tidak terhambat. Untuk orang, di bawah 0 berarti pengguna yang berutang, jadi peringatan ini tidak berlaku (FR-11.4).
 - Form menampilkan peringatan kuning "Saldo Cash akan menjadi -Rp 20.000" sebelum menyimpan; dompet bersaldo negatif ditandai di daftar dompet. Peringatan ini tidak muncul bila transaksinya tidak mengubah saldo hari ini (FR-1.10, FR-3.10).
 - Saat mengedit, pengaruh transaksi aslinya dibatalkan dulu seluruhnya (jenis, dompet asal dan tujuan, biaya admin), baru versi barunya dihitung. Setiap dompet yang menjadi negatif karena perubahan itu disebut, juga dompet yang hanya kehilangan uang, misalnya saat pemasukan dipindahkan dari Cash ke BCA.
 
@@ -160,13 +162,13 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
 
 ### 4.4 Beranda dan riwayat
 
-- **FR-4.1** Beranda menampilkan: saldo total dengan ikon mata (FR-4.4), yang aman dibelanjakan (FR-4.5), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir. Total yang 0 ditulis "Rp 0" tanpa tanda plus atau minus, juga di Riwayat dan Statistik.
+- **FR-4.1** Beranda menampilkan: saldo total dengan ikon mata (FR-4.4), utang piutang bila ada (FR-11.4), yang aman dibelanjakan (FR-4.5), pengeluaran dan pemasukan hari ini, sisa budget bulan ini, tagihan 7 hari ke depan (jadwal rutin dan kartu kredit; tagihan kartu yang lewat jatuh tempo tetap tampil sampai lunas), dan 5 transaksi terakhir. Total yang 0 ditulis "Rp 0" tanpa tanda plus atau minus, juga di Riwayat dan Statistik.
 - **FR-4.2** Riwayat dikelompokkan per hari dengan subtotal harian, scroll tanpa batas (muat per 50 transaksi). Urutan pasti: tanggal, lalu jam, lalu waktu input (createdAt), terbaru di atas.
-- **FR-4.3** Pencarian berdasarkan catatan dan nama kategori; filter berdasarkan rentang tanggal, jenis, kategori, dompet, dan rentang nominal.
+- **FR-4.3** Pencarian berdasarkan catatan, nama kategori, dan nama orang (FR-11.7); filter berdasarkan rentang tanggal, jenis, kategori, dompet, dan rentang nominal.
 - **FR-4.4 Sembunyikan nominal:** ikon mata di Beranda menyembunyikan semua nominal di semua layar, juga di chart dan tooltip-nya, budget, pengingat, toast, form, dan layar Backup & Ekspor. Pilihannya tersimpan dan juga ada di Pengaturan (FR-10.1).
   - Yang tetap tampil: nominal yang sedang diketik, bentuk chart, persentase, serta nama dan catatan yang ditulis pengguna.
   - Total yang 0 disembunyikan dengan cara yang sama seperti total lain, jadi tidak terlihat bahwa itu 0.
-  - Nominal tersimpan di sebuah kolom tampil sebagai titik-titik sampai kolomnya diketuk. Bila tidak diketuk, nilainya tetap. Apakah saldo sebuah dompet di bawah 0, atau apakah ada utang kartu kredit, juga tidak tampil, selain di peringatan sebelum menyimpan (FR-3.9), yang menyebutnya tanpa angka.
+  - Nominal tersimpan di sebuah kolom tampil sebagai titik-titik sampai kolomnya diketuk. Bila tidak diketuk, nilainya tetap. Apakah saldo sebuah dompet di bawah 0, apakah ada utang kartu kredit, atau siapa berutang ke siapa (FR-11.4), juga tidak tampil, selain di peringatan sebelum menyimpan (FR-3.9), yang menyebutnya tanpa angka.
   - Pratinjau restore punya ikon mata sendiri, karena saldo yang tidak terlihat tidak bisa dibandingkan. Ikon itu hanya berlaku di sana. Bila nominal di HP ini sedang disembunyikan, restore tidak menampilkannya lagi, apa pun isi filenya.
   - Isi file (backup, CSV, PDF) tidak berubah, dan layarnya menyebut bahwa file tetap berisi semua nominal.
 - **FR-4.5 Aman dibelanjakan:** saldo total terlihat seperti uang yang bebas dipakai, padahal sebagian sudah diperlukan untuk tagihan sebelum gajian. Karena itu kartu di atas "Hari ini / Bulan ini" menyebut berapa yang masih aman dibelanjakan hari ini dan, di bawahnya, berapa yang aman sampai hari terakhir periode ini. Perhitungannya ada di bagian 6.2.
@@ -175,7 +177,7 @@ Setiap kebutuhan diberi kode (FR) agar mudah dirujuk saat memberi instruksi ke c
   - Uangnya tidak cukup untuk tagihan, juga dengan yang disisihkan: "Kurang Rp … sampai" hari terakhir itu, yaitu yang benar-benar kurang untuk tagihan. Bila ada yang disisihkan, di bawahnya "Uang yang disisihkan terpakai semua", dan di sheet keduanya menjadi baris sendiri. Bila belum ada pemasukan di periode ini, itu disebut juga.
   - Tanpa jadwal pengeluaran yang aktif ada ajakan untuk menambahkan sewa dan langganan, karena tanpa itu angkanya terlalu tinggi.
   - Dengan ikon mata tertutup, kartu dan sheet-nya tidak menampilkan nominal dan tampak sama persis, cukup atau tidak uangnya.
-  - Ketukan pada kartu membuka sheet dengan seluruh hitungannya, baris per baris: saldo dompet, utang kartu, setiap tagihan dan rencana dengan nama dan tanggalnya, lalu yang disisihkan. Baris-barisnya berjumlah tepat sama dengan totalnya. Mulai tagihan ke-51, sisanya menjadi satu baris.
+  - Ketukan pada kartu membuka sheet dengan seluruh hitungannya, baris per baris: saldo dompet, utang kartu, utang ke setiap orang (FR-11.6), setiap tagihan dan rencana dengan nama dan tanggalnya, lalu yang disisihkan. Baris-barisnya berjumlah tepat sama dengan totalnya. Mulai utang, tagihan, atau rencana ke-51, sisanya menjadi satu baris.
   - **Sisihkan**, di sheet yang sama, adalah uang yang tidak ingin dipakai; bawaannya 0. Ikut di file backup, dan backup lama tanpa isian ini tetap bisa dipulihkan (menjadi 0).
   - **Sudah dibayar:** tagihan yang dibayar sebelum tanggalnya akan dikurangkan dua kali, dan jadwalnya akan mencatatnya lagi. Karena itu setiap tagihan dan transfer dari jadwal di sheet punya tombol "Sudah dibayar". Jadwalnya melewati tanggal itu (status `skipped`, FR-7.7) dan berjalan seperti biasa pada tanggal berikutnya; tagihannya hilang dari hitungan, "Tagihan 7 hari ke depan", dan pengingat.
     - Tombol ini tidak mencatat transaksi, dan pesannya menyebut itu: "Jadwal tanggal ini dilewati. Pastikan pembayarannya sudah dicatat.", dengan "Urungkan". Setelah itu bisa dibatalkan di Transaksi Rutin (FR-7.7).
@@ -220,7 +222,7 @@ Chart adalah permintaan utama, jadi dua tampilan berikut wajib ada di MVP. Mingg
 
 - **FR-7.1** Transaksi rutin menyimpan templat transaksi (jenis, nominal, kategori, dompet, catatan) plus jadwal.
 - **FR-7.2** Frekuensi: harian, mingguan (pilih hari), bulanan (pilih tanggal 1–31; tanggal 29–31 jatuh ke hari terakhir bulan bila bulannya lebih pendek), tahunan. Jarak pengulangannya ("Setiap … bulan") bilangan bulat dari 1 sampai 99. Ada tanggal mulai, dan bila perlu tanggal selesai atau jumlah pengulangan (bilangan bulat dari 1 sampai 999). Isian yang bukan bilangan bulat, misalnya 1,5, tetap tampil seperti yang diketik dan ditolak dengan pesan saat disimpan; isian tidak pernah dibulatkan atau diubah diam-diam. "Pada tanggal" tanpa tanggal selesai, dan tanggal selesai sebelum tanggal mulai, juga ditolak.
-- **FR-7.3** Mode pencatatan: **Otomatis** (langsung dicatat saat jatuh tempo) atau **Minta konfirmasi** (muncul di daftar "Perlu dikonfirmasi" dengan tombol Catat / Ubah nominal / Lewati). Default: Minta konfirmasi. Bila dompet jadwal (asal atau tujuan) sudah diarsipkan, kejadiannya tidak dicatat, juga dalam mode Otomatis: ia menunggu di "Perlu dikonfirmasi" sampai pengguna memilih dompet pengganti, dan jadwalnya memakai dompet itu seterusnya. Ini berlaku juga untuk kejadian yang sudah menunggu saat dompetnya diarsipkan.
+- **FR-7.3** Mode pencatatan: **Otomatis** (langsung dicatat saat jatuh tempo) atau **Minta konfirmasi** (muncul di daftar "Perlu dikonfirmasi" dengan tombol Catat / Ubah nominal / Lewati). Default: Minta konfirmasi. Bila dompet jadwal (asal atau tujuan) sudah diarsipkan, kejadiannya tidak dicatat, juga dalam mode Otomatis: ia menunggu di "Perlu dikonfirmasi" sampai pengguna memilih dompet pengganti, dan jadwalnya memakai dompet itu seterusnya. Ini berlaku juga untuk kejadian yang sudah menunggu saat dompetnya diarsipkan. Transfer dengan orang yang lebih besar dari sisa utangnya juga menunggu di sana (FR-11.5).
 - **FR-7.4** Karena web tidak bisa berjalan di latar belakang dengan andal, pembuatan transaksi rutin dilakukan **saat aplikasi dibuka**, dan saat hari berganti ketika aplikasi masih terbuka (bagian 5.3): aplikasi memeriksa semua jadwal sejak pemeriksaan terakhir dan membuat transaksi yang terlewat (catch-up), tanpa duplikat.
   - Yang terlewat dicatat bertahap, 500 tanggal sekali jalan. Layar menunggu paling lama 2 detik; sisanya dicatat sementara aplikasi sudah bisa dipakai. Bila aplikasi ditutup di tengah jalan, pencatatan dilanjutkan saat dibuka lagi.
   - **Batas 20.000 tanggal** untuk semua jadwal bersama-sama. Sepuluh jadwal harian di aplikasi yang tidak dibuka selama lima tahun masih di bawahnya, jadi yang lebih dari itu adalah tanggal yang salah, di jadwalnya atau di HP. Di atas batas ini tidak ada yang dicatat dan tidak ada yang dibuang: Beranda, Transaksi Rutin, dan pratinjau restore menyebut jumlahnya dan jadwalnya, sampai tanggalnya dibetulkan atau jadwalnya dijeda.
@@ -307,7 +309,7 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
   - Sebelum bisa dibagikan, file dibuka lagi dengan password yang sama dan melewati pemeriksaan FR-9.1.
 - **FR-9.8 Laporan (PDF):** A4 tegak dalam bahasa aplikasi, dengan pilihan periode dan dompet dari FR-9.3. Urutannya: judul, periode, dompet, dan waktu dibuat; ringkasan; pengeluaran per kategori dengan persennya; saldo setiap dompet hari ini; lalu tabel transaksi. Judul kolom tabel berulang di setiap halaman, dan setiap halaman bernomor.
   - **Angkanya sama dengan aplikasi,** karena dihitung dengan fungsi yang sama: ringkasan seperti kartu di Riwayat, kategori seperti Statistik, saldo seperti Beranda.
-  - **Ringkasan** berjalan dari saldo awal ke saldo akhir dan selalu pas. Di antaranya: Pemasukan, Pengeluaran, "Transfer masuk" dan "Transfer keluar" (hanya dengan satu dompet), "Saldo awal dompet" (bila tanggal saldo awal sebuah dompet ada di periode ini), dan "Penyesuaian saldo" (hanya bila bukan 0). Sebab lain yang jarang terjadi, misalnya dompet di luar saldo total, punya baris sendiri dengan penjelasannya.
+  - **Ringkasan** berjalan dari saldo awal ke saldo akhir dan selalu pas. Di antaranya: Pemasukan, Pengeluaran, "Utang piutang" (FR-11.7), "Transfer masuk" dan "Transfer keluar" (hanya dengan satu dompet), "Saldo awal dompet" (bila tanggal saldo awal sebuah dompet ada di periode ini), dan "Penyesuaian saldo" (hanya bila bukan 0). Sebab lain yang jarang terjadi, misalnya dompet di luar saldo total, punya baris sendiri dengan penjelasannya.
   - **Semua waktu** dimulai dari Rp 0, dan saldo awal semua dompet ada di baris "Saldo awal dompet".
   - Dompet yang diarsipkan dengan saldo Rp 0 tidak tampil di daftar saldo.
   - Transaksi setelah hari ini ada di tabel dengan label "Terjadwal" dan belum dihitung (FR-1.10).
@@ -319,7 +321,7 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
 
 - **Password:** file berpassword (FR-9.7) menampilkan nama filenya dan menanyakan password dulu, lalu melewati pemeriksaan dan pratinjau yang sama. Password salah dan file rusak tidak bisa dibedakan, jadi pesannya sama, dan tidak ada data yang berubah. File yang meminta lebih dari 5.000.000 iterasi ditolak sebelum dihitung, supaya file yang rusak tidak membuat aplikasi macet. Backup lama tanpa password tetap bisa dipulihkan.
 - **Pemeriksaan:** versi skema, jenis setiap isian, tanggal yang benar-benar ada, pilihan yang dikenal, nilai pengaturan, ID yang tidak ganda, serta dompet dan kategori yang dirujuk. Isian dan pengaturan yang tidak dikenal dibuang, dan isian opsional yang tidak ada dilengkapi. Nama yang lebih dari 200 karakter atau catatan yang lebih dari 2.000 karakter ditolak: form tidak pernah menerima sepanjang itu, dan menampilkannya bisa membuat HP macet. Bila sudah ada di HP, hanya bagian awalnya yang dibaca. Dengan begitu file yang sengaja dibuat untuk merusak tidak bisa mengunci HP tanpa PIN atau membuat Beranda gagal dibuka. Yang tetap diterima: transaksi dari jadwal yang sudah dihapus, tanggal saldo awal di masa depan (FR-3.2), dan jadwal di dompet yang diarsipkan (FR-7.3).
-- **Pratinjau:** jumlah dan saldo total sekarang tampil di samping hasilnya, lalu saldo setiap dompet. Jadwal yang terlewat sejak backup dibuat (FR-7.4) sudah dihitung di sini dan ikut dicatat, sekali per tanggal. Angka di pratinjau sama persis dengan hasilnya. Bila data atau tanggal berubah sebelum dijalankan, angkanya dihitung ulang dan pengguna harus memeriksanya lagi.
+- **Pratinjau:** jumlah dan saldo total sekarang tampil di samping hasilnya, lalu saldo setiap dompet. Jadwal yang terlewat sejak backup dibuat (FR-7.4) sudah dihitung di sini dan ikut dicatat, sekali per tanggal. Angka di pratinjau sama persis dengan hasilnya. Orang dari Utang piutang punya daftar sendiri, dengan kata-kata (FR-11.7). Bila data atau tanggal berubah sebelum dijalankan, angkanya dihitung ulang dan pengguna harus memeriksanya lagi.
 - **Ganti semua data:** bila HP ini sudah punya transaksi, pengguna harus mengetik "GANTI". Setelah itu waktu backup terakhir (FR-9.4) adalah waktu file itu dibuat.
 - **Gabungkan:** data di HP ini tetap, dan hanya yang belum ada yang ditambahkan. Menggabungkan file yang sama dua kali tidak mengubah apa pun pada kali kedua.
   - Dompet yang sama dengan saldo awal atau tanggal saldo awal berbeda: keduanya ditampilkan dan pengguna memilih per dompet, tanpa pilihan bawaan.
@@ -348,6 +350,43 @@ Layar Backup & Ekspor punya kartu "Simpan data" dan kartu "Pulihkan". "Simpan da
 * **FR-10.5 Onboarding khusus iPhone:** di iOS, penyimpanan Safari dan aplikasi yang dipasang di Layar Utama terpisah. Bila aplikasi dibuka di Safari (bukan mode standalone), onboarding dimulai dengan panduan "Tambahkan ke Layar Utama" dan belum menyimpan data apa pun. Ada tombol "Lanjut di Safari" dengan peringatan bahwa data tidak akan ikut ke aplikasi yang dipasang nanti.
 * **FR-10.6 Pembaruan aplikasi:** saat versi baru ter-deploy, service worker baru menunggu, lalu aplikasi menampilkan banner "Versi baru tersedia" dengan tombol "Muat ulang". Migrasi skema Dexie berjalan saat aplikasi dimuat ulang. Sebelum migrasi yang mengubah struktur data, aplikasi membuat backup otomatis ke IndexedDB terpisah.
 
+### 4.11 Utang piutang
+
+Uang yang dipinjamkan, atau yang dibayarkan teman, dulu dicatat sebagai pengeluaran atau tidak dicatat sama sekali. Statistiknya jadi salah, dan siapa yang masih harus membayar terlupa. Karena itu setiap orang punya saldo sendiri, dan aturan transfer dan saldo yang biasa mengerjakan sisanya.
+
+- **FR-11.1 Orang adalah jenis dompet** (`person`). Saldo di atas 0 berarti orang itu berutang ke pengguna, di bawah 0 berarti pengguna berutang ke dia. Saldonya dihitung dari transaksi, seperti dompet lain (FR-3.3).
+- **FR-11.2 Layar "Utang piutang"** di Lainnya menampilkan total piutang, total utang ke orang, dan setiap orang dengan kalimat, misalnya "Riski berutang ke kamu Rp 300.000". Urutannya: yang berutang ke pengguna, yang diutangi pengguna, lalu yang sudah lunas; masing-masing menurut nama.
+  - **Menambah orang** cukup dengan namanya. Bila sudah ada utang sebelumnya, pengguna memilih siapa yang berutang, lalu mengisi berapa dan sejak tanggal berapa.
+  - **Tanggal:** orang tanpa utang sebelumnya tidak punya tanggal mulai, jadi transaksi lama yang diubah menjadi transfer dengan dia ikut dihitung. Dengan utang sebelumnya berlaku aturan tanggal saldo awal (FR-3.10), dengan peringatan yang sama: transaksi sebelum tanggal itu tidak mengubah utangnya. Tanggalnya tidak boleh setelah hari ini.
+  - **Nama yang sama** dengan orang lain, juga yang diarsipkan, hanya diberi peringatan.
+  - Orang bisa diganti namanya, dihapus selama belum punya transaksi atau jadwal, dan diarsipkan hanya saat lunas, dengan aturan yang sama seperti dompet (FR-3.8). Utang sebelumnya tetap bisa diperbaiki setelah itu; bila dia jadi belum lunas, form menyebutkannya sebelum menyimpan.
+- **FR-11.3 Halaman setiap orang** menampilkan utangnya, yang bisa dilakukan, dan riwayatnya.
+  - **a. "Pinjamkan", "Terima pembayaran", "Pinjam", dan "Bayar utang"** masing-masing membuka form transfer antara dompet dan orang itu. Tidak satu pun dihitung sebagai pemasukan, pengeluaran, atau budget. Yang sesuai dengan saldonya ada di depan.
+  - **b. "Ikhlaskan"** membuat yang masih terutang, atau sebagian, menjadi pengeluaran dengan kategori dan catatan, tanpa uang yang keluar dari dompet. Bila orang itu yang mengikhlaskan utang pengguna ("Diikhlaskan"), hasilnya pemasukan. Nominalnya sudah terisi dengan sisa utangnya dan bisa diturunkan, tetapi tidak bisa lebih. Setelah tersimpan ia diubah seperti transaksi lain, dengan peringatan FR-11.5.
+- **FR-11.4 Orang bukan uang pengguna.** Mereka tidak pernah dihitung di saldo total, di jumlah dompet aktif, sebagai dompet terakhir dipakai, atau di peringatan saldo negatif (FR-3.9), dan tidak tampil di layar Dompet.
+  - **Di form pengeluaran** orang bisa dipilih sebagai dompet, artinya dia yang membayarkannya. Itu pengeluaran pengguna hari ini, dan utangnya ke orang itu bertambah. Di form transfer orang bisa ada di kedua sisi, juga dua orang sekaligus, misalnya saat Riski membayar Dina untuk pengguna.
+  - Di form pemasukan orang tidak ditawarkan; yang itu lewat "Diikhlaskan". Transfer dari orang yang diubah menjadi pemasukan memakai dompet pengguna di sisi lainnya.
+  - Di setiap daftar dompet orang ada di bagian akhir, di bawah judulnya sendiri, dan tidak pernah menjadi pilihan bawaan.
+  - **Beranda** menampilkan satu baris dengan piutang dan utang ke orang, masing-masing hanya bila ada, yang membuka layar Utang piutang.
+  - **Dengan ikon mata tertutup** siapa berutang ke siapa termasuk nominal (FR-4.4). Kalimat, warna, serta urutan daftar dan tombol tampak sama, siapa pun yang berutang, dan "Bayar nanti" tidak ditampilkan. Baris di Beranda hanya menyebut "Utang piutang".
+- **FR-11.5 Membayar lebih dari yang terutang** boleh, tetapi form menyebutkannya sebelum menyimpan: "Lebih Rp 50.000. Setelah ini Riski berutang ke kamu Rp 50.000." Ini dihitung dengan biaya admin dan dengan transaksi Terjadwal yang tanggalnya lebih awal. Transaksi Terjadwal sesudahnya disebut juga: "Bersama transaksi terjadwal, lebih …".
+  - Pinjaman baru saat tidak ada utang, atau yang menambah utang yang sama, bukan pembayaran dan tidak diberi peringatan. Pengeluaran baru yang dibayarkan orang juga tidak.
+  - **Transaksi yang sudah tersimpan,** juga "Ikhlaskan", diberi peringatan hanya bila perubahannya yang membuat pembayaran lebih dari utangnya: pembayarannya naik, atau pinjamannya turun di bawah yang sudah dibayar kembali. Membukanya saja tidak memunculkan apa pun.
+  - **Salinan dari Duplikat** (FR-1.7) dinilai seperti transaksi baru. Bila sudah lunas, yang menentukan adalah siapa yang berutang saat aslinya dicatat: pembayaran yang diulang disebut, pinjaman yang diulang tidak.
+  - **Jadwal tidak pernah melewati sisa utang diam-diam.** Transfer dengan orang yang akan membalik siapa berutang ke siapa, atau membuat utang yang belum ada, tidak dicatat sendiri, juga dalam mode Otomatis. Ia menunggu di "Perlu dikonfirmasi" dengan pesan yang sama, dan pengguna memilih Catat, Ubah nominal, atau Lewati (FR-7.3). Yang menambah utang dicatat lebih dulu, supaya tidak ada yang menunggu hanya karena urutan jadwalnya: pengeluaran yang dibayarkan orang, lalu pinjaman, lalu orang yang membayar orang lain untuk pengguna, lalu pembayaran.
+- **FR-11.6 Aman dibelanjakan** (FR-4.5, perhitungannya di bagian 6.2):
+  - Piutang tidak pernah diandalkan.
+  - Utang ke orang dikurangkan satu kali, dengan baris sendiri per orang di sheet. Pembayaran yang direncanakan hanya dikurangkan untuk bagian yang lebih dari utang itu, dan barisnya menyebut sisanya sudah terhitung.
+  - **"Bayar nanti"** per orang, untuk pinjaman jangka panjang: utangnya tidak dikurangkan, hanya pembayaran yang sudah direncanakan atau dijadwalkan.
+  - Pengeluaran lewat orang dihitung sebagai "dibelanjakan hari ini" hanya sebesar yang mengurangi uang yang aman.
+  - Dengan ikon mata tertutup, semua orang menjadi satu baris "Utang piutang" di sheet, yang selalu ada selama ada orang, dan rencana dengan orang tidak disebut.
+- **FR-11.7 Di layar lain dan di file:**
+  - **Riwayat, "Transaksi terakhir", dan halaman orang** menulis transfer tanpa catatan sebagai "Uang ke Riski", "Uang dari Riski", atau "Uang dari Riski ke Dina", bukan "Transfer".
+  - **Kartu di Riwayat dan ringkasan PDF** punya baris "Utang piutang" di antara saldo awal dan saldo akhir: yang dipinjamkan, dibayar kembali, atau dibayarkan orang lain. Dengan begitu jumlahnya tetap pas, dan pinjaman tidak tampak sebagai "Penyesuaian & lainnya".
+  - **Filter per orang:** Riwayat tidak menampilkan saldo, karena itu bukan uang pengguna. Statistik Bulanan menulis "Piutang" atau "Utang ke orang" sebagai ganti "Sisa saldo".
+  - **CSV dan PDF:** nama orang ada di kolom dompet. PDF punya daftar "Utang piutang hari ini", dan laporan untuk satu orang.
+  - **Backup, restore, dan gabungkan** menyertakan orang seperti dompet lain. Backup lama tetap bisa dipulihkan. Aplikasi versi sebelum fitur ini menolak backup yang berisi orang, dengan pesan, dan tidak mengubah apa pun.
+
 ## 5. Layar, navigasi, dan alur
 
 Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, sehingga mencatat transaksi selalu satu ketukan dari layar mana pun.
@@ -358,9 +397,9 @@ Navigasi memakai bottom bar lima slot dengan tombol tambah (+) besar di tengah, 
 | 2 | Riwayat | Daftar per hari, pencarian, filter |
 | 3 (tengah) | Tambah transaksi | Bottom sheet: tab Pengeluaran / Pemasukan / Transfer |
 | 4 | Statistik | Segmen Mingguan / Bulanan, chart, ringkasan |
-| 5 | Lainnya | Budget, Transaksi Rutin, Dompet, Kategori, Backup & Export, Pengaturan |
+| 5 | Lainnya | Budget, Transaksi Rutin, Dompet, Utang piutang, Kategori, Backup & Export, Pengaturan |
 
-**Kembali.** Setelah menyimpan atau menghapus jadwal atau dompet, aplikasi mundur ke layar asalnya; layar dompet baru menggantikan formnya. Dengan begitu setiap layar cukup ditutup dengan satu kali "Kembali". Bila form dibuka langsung (tautan, tab baru) dan tidak ada layar asal di bawahnya, layar asal itu menggantikan form. "Kembali" tidak pernah keluar dari aplikasi: tanpa layar sebelumnya, tujuannya Lainnya.
+**Kembali.** Setelah menyimpan atau menghapus jadwal, dompet, atau orang, aplikasi mundur ke layar asalnya; layar dompet atau orang yang baru menggantikan formnya. Dengan begitu setiap layar cukup ditutup dengan satu kali "Kembali". Bila form dibuka langsung (tautan, tab baru) dan tidak ada layar asal di bawahnya, layar asal itu menggantikan form. "Kembali" tidak pernah keluar dari aplikasi: tanpa layar sebelumnya, tujuannya Lainnya.
 
 **Posisi layar.** "Kembali", juga dengan tombol atau usapan dari HP, menampilkan layar sebelumnya di posisi saat ditinggalkan, juga bila isinya baru muncul sesaat kemudian. Pertanyaan tentang perubahan yang belum disimpan tidak menggeser apa pun, baik pengguna tetap di layar itu maupun keluar. Layar yang dibuka dari bottom bar atau tautan mulai dari atas, dan mengetuk tab dari layar yang sedang terbuka membawanya ke atas. Filter, sheet, daftar pilihan, dan mengganti bahasa tidak memindahkan layarnya, dan layar yang sudah digeser sendiri oleh pengguna tidak ditarik kembali.
 
@@ -461,7 +500,7 @@ Semua data disimpan di IndexedDB (lewat Dexie.js) dalam tujuh tabel. Nominal dis
 
 | Tabel | Field | Index |
 | --- | --- | --- |
-| `wallets` | id, name, type (`cash`/`ewallet`/`bank`/`credit`), color, icon, initialBalance, initialDate, includeInTotal, creditLimit, statementDay, dueDay, archived, order, createdAt | id, archived |
+| `wallets` | id, name, type (`cash`/`ewallet`/`bank`/`credit`/`person`), color, icon, initialBalance, initialDate, includeInTotal, creditLimit, statementDay, dueDay, payLater (hanya orang, FR-11.6), archived, order, createdAt | id, archived |
 | `categories` | id, name, kind (`expense`/`income`), icon, color, isDefault, archived, order, createdAt | id, kind, archived |
 | `transactions` | id, type (`expense`/`income`/`transfer`/`adjustment`), amount, categoryId, walletId, toWalletId, date (`YYYY-MM-DD`), time (`HH:mm`), note, recurringId, occurrenceDate, createdAt, updatedAt | id, date, \[type+date\], categoryId, walletId, recurringId, \[recurringId+occurrenceDate\] |
 | `budgets` | id, categoryId (null = total), period (`YYYY-MM` sesuai tanggal mulai bulan), amount, autoRepeat, alerted80, alerted100 | id, period, \[period+categoryId\] |
@@ -473,22 +512,24 @@ Semua data disimpan di IndexedDB (lewat Dexie.js) dalam tujuh tabel. Nominal dis
 ### 6.2 Aturan bisnis
 
 - **Saldo dompet** = initialBalance + Σ income + Σ transfer masuk + Σ adjustment − Σ expense − Σ transfer keluar, untuk transaksi dengan initialDate ≤ date ≤ hari ini.
-- **Saldo total** = jumlah saldo dompet dengan includeInTotal = true dan archived = false. Saldo kartu kredit yang negatif ikut mengurangi saldo total; beranda juga menampilkan total utang kartu kredit secara terpisah.
+- **Saldo total** = jumlah saldo dompet dengan includeInTotal = true dan archived = false, tanpa orang (FR-11.4), apa pun isi includeInTotal-nya. Saldo kartu kredit yang negatif ikut mengurangi saldo total; beranda juga menampilkan total utang kartu kredit secara terpisah.
 - **Chart dan budget** hanya menghitung type `expense` dan `income`; `transfer` dan `adjustment` tidak dihitung. Transaksi dengan date setelah hari ini (Terjadwal, FR-1.10) belum dihitung.
 - **Periode bulan** dengan tanggal mulai N: periode "Oktober" = N Oktober sampai (N−1) November. Default N = 1. Periode dinamai menurut bulan tanggal mulainya: dengan N = 25, periode "September 2026" = 25 September s.d. 24 Oktober 2026, jadi gaji yang masuk 25 September termasuk periode September. Chart dan budget selalu menampilkan rentangnya, misalnya "September 2026 (25 Sep – 24 Okt)".
 - **Periode minggu** = Senin 00.00 sampai Minggu 23.59 waktu lokal perangkat.
 - **Persentase perubahan** = (periode ini − periode lalu) ÷ periode lalu × 100%; bila periode lalu 0, tampilkan "Baru" alih-alih persen.
 - **Sisa budget per hari** = max(0, budget − terpakai) ÷ jumlah hari tersisa termasuk hari ini.
-- **Aman dibelanjakan** (FR-4.5) = saldo dompet yang ikut saldo total, tanpa kartu kredit − utang semua kartu aktif − yang masih diperlukan sampai hari terakhir periode ini − yang disisihkan. Periodenya mengikuti tanggal gajian, aturan akhir pekan, dan gajian yang digeser.
-  - **Yang masih diperlukan:** pengeluaran dari jadwal mulai hari ini yang belum dicatat atau dilewati, juga yang lebih lama dan masih menunggu konfirmasi; pengeluaran Terjadwal (FR-1.10); serta transfer dari jadwal atau Terjadwal ke dompet yang tidak ikut saldo total, dengan biaya adminnya.
+- **Aman dibelanjakan** (FR-4.5) = saldo dompet yang ikut saldo total, tanpa kartu kredit − utang semua kartu aktif − utang ke orang, kecuali yang "Bayar nanti" (FR-11.6) − yang masih diperlukan sampai hari terakhir periode ini − yang disisihkan. Periodenya mengikuti tanggal gajian, aturan akhir pekan, dan gajian yang digeser.
+  - **Yang masih diperlukan:** pengeluaran dari jadwal mulai hari ini yang belum dicatat atau dilewati, juga yang lebih lama dan masih menunggu konfirmasi; pengeluaran Terjadwal (FR-1.10); serta transfer dari jadwal atau Terjadwal ke dompet yang tidak ikut saldo total atau ke orang, dengan biaya adminnya.
   - Tagihan kartu kredit tidak dikurangkan lagi, karena utangnya sudah. Karena itu transfer ke kartu kredit juga tidak.
   - Yang dibayar dari dompet di luar saldo total tidak dihitung, kecuali dengan kartu kredit. Jadwal yang dompetnya diarsipkan dihitung, karena pada tanggalnya dompet lain yang harus membayar (FR-7.3).
-  - Pemasukan yang belum masuk tidak pernah diandalkan.
+  - **Rencana dengan orang** dihitung urut tanggal, mulai dari saldo orang itu hari ini, dan hanya sebesar yang menambah utang atau yang melebihinya. Dengan utang Rp 400.000 dan dua pembayaran Rp 300.000 yang direncanakan, hanya Rp 200.000 yang masih diperlukan, yaitu dari pembayaran kedua. Pengeluaran yang akan dibayarkan orang itu menambah utangnya, jadi diperlukan; pembayaran sesudahnya sebesar itu tidak lagi.
+  - Pemasukan yang belum masuk tidak pernah diandalkan, juga piutang dan pembayaran dari orang.
 - **Jatah hari ini** = (aman dibelanjakan + dibelanjakan hari ini) ÷ jumlah hari tersisa termasuk hari ini, dibulatkan ke bawah dan tidak di bawah 0. **Sisa hari ini** = jatah hari ini − dibelanjakan hari ini. Dengan begitu belanja hari ini langsung mengurangi sisanya, dan jatahnya baru berubah besok.
   - **Dibelanjakan hari ini** dihitung seperti pengeluaran di chart, jadi refund mengurangi kategorinya dan hasilnya tidak pernah di bawah 0, tetapi hanya dari dompet yang ikut saldo total dan kartu kredit. Yang dicatat oleh jadwal, dan yang tanggalnya setelah hari pencatatannya, tidak ikut: uangnya sudah disiapkan sebelumnya.
   - Hal yang sama berlaku untuk tagihan yang dibayar hari ini dan hari ini juga ditandai "Sudah dibayar": untuk setiap tagihan, satu pengeluaran di kategorinya tidak ikut, yaitu yang nominalnya paling dekat, dan paling banyak sebesar tagihannya. Pengeluaran 7 hari sebelumnya dan dari dompet lain juga dibandingkan. Jadi sewa yang dibayar kemarin dan ditandai hari ini tidak menyembunyikan belanja hari ini.
+  - **Pengeluaran lewat orang** (FR-11.6) dihitung hanya sebesar utang yang bertambah karenanya. "Ikhlaskan" Rp 200.000 tidak mengurangi uang yang aman, jadi dihitung Rp 0. Riski yang berutang Rp 30.000 dan membayarkan makan siang Rp 50.000: dihitung Rp 20.000. Lewat orang dengan "Bayar nanti": Rp 0. Bila ada pengeluaran seperti ini hari ini, sheet menyebutkannya.
 - **Kurang** = yang kurang dari aman dibelanjakan di bawah 0, dikurangi yang disisihkan. Yang disisihkan terpakai lebih dulu, jadi dengan saldo Rp 3.000.000, tagihan Rp 3.000.001, dan Rp 200.000 disisihkan, yang kurang adalah Rp 1.
-- **Anti-duplikat transaksi rutin:** sebelum membuat transaksi dari jadwal, cek tabel recurringOccurrences pada \[recurringId+date\]; bila sudah ada dengan status apa pun (pending, done, skipped), lewati. Mode Otomatis membuat occurrence berstatus done beserta transaksinya; mode Konfirmasi, atau jadwal yang dompetnya diarsipkan (FR-7.3), membuat occurrence berstatus pending tanpa transaksi. Setelah selesai, perbarui lastProcessedDate.
+- **Anti-duplikat transaksi rutin:** sebelum membuat transaksi dari jadwal, cek tabel recurringOccurrences pada \[recurringId+date\]; bila sudah ada dengan status apa pun (pending, done, skipped), lewati. Mode Otomatis membuat occurrence berstatus done beserta transaksinya; mode Konfirmasi, jadwal yang dompetnya diarsipkan (FR-7.3), atau transfer yang melewati sisa utang dengan orang (FR-11.5), membuat occurrence berstatus pending tanpa transaksi. Setelah selesai, perbarui lastProcessedDate.
 - **Budget otomatis:** saat periode baru dimulai dan belum ada budget, salin dari periode sebelumnya untuk budget dengan autoRepeat = true, reset alerted80/alerted100.
 - **Migrasi skema:** setiap perubahan tabel menaikkan versi Dexie dengan fungsi upgrade; file backup dan versi sebelumnya (FR-9.6) menyimpan schemaVersion untuk restore.
 
@@ -549,7 +590,7 @@ src/
   lib/         money.ts (format Rp), period.ts, balance.ts,
                recurring.ts, budget.ts, backup.ts, ics.ts
   features/    home/, transactions/, stats/, budgets/,
-               recurring/, wallets/, categories/, settings/
+               recurring/, wallets/, people/, categories/, settings/
   components/  BottomNav, AmountKeypad, CategoryGrid, Sheet, Toast
   pwa/         notifications.ts, install-prompt.ts
 ```
@@ -640,6 +681,16 @@ Pengerjaan dibagi menjadi 10 tahap kecil; setiap tahap diakhiri aplikasi yang bi
 * [ ] Di iPhone, sheet yang ditutup saat sudah digeser terbuka lagi dari atas, dengan judulnya terlihat penuh.
 * [ ] Kolom nominal yang sedang diisi punya satu garis tepi, bukan dua.
 * [ ] Mengubah transfer lama yang punya biaya admin tidak menghentikan reminder harian hari ini.
+* [ ] BCA Rp 1.000.000. Pinjamkan Rp 300.000 ke Riski, dia membayar kembali Rp 100.000, Dina membayarkan makan siang Rp 50.000, dan sisa utang Riski Rp 200.000 diikhlaskan → BCA dan saldo total Rp 800.000, Riski Rp 0, utang ke Dina Rp 50.000, pengeluaran Rp 250.000, pemasukan Rp 0.
+* [ ] Dengan Rp 1.400.000 aman dan sisa 10 hari, mengikhlaskan Rp 200.000 tidak mengubah yang aman hari ini: tetap Rp 140.000.
+* [ ] Utang Rp 400.000 dengan dua pembayaran Rp 300.000 yang direncanakan mengurangi yang aman sebesar Rp 600.000, dalam urutan mana pun.
+* [ ] Pengeluaran lama "Bayar kos dulu ke Riski" bisa diubah menjadi transfer ke Riski yang baru ditambahkan sesudahnya, dan saldonya ikut berubah. Bila Riski ditambahkan dengan utang sebelumnya sejak tanggal yang lebih baru, form memperingatkan bahwa utangnya tidak berubah.
+* [ ] Membayar Rp 150.000 untuk utang Rp 100.000 menampilkan "Lebih Rp 50.000. Setelah ini Riski berutang ke kamu Rp 50.000." sebelum disimpan. Jadwal Otomatis yang akan melakukan hal yang sama menunggu di "Perlu dikonfirmasi".
+* [ ] Dengan ikon mata tertutup tidak ada layar yang menyebut siapa berutang ke siapa, dan layarnya sama persis siapa pun yang berutang.
+* [ ] Orang tidak pernah menjadi dompet bawaan, tidak dihitung sebagai dompet aktif, dan tidak memunculkan peringatan saldo negatif. Form pemasukan tidak menawarkannya.
+* [ ] Kartu di Riwayat dan ringkasan PDF tetap pas dari saldo awal ke saldo akhir, dengan utang piutang di barisnya sendiri.
+* [ ] Membuka transaksi lama dengan orang tidak memunculkan peringatan selama tidak diubah. Duplikat dari pembayaran terakhir bertanya dulu, karena utangnya sudah lunas.
+* [ ] Orang, utangnya, dan "Bayar nanti" kembali setelah backup dan restore. Backup lama tanpa orang tetap bisa dipulihkan.
 
 ### 8.2 Metrik sukses (pemakaian pribadi)
 
@@ -690,6 +741,7 @@ Tips: simpan PRD ini di repo sebagai `docs/PRD.md`, rangkum aturan penting di fi
 * **Penamaan periode:** menurut bulan tanggal mulainya; dengan tanggal mulai 25, periode 25 Sep – 24 Okt disebut September (bagian 6.2).
 * **Hari mulai minggu:** selalu Senin, tidak bisa diubah.
 * **Saldo negatif:** diizinkan dengan peringatan (FR-3.9).
+* **Utang piutang:** orang adalah jenis dompet tanpa tabel sendiri, jadi meminjamkan dan membayar kembali adalah transfer, bukan pengeluaran atau pemasukan (FR-11.1).
 * **Refund:** jenis transaksi tersendiri yang mengurangi pengeluaran, bukan pemasukan (FR-1.9).
 
 ## 9. Aturan jika mockup berbeda dengan PRD

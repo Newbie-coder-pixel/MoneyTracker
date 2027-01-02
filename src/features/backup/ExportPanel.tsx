@@ -21,6 +21,7 @@ import { periodConfig } from '../../lib/period'
 import { selectTransactions } from '../../lib/report'
 import { isScheduled } from '../../lib/scheduled'
 import { dateProblem } from '../../lib/validation'
+import { walletOptions } from '../people/walletOptions'
 import { makeExport, resolveChoice, type ExportKind } from './exportFile'
 import type { ExportChoice } from './exportLink'
 import { MadeFile, SendButton } from './MadeFile'
@@ -104,7 +105,7 @@ export function ExportPanel({ kind, choice, onChange, narrowed }: Props) {
         label={t.common.wallet}
         value={walletId ?? ''}
         onChange={(value) => onChange({ ...choice, walletId: value || undefined })}
-        options={[{ value: '', label: t.common.allWallets }, ...wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: w.archived ? t.common.archivedTag : undefined }))]}
+        options={[{ value: '', label: t.common.allWallets }, ...walletOptions(wallets, t.people.group, (w) => ({ detail: w.archived ? t.common.archivedTag : undefined }))]}
       />
       {narrowed.length > 0 && <WarningNote>{m.notFollowed(new Intl.ListFormat(getLocale()).format(narrowed.map((name) => m.filters[name])))}</WarningNote>}
       <p className="text-sm font-semibold" aria-live="polite">

@@ -1,15 +1,24 @@
 import { addDays, todayKey } from '../lib/dates'
+import { isPerson } from '../lib/people'
 import { catchUp, isBehind, tooManyMissed, transactionFromTemplate } from '../lib/recurring'
 import { serial } from '../lib/serial'
 import { scheduleProblem, ValidationError } from '../lib/validation'
 import { checkBudgets } from './budgets'
 import { newId } from './ids'
 import { db } from './schema'
-import type { DateKey, Recurring } from './types'
+import type { DateKey, Recurring, Transaction, Wallet } from './types'
 import { walletBlocker } from './wallets'
 
 /** How many dates are recorded in one transaction. Between two of them the screens can read. */
 const STEP = 500
+
+/** The transactions that say what is still owed, for the people of the transfers that have days to catch up with. */
+async function transactionsWithPeople(recurring: Recurring[], wallets: Wallet[], today: DateKey): Promise<Transaction[]> {
+  const people = new Set(wallets.filter(isPerson).map((w) => w.id))
+  const transfers = recurring.filter((r) => r.template.type === 'transfer' && isBehind(r, today))
+  const ids = transfers.flatMap(({ template: { walletId, toWalletId = '' } }) => [walletId, toWalletId]).filter((id) => people.has(id))
+  return ids.length ? db.transactions.where('walletId').anyOf(ids).or('toWalletId').anyOf(ids).toArray() : []
+}
 
 /**
  * Catch-up on app open and on every new day (FR-7.4): records every date since the last run
@@ -27,7 +36,8 @@ export const processRecurring = serial(async (today: DateKey = todayKey()): Prom
       const recurring = await db.recurring.toArray()
       if (tooManyMissed(recurring, today)) return null
       const [recurringOccurrences, wallets] = await Promise.all([db.recurringOccurrences.toArray(), db.wallets.toArray()])
-      const missed = catchUp({ recurring, recurringOccurrences, wallets }, today, newId, Date.now(), STEP)
+      const transactions = await transactionsWithPeople(recurring, wallets, today)
+      const missed = catchUp({ recurring, recurringOccurrences, wallets, transactions }, today, newId, Date.now(), STEP)
       await db.transactions.bulkAdd(missed.transactions)
       await db.recurringOccurrences.bulkAdd(missed.occurrences)
       await db.recurring.bulkPut(missed.schedules)

@@ -9,15 +9,16 @@ import type { Category, Wallet } from '../../db/types'
 import { useMoney } from '../../hooks/useMoney'
 import { useT } from '../../i18n/useT'
 import { formatDayShort } from '../../lib/dates'
+import { isPerson } from '../../lib/people'
 import type { Needed, SafeToSpend } from '../../lib/safeToSpend'
 import { amountProblem } from '../../lib/validation'
 import { skipPaidBill } from '../recurring/paidByHand'
 import { transactionTitle } from '../transactions/transactionDisplay'
 
-/** How many bills and plans get a line of their own. The others share one, so that the lines still add up. */
+/** How many debts, bills and plans get a line of their own. The others share one, so that the lines still add up. */
 const LINES_SHOWN = 50
 
-type Props = { safe: SafeToSpend; categories: Map<string, Category> }
+type Props = { safe: SafeToSpend; categories: Map<string, Category>; wallets: Map<string, Wallet> }
 type Closes = { onClose: () => void }
 
 /** The whole sum behind "Aman dibelanjakan", line by line, and "Sisihkan" (FR-4.5). What is changed in it says so in a toast, and a toast lies under an open sheet: so it closes. */
@@ -35,7 +36,7 @@ export function SafeToSpendSheet({ open, onClose, ...sum }: Props & Closes & { o
   )
 }
 
-function Sum({ safe, categories, onClose }: Props & Closes) {
+function Sum({ safe, categories, wallets, onClose }: Props & Closes) {
   const t = useT()
   const m = t.safe
   const money = useMoney()
@@ -43,24 +44,36 @@ function Sum({ safe, categories, onClose }: Props & Closes) {
   // As on the card: with the eye closed it looks as if there is enough.
   const state = money.hidden ? 'fine' : safe.state
   const isOver = !money.hidden && safe.left < 0
-  const rest = safe.needed.slice(LINES_SHOWN)
-  const namesOf = (wallets: Wallet[]) => wallets.map(({ name }) => name).join(', ')
-  const nameOf = (needed: Needed) => ('tx' in needed ? transactionTitle(needed.tx, categories) : needed.schedule.name)
+  const namesOf = (some: Wallet[]) => some.map(({ name }) => name).join(', ')
+  const nameOf = (needed: Needed) => ('tx' in needed ? transactionTitle(needed.tx, categories, wallets) : needed.schedule.name)
   const kindOf = (needed: Needed) => ('tx' in needed ? t.transaction.scheduled : needed.waiting ? m.waiting : t.home.recurring)
+  const withPerson = (needed: Needed) => {
+    const { walletId, toWalletId = '' } = 'tx' in needed ? needed.tx : needed.schedule.template
+    return [walletId, toWalletId].some((id) => isPerson(wallets.get(id)))
+  }
+  // Whether there is a line for a person, or for a plan with one, says who owes whom (FR-4.4). So with the eye closed there is one for all of it, always.
+  const debts = money.hidden ? [] : safe.people.filter(({ owed }) => owed > 0)
+  const needed = money.hidden ? safe.needed.filter((plan) => !withPerson(plan)) : safe.needed
+  const lines = [
+    ...debts.map(({ person, owed }) => ({ key: person.id, label: m.owedTo(person.name), amount: owed })),
+    ...needed.map((plan) => ({
+      key: 'tx' in plan ? plan.tx.id : `${plan.schedule.id} ${plan.date}`,
+      label: nameOf(plan),
+      detail: `${formatDayShort(plan.date)} · ${kindOf(plan)}${plan.amount < plan.of ? `. ${m.partOf(money.rupiah(plan.of))}` : ''}`,
+      amount: plan.amount,
+      action: 'tx' in plan ? undefined : <BillAction {...plan} onClose={onClose} />,
+    })),
+  ]
+  const rest = lines.slice(LINES_SHOWN)
 
   return (
     <>
       <ul className="card divide-y divide-border px-4">
         <Line label={m.wallets} detail={namesOf(safe.wallets)} amount={money.rupiah(safe.balance)} />
         {safe.cards.length > 0 && <Line label={t.home.creditDebt} detail={namesOf(safe.cards)} amount={money.spent(safe.debt)} />}
-        {safe.needed.slice(0, LINES_SHOWN).map((needed) => (
-          <Line
-            key={'tx' in needed ? needed.tx.id : `${needed.schedule.id} ${needed.date}`}
-            label={nameOf(needed)}
-            detail={`${formatDayShort(needed.date)} · ${kindOf(needed)}`}
-            amount={money.spent(needed.amount)}
-            action={'tx' in needed ? undefined : <BillAction {...needed} onClose={onClose} />}
-          />
+        {money.hidden && safe.people.length > 0 && <Line label={t.people.title} amount={money.spent(0)} />}
+        {lines.slice(0, LINES_SHOWN).map(({ key, amount, ...line }) => (
+          <Line key={key} {...line} amount={money.spent(amount)} />
         ))}
         {rest.length > 0 && <Line label={m.more(rest.length)} amount={money.spent(rest.reduce((sum, { amount }) => sum + amount, 0))} />}
         <Line label={m.kept} amount={money.spent(safe.toKeep)} />
@@ -75,7 +88,12 @@ function Sum({ safe, categories, onClose }: Props & Closes) {
           detail={!money.hidden && safe.safe + safe.spentToday < 0 ? m.nothingToShare : m.shareOf(money.rupiah(safe.safe), money.rupiah(safe.spentToday), t.dates.days(safe.daysLeft))}
           amount={money.rupiah(safe.share)}
         />
-        <Line label={m.spentToday} detail={safe.paidToday > 0 ? m.spentTodayHintPaid(money.rupiah(safe.paidToday)) : m.spentTodayHint} amount={money.spent(safe.spentToday)} />
+        <Line
+          label={m.spentToday}
+          // How much of a bill a person paid depends on what they owe, so with the eye closed it isn't named.
+          detail={`${!money.hidden && safe.paidToday > 0 ? m.spentTodayHintPaid(money.rupiah(safe.paidToday)) : m.spentTodayHint}${safe.byPeople ? `. ${m.byPeople}` : ''}`}
+          amount={money.spent(safe.spentToday)}
+        />
         <Line label={isOver ? m.overToday : m.leftToday} amount={money.rupiah(Math.abs(safe.left))} result={isOver ? 'text-expense' : 'text-text'} />
       </ul>
     </>

@@ -1,5 +1,7 @@
 import { toTimeKey, todayKey } from '../lib/dates'
 import { t } from '../i18n'
+import { overpaid, type Overpaid } from '../lib/balance'
+import { isPerson } from '../lib/people'
 import { storedNote } from '../lib/systemNotes'
 import { amountProblem, NoteMissingError, noteProblem, validateTransaction, ValidationError } from '../lib/validation'
 import { checkBudgets, type BudgetAlert } from './budgets'
@@ -7,7 +9,7 @@ import { emitManualTransactionSaved, emitTransactionsChanged } from './events'
 import { newId } from './ids'
 import { db } from './schema'
 import { setSetting } from './settings'
-import { ADMIN_FEE_CATEGORY_ID, type DateKey, type TimeKey, type Transaction, type TransactionType } from './types'
+import { ADMIN_FEE_CATEGORY_ID, type DateKey, type TimeKey, type Transaction, type TransactionType, type Wallet } from './types'
 import { walletBlocker } from './wallets'
 
 export interface TransactionDraft {
@@ -41,6 +43,8 @@ export async function saveTransaction(draft: TransactionDraft, existingId?: stri
   const now = Date.now()
   const id = existingId ?? newId()
   let previous: Transaction | undefined
+  // Someone else's money is never the default for the next one (FR-11.4).
+  const isOwn = !isPerson(await db.wallets.get(draft.walletId))
 
   await db.transaction('rw', db.transactions, db.settings, async () => {
     previous = existingId ? await db.transactions.get(existingId) : undefined
@@ -81,7 +85,7 @@ export async function saveTransaction(draft: TransactionDraft, existingId?: stri
         updatedAt: now,
       })
     }
-    await setSetting('lastWalletId', draft.walletId)
+    if (isOwn) await setSetting('lastWalletId', draft.walletId)
   })
 
   // Only a new one is something logged today (FR-8.3).
@@ -133,6 +137,20 @@ export async function duplicateTransaction(id: string, note: string): Promise<Sa
     note: noteProblem({ type: tx.type, note: stored }) ? note : stored,
     adminFee: fee?.amount,
   })
+}
+
+/**
+ * The people who would get or pay more than is still owed when this one is duplicated (FR-11.5). "Duplikat" saves
+ * at once, so it asks about them first. With somebody who is archived it is refused anyway.
+ */
+export async function overpaidByCopy(id: string): Promise<Overpaid<Wallet>[]> {
+  const original = await db.transactions.get(id)
+  const people = (await db.wallets.toArray()).filter((w) => isPerson(w) && !w.archived && (w.id === original?.walletId || w.id === original?.toWalletId))
+  if (!original || !people.length) return []
+  const txs = await db.transactions.toArray()
+  const today = todayKey()
+  const copy = txs.filter((tx) => tx.id === id || tx.linkedId === id).map((tx) => ({ ...tx, date: today }))
+  return overpaid(people, txs, copy, today, original, true)
 }
 
 /** Records the difference between app and real balance; excluded from charts (FR-3.4). */

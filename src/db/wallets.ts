@@ -1,7 +1,8 @@
 import { computeBalances } from '../lib/balance'
 import { formatDayShort, todayKey } from '../lib/dates'
+import { isPerson } from '../lib/people'
 import { isActiveSchedule } from '../lib/recurring'
-import { amountProblem, dateProblem, debtProblem, walletProblem, type WalletUse } from '../lib/validation'
+import { amountProblem, dateProblem, debtProblem, MIN_DATE, walletProblem, type WalletUse } from '../lib/validation'
 import { t } from '../i18n'
 import { newId } from './ids'
 import { db } from './schema'
@@ -9,19 +10,24 @@ import type { DateKey, Transaction, Wallet } from './types'
 
 export type WalletDraft = Omit<Wallet, 'id' | 'createdAt' | 'archived' | 'order'>
 
+/** Saves a wallet of the user or a person (FR-11.1). Who had no debt yet gets no date that leaves older transactions out (FR-11.2). */
 export async function saveWallet(draft: WalletDraft, existingId?: string, today = todayKey()): Promise<string> {
-  if (!draft.name.trim()) throw new Error(t().errors.walletNameRequired)
+  const person = isPerson(draft)
+  if (!draft.name.trim()) throw new Error(t().errors[person ? 'personNameRequired' : 'walletNameRequired'])
   // The opening balance of a card is its debt (FR-3.7).
   const debt = draft.type === 'credit' ? 0 - draft.initialBalance : 0
-  const problem = amountProblem(draft.initialBalance, draft.creditLimit) ?? debtProblem(debt) ?? dateProblem(draft.initialDate)
+  const initialDate = person && !draft.initialBalance ? MIN_DATE : draft.initialDate
+  const problem = amountProblem(draft.initialBalance, draft.creditLimit) ?? debtProblem(debt) ?? dateProblem(initialDate)
   if (problem) throw new Error(problem)
   // The opening balance counts from today on, whatever its date (FR-3.2).
-  if (draft.initialDate > today) throw new Error(t().errors.futureOpeningDate)
+  if (initialDate > today) throw new Error(t().errors[person ? 'futureDebtDate' : 'futureOpeningDate'])
   const clean: WalletDraft = {
     ...draft,
+    initialDate,
     name: draft.name.trim(),
     // Only credit cards carry limit and billing days (FR-3.7).
     ...(draft.type === 'credit' ? {} : { creditLimit: undefined, statementDay: undefined, dueDay: undefined }),
+    ...(person ? { includeInTotal: false } : { payLater: undefined }),
   }
   if (existingId) {
     await db.wallets.update(existingId, clean)
@@ -42,8 +48,9 @@ async function balanceOf(id: string, today: DateKey): Promise<number> {
   return computeBalances(wallets, txs, today).get(id) ?? 0
 }
 
+/** Of the user's own: with only people left there is nowhere to record anything. */
 async function activeCount(): Promise<number> {
-  return (await db.wallets.toArray()).filter((w) => !w.archived).length
+  return (await db.wallets.toArray()).filter((w) => !w.archived && !isPerson(w)).length
 }
 
 /**
@@ -54,16 +61,18 @@ async function activeCount(): Promise<number> {
 export async function archiveBlocker(id: string, today = todayKey()): Promise<string | null> {
   const wallet = await db.wallets.get(id)
   if (!wallet) return t().errors.walletNotFound
-  if ((await activeCount()) <= 1) return t().errors.oneActiveWallet
+  const person = isPerson(wallet)
+  if (!person && (await activeCount()) <= 1) return t().errors.oneActiveWallet
   const uses = (row: { walletId: string; toWalletId?: string }) => row.walletId === id || row.toWalletId === id
   const schedules = (await db.recurring.toArray()).filter((r) => uses(r.template) && isActiveSchedule(r))
   if (schedules.length) return t().errors.walletHasSchedule(schedules.map((r) => r.name).join(', '))
   const balance = await balanceOf(id, today)
   if (wallet.type === 'credit' && balance < 0) return t().errors.payCardFirst
-  if (balance !== 0) return t().errors.zeroBalanceFirst
+  if (balance !== 0) return t().errors[person ? 'settleFirst' : 'zeroBalanceFirst']
   const scheduled = await db.transactions.where('date').above(today).filter(uses).first()
-  if (scheduled) return t().errors.walletHasScheduled(formatDayShort(scheduled.date))
-  return null
+  if (!scheduled) return null
+  const date = formatDayShort(scheduled.date)
+  return person ? t().errors.personHasScheduled(wallet.name, date) : t().errors.walletHasScheduled(date)
 }
 
 /** Why nothing new can be recorded in these wallets right now, or null (`walletProblem`). */
@@ -99,8 +108,10 @@ export async function canDeleteWallet(id: string): Promise<boolean> {
 }
 
 export async function deleteWallet(id: string): Promise<void> {
-  if (!(await canDeleteWallet(id))) throw new Error(t().errors.walletInUse)
   const wallet = await db.wallets.get(id)
-  if (wallet && !wallet.archived && (await activeCount()) <= 1) throw new Error(t().errors.oneActiveWallet)
+  if (!wallet) return
+  const person = isPerson(wallet)
+  if (!(await canDeleteWallet(id))) throw new Error(person ? t().errors.personInUse(wallet.name) : t().errors.walletInUse)
+  if (!person && !wallet.archived && (await activeCount()) <= 1) throw new Error(t().errors.oneActiveWallet)
   await db.wallets.delete(id)
 }

@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { AsyncButton } from '../../components/AsyncButton'
 import { Sheet } from '../../components/Sheet'
 import { Spinner } from '../../components/Spinner'
@@ -7,18 +8,22 @@ import { useDelayed } from '../../components/useDelayed'
 import { useWallets } from '../../db/hooks'
 import { db } from '../../db/schema'
 import { useSettings } from '../../db/settings'
-import type { Transaction } from '../../db/types'
+import type { Transaction, Wallet } from '../../db/types'
 import { useMoney } from '../../hooks/useMoney'
+import { useToday } from '../../hooks/useToday'
+import { computeBalances } from '../../lib/balance'
 import { formatDayLong } from '../../lib/dates'
+import { isPerson } from '../../lib/people'
 import { useT } from '../../i18n/useT'
 import { deleteWithUndo } from './deleteWithUndo'
-import { TransactionForm } from './TransactionForm'
+import { FormHeader, TransactionForm, type LetOff } from './TransactionForm'
 import { useTransactionSheet } from './useTransactionSheet'
 
 export function TransactionSheet() {
   const sheet = useTransactionSheet()
   const wallets = useWallets()
   const settings = useSettings()
+  const today = useToday()
   const t = useT()
   const edit = useLiveQuery(async () => {
     if (!sheet.editId) return null
@@ -28,15 +33,18 @@ export function TransactionSheet() {
     return { tx, fee }
   }, [sheet.editId])
 
-  const active = wallets?.filter((w) => !w.archived) ?? []
-  const defaultWalletId =
-    active.find((w) => w.id === sheet.prefillFrom)?.id ?? active.find((w) => w.id === settings?.lastWalletId)?.id ?? active[0]?.id ?? ''
-  const ready = wallets && settings && (!sheet.editId || edit)
+  const letOff = useLiveQuery(async (): Promise<Partial<LetOff> | null> => {
+    if (!sheet.letOffId) return null
+    const person = await db.wallets.get(sheet.letOffId)
+    if (!person || !isPerson(person) || person.archived) return {}
+    return { person, balance: computeBalances([person], await db.transactions.toArray(), today).get(person.id) }
+  }, [sheet.letOffId, today])
+  const ready = wallets && settings && (!sheet.editId || edit) && (!sheet.letOffId || letOff)
 
   // The form has its own header (type dropdown, back, close).
-  const showsForm = !!ready && !(sheet.editId && (!edit?.tx || edit.tx.type === 'adjustment'))
+  const showsForm = !!ready && !(sheet.editId && (!edit?.tx || edit.tx.type === 'adjustment')) && !(sheet.letOffId && !letOff?.person)
 
-  const title = sheet.editId ? t.transaction.editTitle : t.transaction.addTitle
+  const title = sheet.editId ? t.transaction.editTitle : letOff?.person ? t.people.letOffTitle(letOff.person.name) : t.transaction.addTitle
   // The sheet is open but its data isn't in yet (e.g. a deep link to ?edit=).
   const waiting = useDelayed(sheet.isOpen && !ready)
 
@@ -55,6 +63,12 @@ export function TransactionSheet() {
             <p className="py-10 text-center text-sm text-text-muted">{t.transaction.notFound}</p>
           ) : edit?.tx?.type === 'adjustment' ? (
             <AdjustmentDetail tx={edit.tx} walletName={wallets.find((w) => w.id === edit.tx?.walletId)?.name} onDone={sheet.close} />
+          ) : sheet.letOffId ? (
+            letOff?.person ? (
+              <LetOffForm key={sheet.letOffId} person={letOff.person} balance={letOff.balance ?? 0} wallets={wallets} onDone={sheet.close} />
+            ) : (
+              <p className="py-10 text-center text-sm text-text-muted">{t.people.notFound}</p>
+            )
           ) : (
             <TransactionForm
               key={sheet.editId ?? 'new'}
@@ -62,8 +76,7 @@ export function TransactionSheet() {
               existing={edit?.tx}
               existingFee={edit?.fee}
               wallets={wallets}
-              defaultWalletId={defaultWalletId}
-              defaultToWalletId={sheet.prefillTo}
+              asked={{ lastUsed: settings.lastWalletId, from: sheet.editId ? edit?.tx?.walletId : sheet.prefillFrom, to: sheet.prefillTo }}
               onDone={sheet.close}
             />
           )}
@@ -71,6 +84,26 @@ export function TransactionSheet() {
       )}
     </Sheet>
   )
+}
+
+/**
+ * "Ikhlaskan" on a person's page (FR-11.3b). What is owed when it opens says which of the two it is, and it stays
+ * that one: once it is saved nothing is owed any more, while the form is still closing.
+ */
+function LetOffForm({ person, balance, wallets, onDone }: LetOff & { wallets: Wallet[]; onDone: () => void }) {
+  const [atFirst] = useState(balance)
+  const m = useT().people
+  if (atFirst === 0) {
+    return (
+      <>
+        <FormHeader onClose={onDone}>
+          <p className="truncate">{m.letOffTitle(person.name)}</p>
+        </FormHeader>
+        <p className="py-10 text-center text-sm text-text-muted">{m.nothingToLetOff(person.name)}</p>
+      </>
+    )
+  }
+  return <TransactionForm initialKind={atFirst > 0 ? 'expense' : 'income'} wallets={wallets} asked={{}} letOff={{ person, balance }} onDone={onDone} />
 }
 
 /** Balance adjustments aren't editable like normal transactions; they can only be removed. */

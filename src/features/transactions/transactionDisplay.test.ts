@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { Category, Transaction } from '../../db/types'
+import type { Category, Transaction, Wallet } from '../../db/types'
 import { moneyFor } from '../../lib/money'
 import { signedAmount, transactionTitle } from './transactionDisplay'
 
 const categories = new Map([['food', { id: 'food', name: 'Makan' } as Category]])
-const title = (tx: object) => transactionTitle({ type: 'expense', categoryId: 'food', note: '', ...tx } as Transaction, categories)
+const wallets = new Map((['bca', 'riski', 'dina'] as const).map((id) => [id, { id, name: { bca: 'BCA', riski: 'Riski', dina: 'Dina' }[id], type: id === 'bca' ? 'bank' : 'person' } as Wallet]))
+const title = (tx: object) => transactionTitle({ type: 'expense', categoryId: 'food', note: '', ...tx } as Transaction, categories, wallets)
 
 describe('transactionTitle', () => {
   it('is the note, or else what the transaction is', () => {
@@ -13,6 +14,18 @@ describe('transactionTitle', () => {
     expect(title({ type: 'transfer', categoryId: undefined })).toBe('Transfer')
     // A note the app wrote itself follows the language.
     expect(title({ type: 'adjustment', categoryId: undefined, note: 'Balance adjustment' })).toBe('Penyesuaian saldo')
+  })
+
+  it('says to whom the money of a transfer goes, or from whom it is, when that is a person (FR-11.7)', () => {
+    const transfer = (walletId: string, toWalletId: string, note = '') => title({ type: 'transfer', categoryId: undefined, walletId, toWalletId, note })
+    expect(transfer('bca', 'riski')).toBe('Uang ke Riski')
+    expect(transfer('riski', 'bca')).toBe('Uang dari Riski')
+    expect(transfer('riski', 'dina')).toBe('Uang dari Riski ke Dina')
+    expect(transfer('bca', 'riski', 'Buat bensin')).toBe('Buat bensin')
+    // Between own wallets, or with one that isn't there.
+    for (const to of ['bca', 'gone']) expect(transfer('bca', to)).toBe('Transfer')
+    // What somebody paid is called by its category, like any expense.
+    expect(title({ walletId: 'dina' })).toBe('Makan')
   })
 
   it('is text, also for a row that has something else as its note', () => {

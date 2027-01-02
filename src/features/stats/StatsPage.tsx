@@ -24,6 +24,7 @@ import {
 import { SelectField } from '../../components/SelectField'
 import { useT } from '../../i18n/useT'
 import { exportPath } from '../backup/exportLink'
+import { walletOptions } from '../people/walletOptions'
 import { MonthlyView } from './MonthlyView'
 import { WeeklyView } from './WeeklyView'
 
@@ -139,7 +140,7 @@ export default function StatsPage() {
               title={t.stats.showFromWallet}
               value={walletId ?? ''}
               onChange={(v) => update({ wallet: v || null })}
-              options={[{ value: '', label: t.common.allWallets }, ...(wallets ?? []).map((w) => ({ value: w.id, label: w.name, color: w.color }))]}
+              options={[{ value: '', label: t.common.allWallets }, ...walletOptions(wallets ?? [], t.people.group)]}
             />
           </div>
         </div>

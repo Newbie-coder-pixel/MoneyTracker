@@ -175,7 +175,7 @@ describe('checkBackup', () => {
 /** One row of every table with every field it can have, so that a field that is added has to be here too. */
 type Full<T> = { [K in keyof T]-?: T[K] extends RecurringTemplate ? Required<RecurringTemplate> : Exclude<T[K], undefined> }
 const FULL: { [T in Exclude<BackupTable, 'settings'>]: Full<AppData[T][number]> } = {
-  wallets: { id: 'w1', name: 'Visa', type: 'credit', color: '#dc2626', icon: 'credit-card', initialBalance: -5_000, initialDate: '2026-01-01', includeInTotal: true, creditLimit: 9_000_000, statementDay: 25, dueDay: 15, archived: false, order: 1, createdAt: 1_787_194_802_524 },
+  wallets: { id: 'w1', name: 'Visa', type: 'credit', color: '#dc2626', icon: 'credit-card', initialBalance: -5_000, initialDate: '2026-01-01', includeInTotal: true, creditLimit: 9_000_000, statementDay: 25, dueDay: 15, payLater: true, archived: false, order: 1, createdAt: 1_787_194_802_524 },
   categories: { id: 'c1', name: 'Lainnya', kind: 'expense', icon: 'ellipsis', color: '#78716c', isDefault: true, systemKey: 'other-expense', archived: false, order: 1, createdAt: 1_787_194_802_524 },
   transactions: { id: 't1', type: 'expense', amount: 25_000, categoryId: 'c1', walletId: 'w1', toWalletId: 'w1', date: '2026-10-15', time: '11:13', note: 'Kopi', recurringId: 'r1', occurrenceDate: '2026-10-15', linkedId: 't0', createdAt: 1_787_194_802_524, updatedAt: 1_787_194_802_524 },
   budgets: { id: 'b1', categoryId: 'c1', period: '2026-10', amount: 100_000, autoRepeat: true, alerted80: false, alerted100: false },
@@ -296,7 +296,7 @@ describe('a file that is fine (FR-9.2)', () => {
       reminders: { kind: 'daily', refId: '', title: '', body: '', dueAt: 0, status: 'dismissed', createdAt: 0 },
     }
     const OPTIONAL = {
-      wallets: ['creditLimit', 'statementDay', 'dueDay'],
+      wallets: ['creditLimit', 'statementDay', 'dueDay', 'payLater'],
       categories: ['systemKey'],
       transactions: ['categoryId', 'toWalletId', 'recurringId', 'occurrenceDate', 'linkedId'],
       budgets: [],

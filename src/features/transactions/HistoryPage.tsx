@@ -20,6 +20,7 @@ import { useToday } from '../../hooks/useToday'
 import { useT } from '../../i18n/useT'
 import { eachDay, formatDayLong, formatDayShort } from '../../lib/dates'
 import { advancedFilterCount, compareNewestFirst, filterFromParams, filterToParams, filterTransactions, groupByDay, limitGroups, narrowedBy, type TxFilter } from '../../lib/filter'
+import { isPerson } from '../../lib/people'
 import { monthPeriodLabel, monthPeriodName, overrideRange, periodConfig, scheduledStart, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { summarizeRange, type RangeSummary } from '../../lib/periodSummary'
 import { amountProblem, dateProblem } from '../../lib/validation'
@@ -29,6 +30,7 @@ import { summaryText, type SummaryText } from './summaryText'
 import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { exportPath } from '../backup/exportLink'
+import { walletOptions } from '../people/walletOptions'
 import { ALL_TIME, balanceRange, PERIOD_PARAM, resolveScope, scopeRange, type HistoryScope } from './historyScope'
 import { TransactionRow } from './TransactionRow'
 import { useTransactionSheet } from './useTransactionSheet'
@@ -65,10 +67,13 @@ export function HistoryPage() {
   const all = useLiveQuery(() => db.transactions.toArray())
   const results = useMemo(() => {
     if (!all) return undefined
-    return filterTransactions(all, { ...filter, ...range }, (id) => categories.get(id)?.name).sort(compareNewestFirst)
-  }, [all, filter, categories, range])
+    const personName = (id: string) => (isPerson(wallets.get(id)) ? wallets.get(id)?.name : undefined)
+    return filterTransactions(all, { ...filter, ...range }, (id) => categories.get(id)?.name, personName).sort(compareNewestFirst)
+  }, [all, filter, categories, wallets, range])
 
-  const balances = useMemo(() => balanceRange(scope, filter), [scope, filter])
+  // What someone owes is on their own page, in words: a "Saldo akhir" here would read as money (FR-11.7).
+  const ofPerson = isPerson(allWallets?.find((w) => w.id === filter.walletId))
+  const balances = useMemo(() => (ofPerson ? null : balanceRange(scope, filter)), [ofPerson, scope, filter])
   const summary = useMemo(
     () => (balances && all && allWallets ? summarizeRange(allWallets, all, balances, today, filter.walletId) : null),
     [all, allWallets, balances, today, filter.walletId],
@@ -304,7 +309,7 @@ function PeriodNav({ scope, onChange, onEditStart }: { scope: Exclude<HistorySco
 
 /**
  * Reads top to bottom as the sum it is: sisa bulan lalu + pemasukan − pengeluaran
- * (± lainnya) = saldo akhir. Pemasukan comes first, in the same order as Statistik.
+ * (± utang piutang ± lainnya) = saldo akhir. Pemasukan comes first, in the same order as Statistik.
  */
 function SummaryCard({ totals, summary, text }: { totals: { income: number; expense: number }; summary: RangeSummary | null; text: SummaryText | null }) {
   const t = useT()
@@ -325,6 +330,7 @@ function SummaryCard({ totals, summary, text }: { totals: { income: number; expe
           <p className="truncate font-semibold text-expense">{money.spent(totals.expense)}</p>
         </div>
       </div>
+      {summary && summary.people !== 0 && <BalanceRow label={t.people.title} hint={t.people.movedHint} value={money.signed(summary.people)} />}
       {summary && summary.other !== 0 && (
         <BalanceRow label={t.history.adjustmentsOther} hint={t.history.adjustmentsHint} value={money.signed(summary.other)} />
       )}
@@ -466,7 +472,7 @@ function FilterForm({ filter, onClose, onApply }: { filter: TxFilter; onClose: (
         label={t.common.wallet}
         value={draft.walletId ?? ''}
         onChange={(v) => setDraft({ ...draft, walletId: v || undefined })}
-        options={[{ value: '', label: t.common.allWallets }, ...wallets.map((w) => ({ value: w.id, label: w.name, color: w.color, detail: w.archived ? t.common.archivedTag : undefined }))]}
+        options={[{ value: '', label: t.common.allWallets }, ...walletOptions(wallets, t.people.group, (w) => ({ detail: w.archived ? t.common.archivedTag : undefined }))]}
       />
       <div className="grid grid-cols-2 gap-2">
         <LimitField label={t.history.minAmount} value={draft.min} onChange={(min) => setDraft({ ...draft, min })} placeholder="0" className={field} />

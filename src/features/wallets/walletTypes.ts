@@ -1,9 +1,14 @@
-import type { WalletType } from '../../db/types'
+import type { Wallet, WalletType } from '../../db/types'
+import { isPerson } from '../../lib/people'
+
+/** One of the user's own. A person has pages of their own (features/people). */
+export type OwnWallet = Wallet & { type: Exclude<WalletType, 'person'> }
+export const isOwnWallet = (wallet: Wallet | undefined): wallet is OwnWallet => !!wallet && !isPerson(wallet)
 
 /** Display names are in the messages: `wallets.types[type]` and `wallets.groups[group]`. */
 export type WalletGroup = 'cash' | 'bank' | 'credit'
 
-export const WALLET_TYPES: { type: WalletType; icon: string; color: string; group: WalletGroup }[] = [
+export const WALLET_TYPES: { type: OwnWallet['type']; icon: string; color: string; group: WalletGroup }[] = [
   { type: 'cash', icon: 'banknote', color: '#059669', group: 'cash' },
   { type: 'ewallet', icon: 'smartphone', color: '#0891b2', group: 'cash' },
   { type: 'bank', icon: 'landmark', color: '#2563eb', group: 'bank' },
@@ -36,4 +41,4 @@ export const BANK_NAMES = [
   'Superbank',
 ]
 
-export const walletTypeInfo = (type: WalletType) => WALLET_TYPES.find((t) => t.type === type)!
+export const walletTypeInfo = (type: OwnWallet['type']) => WALLET_TYPES.find((t) => t.type === type)!

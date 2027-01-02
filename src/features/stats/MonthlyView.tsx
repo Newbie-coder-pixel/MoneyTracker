@@ -5,6 +5,7 @@ import { TOTAL_BUDGET_ID } from '../../db/types'
 import { useMoney } from '../../hooks/useMoney'
 import { useToday } from '../../hooks/useToday'
 import { eachDay, formatDayLong } from '../../lib/dates'
+import { isPerson } from '../../lib/people'
 import { monthPeriodByKey, monthPeriodName, monthPeriodOf, monthPeriodShortName, percentChange, shiftMonthKey, type Period, type PeriodRule } from '../../lib/period'
 import { cumulativeExpense, elapsedDays, expenseByCategory, flowTotals } from '../../lib/stats'
 import { summarizeRange } from '../../lib/periodSummary'
@@ -83,6 +84,10 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
     [wallets, txs, period, today, walletId],
   )
   const isCurrent = period.key === monthPeriodOf(today, startDay).key
+  const isMinus = balance !== null && balance < 0 && !money.hidden
+  // With someone it is what is still owed and no money in a wallet, so the label says who owes whom (FR-11.7).
+  const owedLabel = money.hidden || !balance ? t.people.title : balance > 0 ? t.people.owedToMe : t.people.iOweAll
+  const ofPerson = isPerson(wallets?.find((w) => w.id === walletId))
 
   return (
     <div className="space-y-4">
@@ -90,10 +95,10 @@ export function MonthlyView({ period, startDay, txs, budgets, categories, wallet
         <Stat label={t.types.income} value={money.received(data.totals.income)} className="text-income" />
         <Stat label={t.types.expense} value={money.spent(data.totals.expense)} className="text-expense" />
         <Stat
-          label={t.stats.remainingBalance}
-          value={balance === null ? '…' : money.rupiah(balance)}
-          hint={isCurrent ? t.stats.walletNow : t.stats.endOfPeriod}
-          className={balance !== null && balance < 0 && !money.hidden ? 'text-expense' : ''}
+          label={ofPerson ? owedLabel : t.stats.remainingBalance}
+          value={balance === null ? '…' : money.rupiah(ofPerson ? Math.abs(balance) : balance)}
+          hint={!isCurrent ? t.stats.endOfPeriod : ofPerson ? undefined : t.stats.walletNow}
+          className={isMinus ? 'text-expense' : ''}
         />
         <Stat
           label={t.stats.dailyAverage}

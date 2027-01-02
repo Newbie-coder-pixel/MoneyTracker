@@ -1,13 +1,21 @@
-import type { Category, Transaction } from '../../db/types'
+import type { Category, Transaction, Wallet } from '../../db/types'
 import { t } from '../../i18n'
 import type { Money } from '../../lib/money'
+import { isPerson } from '../../lib/people'
 import { displayNote } from '../../lib/systemNotes'
 
-export function transactionTitle(tx: Transaction, categories: Map<string, Category>): string {
+/** What a transfer is: with a person in it, it says whose money it is or was (FR-11.7). */
+export function transferTitle(from: Wallet | undefined, to: Wallet | undefined): string {
+  const types = t().types
+  if (from && isPerson(from)) return to && isPerson(to) ? types.moneyBetween(from.name, to.name) : types.moneyFrom(from.name)
+  return to && isPerson(to) ? types.moneyTo(to.name) : types.transfer
+}
+
+export function transactionTitle(tx: Transaction, categories: Map<string, Category>, wallets: Map<string, Wallet>): string {
   const types = t().types
   const note = displayNote(tx)
   if (note) return note
-  if (tx.type === 'transfer') return types.transfer
+  if (tx.type === 'transfer') return transferTitle(wallets.get(tx.walletId), wallets.get(tx.toWalletId ?? ''))
   if (tx.type === 'adjustment') return types.adjustment
   const name = tx.categoryId ? categories.get(tx.categoryId)?.name : undefined
   return tx.type === 'refund' ? types.refundOf(name) : (name ?? types.transaction)

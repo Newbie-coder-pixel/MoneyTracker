@@ -18,7 +18,7 @@ import type { Totals } from '../../lib/totals'
 import { TooManyMissedNote } from '../recurring/TooManyMissedNote'
 import { afterRestore } from './afterRestore'
 import { review, type Reviewed } from './reviewed'
-import { balanceText, failureText } from './texts'
+import { balanceText, failureText, owedBeforeText, owedText } from './texts'
 
 interface Props {
   source: RestoreSource
@@ -69,6 +69,7 @@ export function RestoreReview({ source, mode, onRestored }: Props) {
   if (!reviewed) return null
   const { now, questions, after } = reviewed.preview
   const needsWord = mode !== 'merge' && now.transactions > 0
+  const counted = COUNTED.filter((table) => table !== 'people' || now.people > 0 || !!after?.totals.people)
 
   const restore = async () => {
     setError(null)
@@ -109,19 +110,13 @@ export function RestoreReview({ source, mode, onRestored }: Props) {
         {after && !after.nothingNew && (
           <>
             <div className="grid grid-cols-2 gap-2">
-              <TotalsColumn title={m.now} totals={now} />
-              <TotalsColumn title={m.after} totals={after.totals} />
+              <TotalsColumn title={m.now} totals={now} counted={counted} />
+              <TotalsColumn title={m.after} totals={after.totals} counted={counted} />
             </div>
             {after.caughtUp > 0 && <p className="text-xs text-text-muted">{m.caughtUp(after.caughtUp)}</p>}
             {after.tooManyMissed && <TooManyMissedNote missed={after.tooManyMissed} />}
-            <section>
-              <h3 className="label-caps">{m.walletBalances}</h3>
-              <ul className="divide-y divide-border">
-                {after.wallets.map((wallet) => (
-                  <WalletRow key={wallet.id} wallet={wallet} />
-                ))}
-              </ul>
-            </section>
+            <Balances title={m.walletBalances} wallets={after.wallets.filter((wallet) => !wallet.person)} />
+            <Balances title={m.peopleAfter} wallets={after.wallets.filter((wallet) => wallet.person)} />
             {error && <ErrorNote>{error}</ErrorNote>}
             {reviewed.outdated ? (
               <>
@@ -153,16 +148,17 @@ export function RestoreReview({ source, mode, onRestored }: Props) {
 function OpeningFieldset({ question, value, onChange }: { question: OpeningQuestion; value: OpeningChoice | undefined; onChange: (side: OpeningChoice) => void }) {
   const m = useT().backup
   const money = useMoney()
+  const { name, person, result } = question
   return (
     <fieldset className="rounded-xl border border-border px-3 pb-2">
-      <legend className="px-1 text-sm font-semibold">{question.name}</legend>
+      <legend className="px-1 text-sm font-semibold">{name}</legend>
       {(['phone', 'backup'] as const).map((side) => (
         <label key={side} className="flex items-start gap-3 py-2">
           <input type="radio" name={`opening-${question.id}`} checked={value === side} onChange={() => onChange(side)} className="mt-0.5 size-5 shrink-0 accent-primary" />
           <span className="min-w-0 text-[13px]">
             <span className="block text-sm font-semibold">{m.openingFrom[side]}</span>
-            <span className="block">{m.openingSince(balanceText(question[side].initialBalance, money), formatDayShortYear(question[side].initialDate))}</span>
-            <span className="block text-text-muted">{m.openingResult(balanceText(question.result[side], money))}</span>
+            <span className="block">{person ? owedBeforeText(question[side], money) : m.openingSince(balanceText(question[side].initialBalance, money), formatDayShortYear(question[side].initialDate))}</span>
+            <span className="block text-text-muted">{person ? m.owedResult(owedText(result[side], money, name)) : m.openingResult(balanceText(result[side], money))}</span>
           </span>
         </label>
       ))}
@@ -170,10 +166,10 @@ function OpeningFieldset({ question, value, onChange }: { question: OpeningQuest
   )
 }
 
-/** The counts under the balance, in this order. */
-const COUNTED = ['transactions', 'wallets', 'categories', 'budgets', 'recurring'] as const
+/** The counts under the balance, in this order. People are only there when there are any. */
+const COUNTED = ['transactions', 'wallets', 'people', 'categories', 'budgets', 'recurring'] as const
 
-function TotalsColumn({ title, totals }: { title: string; totals: Totals }) {
+function TotalsColumn({ title, totals, counted }: { title: string; totals: Totals; counted: readonly (typeof COUNTED)[number][] }) {
   const t = useT()
   const money = useMoney()
   return (
@@ -182,7 +178,7 @@ function TotalsColumn({ title, totals }: { title: string; totals: Totals }) {
       <p className="mt-2 text-xs text-text-muted">{t.wallets.totalBalance}</p>
       <p className="font-semibold break-words">{balanceText(totals.balance, money)}</p>
       <ul className="mt-2 space-y-0.5 text-[13px] text-text-muted">
-        {COUNTED.map((table) => (
+        {counted.map((table) => (
           <li key={table}>
             <b className="text-text">{totals[table]}</b> {t.backup.counts[table](totals[table])}
           </li>
@@ -192,19 +188,34 @@ function TotalsColumn({ title, totals }: { title: string; totals: Totals }) {
   )
 }
 
-function WalletRow({ wallet: { name, archived, now, after } }: { wallet: WalletChange }) {
+function Balances({ title, wallets }: { title: string; wallets: WalletChange[] }) {
+  if (!wallets.length) return null
+  return (
+    <section>
+      <h3 className="label-caps">{title}</h3>
+      <ul className="divide-y divide-border">
+        {wallets.map((wallet) => (
+          <WalletRow key={wallet.id} wallet={wallet} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function WalletRow({ wallet: { name, person, archived, now, after } }: { wallet: WalletChange }) {
   const t = useT()
   const m = t.backup
   const money = useMoney()
+  const textOf = person ? owedText : balanceText
   return (
     <li className="flex items-start justify-between gap-3 py-2 text-sm">
       <span className="min-w-0 break-words">
         {name}
         {archived && <span className="text-text-muted"> ({t.common.archivedTag})</span>}
       </span>
-      <span className="shrink-0 text-right">
-        <span className="block font-semibold">{after === undefined ? m.walletGone : balanceText(after, money)}</span>
-        <span className="block text-xs text-text-muted">{now === undefined ? m.walletNew : now === after ? m.balanceSame : m.balanceNow(balanceText(now, money))}</span>
+      <span className="max-w-[60%] shrink-0 text-right">
+        <span className="block font-semibold">{after === undefined ? m.walletGone : textOf(after, money)}</span>
+        <span className="block text-xs text-text-muted">{now === undefined ? (person ? m.personNew : m.walletNew) : now === after ? m.balanceSame : m.balanceNow(textOf(now, money))}</span>
       </span>
     </li>
   )

@@ -4,8 +4,9 @@ import type { Category, DateKey, Transaction, Wallet } from '../../db/types'
 import { getLang, t } from '../../i18n'
 import { typeLabel } from '../../lib/csv'
 import { formatDateTime, formatDayShortYear } from '../../lib/dates'
-import { formatRupiah, formatSignedRupiah } from '../../lib/money'
+import { formatRupiah, formatSignedRupiah, moneyFor } from '../../lib/money'
 import { pdfText } from '../../lib/pdfText'
+import { debtDetail, debtText, isPerson } from '../../lib/people'
 import { buildReport, type LineKey, type ReportRow, type Selection } from '../../lib/report'
 import { displayNote } from '../../lib/systemNotes'
 
@@ -42,7 +43,7 @@ export interface ReportInput {
  */
 export function reportPdf({ wallets, categories, transactions, selection, period, today, madeAt }: ReportInput): ArrayBuffer {
   const report = buildReport(wallets, transactions, selection, today)
-  const { common, home, history, report: m, stats, transaction, types } = t()
+  const { common, home, history, people, report: m, stats, transaction, types } = t()
   /** Names as the PDF can show them. One that is nothing but emoji still needs a name. */
   const namesOf = (rows: { id: string; name: string }[], fallback: string) => {
     const names = new Map(rows.map((row) => [row.id, pdfText(row.name) || fallback]))
@@ -50,6 +51,9 @@ export function reportPdf({ wallets, categories, transactions, selection, period
   }
   const category = namesOf(categories, common.category)
   const wallet = namesOf(wallets, common.wallet)
+  const persons = new Set(wallets.filter(isPerson).map((w) => w.id))
+  /** The one that the whole report is about, if it is about a person. */
+  const person = selection.walletId && persons.has(selection.walletId) ? wallet(selection.walletId) : undefined
 
   const doc = new jsPDF({ format: 'a4', compress: true })
   doc.setLanguage(getLang()).setProperties({ title: pdfText(`${m.title} ${period}`), creator: 'Money Tracker' })
@@ -102,7 +106,7 @@ export function reportPdf({ wallets, categories, transactions, selection, period
   table({
     body: [
       [m.period, pdfText(period)],
-      [common.wallet, selection.walletId ? wallet(selection.walletId) : common.allWallets],
+      [person ? people.group : common.wallet, selection.walletId ? wallet(selection.walletId) : common.allWallets],
       [m.madeAt, pdfText(formatDateTime(madeAt.getTime()))],
     ],
     styles: { fontSize: 10, textColor: INK, cellPadding: { vertical: 0.8 } },
@@ -114,21 +118,26 @@ export function reportPdf({ wallets, categories, transactions, selection, period
     opening: history.openingBalance,
     income: types.income,
     expense: types.expense,
-    transferIn: m.transferIn,
-    transferOut: m.transferOut,
-    walletsOpened: m.walletsOpened,
+    people: people.title,
+    transferIn: person ? types.moneyTo(person) : m.transferIn,
+    transferOut: person ? types.moneyFrom(person) : m.transferOut,
+    walletsOpened: person ? m.owedBefore : m.walletsOpened,
     adjustments: types.adjustment,
     refundsAbove: m.refundsAbove,
     outsideTotal: m.outsideTotal,
     beforeOpening: m.beforeOpening,
     closing: history.closingBalance,
   }
+  /** A balance below 0 is a debt of the user, which a minus alone doesn't say. */
+  const inWords = (key: LineKey) => person && debtText(person, report.lines.find((line) => line.key === key)?.amount ?? 0, moneyFor(false))
   const hints: Partial<Record<LineKey, string>> = {
-    walletsOpened: report.opened.map((w) => wallet(w.id)).join(', '),
+    opening: inWords('opening'),
+    people: people.movedHint,
+    walletsOpened: person ? undefined : report.opened.map((w) => wallet(w.id)).join(', '),
     refundsAbove: m.refundsAboveHint,
     outsideTotal: m.outsideTotalHint,
     beforeOpening: m.beforeOpeningHint,
-    closing: today < selection.end ? m.untilToday(formatDayShortYear(today)) : undefined,
+    closing: [inWords('closing'), today < selection.end && m.untilToday(formatDayShortYear(today))].filter(Boolean).join('. '),
   }
   section(m.summary, {
     body: report.lines.map(({ key, amount }): RowInput => {
@@ -157,14 +166,25 @@ export function reportPdf({ wallets, categories, transactions, selection, period
   )
 
   const tag = (w: Wallet) => (w.archived ? ` (${common.archivedTag})` : w.includeInTotal ? '' : ` (${m.outsideTag})`)
-  section(m.balancesOn(formatDayShortYear(today)), {
-    body: [
-      ...report.balances.map(({ wallet: w, balance }) => [wallet(w.id) + tag(w), formatRupiah(balance)]),
-      ...(report.total === undefined ? [] : [total(home.totalBalance, formatRupiah(report.total))]),
-    ],
-  })
+  if (!person) {
+    section(m.balancesOn(formatDayShortYear(today)), {
+      body: [
+        ...report.balances.map(({ wallet: w, balance }) => [wallet(w.id) + tag(w), formatRupiah(balance)]),
+        ...(report.total === undefined ? [] : [total(home.totalBalance, formatRupiah(report.total))]),
+      ],
+    })
+  }
+  if (report.people.length) {
+    section(m.debtsOn(formatDayShortYear(today)), {
+      body: report.people.map(({ person: { id, archived }, balance }) => [wallet(id) + (archived ? ` (${common.archivedTag})` : ''), pdfText(debtDetail(balance, moneyFor(false)))]),
+    })
+  }
 
-  const kindOf = (tx: Transaction) => (tx.type === 'refund' ? types.refundOf(category(tx.categoryId)) : tx.type === 'expense' || tx.type === 'income' ? category(tx.categoryId) : typeLabel(tx))
+  const kindOf = (tx: Transaction) => {
+    if (tx.type === 'expense' || tx.type === 'income') return category(tx.categoryId)
+    if (tx.type === 'refund') return types.refundOf(category(tx.categoryId))
+    return tx.type === 'transfer' && (persons.has(tx.walletId) || persons.has(tx.toWalletId ?? '')) ? people.title : typeLabel(tx)
+  }
   const transactionRow = ({ tx, direction, scheduled }: ReportRow): CellDef[] => {
     const [sign, color] = direction < 0 ? ['-', MONEY_OUT] : direction > 0 ? ['+', MONEY_IN] : ['', INK]
     const styles: Partial<Styles> = scheduled ? { textColor: MUTED } : {}

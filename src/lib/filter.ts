@@ -67,11 +67,13 @@ export function advancedFilterCount(f: TxFilter): number {
   return [f.categoryIds?.length || undefined, f.walletId, f.from, f.to, f.min, f.max].filter((v) => v !== undefined).length
 }
 
+type NameOf = (id: string) => string | undefined
+
 /**
- * Search matches the note or category name (FR-4.3). Wallet matches either side of
- * a transfer. Amount range uses the absolute amount.
+ * Search matches the note, the category name (FR-4.3) or the name of a person the money came from or went
+ * to (FR-11.7). Wallet matches either side of a transfer. Amount range uses the absolute amount.
  */
-export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName: (id: string) => string | undefined): Transaction[] {
+export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName: NameOf, personName: NameOf = () => undefined): Transaction[] {
   const q = f.q?.trim().toLowerCase()
   return txs.filter((tx) => {
     if (f.type && tx.type !== f.type) return false
@@ -83,8 +85,8 @@ export function filterTransactions(txs: Transaction[], f: TxFilter, categoryName
     if (f.min !== undefined && abs < f.min) return false
     if (f.max !== undefined && abs > f.max) return false
     if (q) {
-      const name = tx.categoryId ? (categoryName(tx.categoryId) ?? '') : ''
-      if (!storedNote(tx).toLowerCase().includes(q) && !name.toLowerCase().includes(q)) return false
+      const names = [tx.categoryId && categoryName(tx.categoryId), personName(tx.walletId), tx.toWalletId && personName(tx.toWalletId)]
+      if (![storedNote(tx), ...names].some((text) => text?.toLowerCase().includes(q))) return false
     }
     return true
   })

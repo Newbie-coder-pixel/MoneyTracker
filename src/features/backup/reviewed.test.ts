@@ -6,7 +6,7 @@ const preview = (over: Partial<RestorePreview> = {}): RestorePreview => ({
   mode: 'merge',
   choices: {},
   today: '2026-12-30',
-  now: { balance: 1, transactions: 1, wallets: 1, categories: 1, budgets: 1, recurring: 1 },
+  now: { balance: 1, transactions: 1, wallets: 1, people: 1, categories: 1, budgets: 1, recurring: 1 },
   questions: [],
   ...over,
 })

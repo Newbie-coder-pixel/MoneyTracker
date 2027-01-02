@@ -33,6 +33,7 @@ describe('summarizeRange', () => {
       opening: 2_000_000, // 1.000.000 + 5.000.000 − 4.000.000
       income: 5_500_000,
       expense: 500_000,
+      people: 0,
       other: 0,
       closing: 7_000_000,
     })
@@ -71,7 +72,7 @@ describe('summarizeRange', () => {
       { type: 'transfer', amount: 100_000, walletId: 'bank', toWalletId: 'cash', date: '2026-12-01' },
       { type: 'expense', amount: 40_000, walletId: 'cash', date: '2026-12-02' },
     ]
-    expect(summarizeRange(wallets, txs, december, today, 'cash')).toEqual({ opening: 0, income: 0, expense: 40_000, other: 100_000, closing: 60_000 })
+    expect(summarizeRange(wallets, txs, december, today, 'cash')).toEqual({ opening: 0, income: 0, expense: 40_000, people: 0, other: 100_000, closing: 60_000 })
   })
 
   it('ignores wallets excluded from the total unless filtered to them', () => {
@@ -92,10 +93,10 @@ describe('a transaction dated after today ("Terjadwal")', () => {
   ]
 
   it('changes nothing on the card until its date arrives', () => {
-    expect(summarizeRange(wallets, txs, december, '2026-12-19')).toEqual({ opening: 1_100_000, income: 0, expense: 50_000, other: 0, closing: 1_050_000 })
-    expect(summarizeRange(wallets, txs, december, '2026-12-20')).toEqual({ opening: 1_100_000, income: 900_000, expense: 450_000, other: -10_000, closing: 1_540_000 })
-    expect(summarizeRange(wallets, txs, december, '2026-12-19', 'cash')).toEqual({ opening: 100_000, income: 0, expense: 0, other: 0, closing: 100_000 })
-    expect(summarizeRange(wallets, txs, december, '2026-12-20', 'cash')).toEqual({ opening: 100_000, income: 0, expense: 0, other: 290_000, closing: 390_000 })
+    expect(summarizeRange(wallets, txs, december, '2026-12-19')).toEqual({ opening: 1_100_000, income: 0, expense: 50_000, people: 0, other: 0, closing: 1_050_000 })
+    expect(summarizeRange(wallets, txs, december, '2026-12-20')).toEqual({ opening: 1_100_000, income: 900_000, expense: 450_000, people: 0, other: -10_000, closing: 1_540_000 })
+    expect(summarizeRange(wallets, txs, december, '2026-12-19', 'cash')).toEqual({ opening: 100_000, income: 0, expense: 0, people: 0, other: 0, closing: 100_000 })
+    expect(summarizeRange(wallets, txs, december, '2026-12-20', 'cash')).toEqual({ opening: 100_000, income: 0, expense: 0, people: 0, other: 290_000, closing: 390_000 })
   })
 
   it('keeps the card adding up and closing on the Saldo total of Beranda, whatever today is', () => {
@@ -108,6 +109,49 @@ describe('a transaction dated after today ("Terjadwal")', () => {
         expect(s.closing, day).toBe(beranda)
       }
     }
+  })
+})
+
+describe('with people (FR-11.7)', () => {
+  const person = (id: string, initialBalance = 0) => wallet(id, initialBalance, initialBalance ? '2026-10-01' : '2000-01-01', { type: 'person', includeInTotal: false })
+  const wallets = [wallet('bca', 1_000_000), wallet('savings', 500_000, '2026-10-01', { includeInTotal: false }), person('riski'), person('dina', -70_000)]
+  const transfer = (amount: number, walletId: string, toWalletId: string): T => ({ type: 'transfer', amount, walletId, toWalletId, date: '2026-12-05' })
+  const flow = (type: T['type'], amount: number, walletId: string): T => ({ type, amount, walletId, date: '2026-12-05' })
+  const of = (txs: T[], walletId?: string) => summarizeRange(wallets, txs, december, today, walletId)
+  const example = [transfer(300_000, 'bca', 'riski'), transfer(100_000, 'riski', 'bca'), flow('expense', 50_000, 'dina'), flow('expense', 200_000, 'riski')]
+
+  it('has a line for what they did to the money, so that nothing of it is "other" (example of the user)', () => {
+    expect(of(example)).toEqual({ opening: 1_000_000, income: 0, expense: 250_000, people: 50_000, other: 0, closing: 800_000 })
+    // For one wallet of the user it is what went to and came from them, and the expense is not of that wallet.
+    expect(of(example, 'bca')).toEqual({ opening: 1_000_000, income: 0, expense: 0, people: -200_000, other: 0, closing: 800_000 })
+  })
+
+  it('has someone letting the user off in the income, although no money comes in', () => {
+    expect(of([flow('income', 70_000, 'dina')])).toEqual({ opening: 1_000_000, income: 70_000, expense: 0, people: -70_000, other: 0, closing: 1_000_000 })
+  })
+
+  it('does not count what never touches the total: between two of them, or with a wallet that is not in it', () => {
+    for (const txs of [[transfer(40_000, 'riski', 'dina')], [transfer(40_000, 'savings', 'riski')], [transfer(40_000, 'dina', 'savings')]]) {
+      expect(of(txs)).toEqual({ opening: 1_000_000, income: 0, expense: 0, people: 0, other: 0, closing: 1_000_000 })
+    }
+    expect(of([transfer(40_000, 'savings', 'riski')], 'savings')).toMatchObject({ people: -40_000, other: 0, closing: 460_000 })
+  })
+
+  it('leaves every other cause where it was', () => {
+    const others = [transfer(25_000, 'bca', 'savings'), flow('adjustment', -5_000, 'bca')]
+    expect(of([...example, ...others])).toMatchObject({ people: 50_000, other: -30_000, closing: 770_000 })
+    expect(of(others)).toMatchObject({ people: 0, other: -30_000 })
+  })
+
+  it('counts from its own day on, and not for a wallet that has it in its opening balance', () => {
+    expect(summarizeRange(wallets, example, december, '2026-12-04')).toMatchObject({ expense: 0, people: 0, other: 0, closing: 1_000_000 })
+    const later = wallets.map((w) => (w.id === 'bca' ? { ...w, initialDate: '2026-12-06' } : w))
+    expect(summarizeRange(later, example, december, today)).toEqual({ opening: 0, income: 0, expense: 250_000, people: 250_000, other: 1_000_000, closing: 1_000_000 })
+  })
+
+  it('is the balance of a person when that is the wallet', () => {
+    expect(of(example, 'riski')).toEqual({ opening: 0, income: 0, expense: 200_000, people: 200_000, other: 0, closing: 0 })
+    expect(of(example, 'dina')).toEqual({ opening: -70_000, income: 0, expense: 50_000, people: 0, other: 0, closing: -120_000 })
   })
 })
 

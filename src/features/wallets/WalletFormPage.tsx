@@ -10,39 +10,40 @@ import { SelectField } from '../../components/SelectField'
 import { showToast } from '../../components/toast'
 import { WarningNote } from '../../components/WarningNote'
 import { db } from '../../db/schema'
-import type { Wallet, WalletType } from '../../db/types'
 import { saveWallet } from '../../db/wallets'
 import { useBackTo } from '../../hooks/useBack'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { toDateKey } from '../../lib/dates'
 import { formatNumber } from '../../lib/money'
-import { walletTypeInfo, WALLET_TYPES } from './walletTypes'
+import { isOwnWallet, walletTypeInfo, WALLET_TYPES, type OwnWallet } from './walletTypes'
 import { useT } from '../../i18n/useT'
 
 export function WalletFormPage() {
   const { id } = useParams()
-  const existing = useLiveQuery(async () => (id ? ((await db.wallets.get(id)) ?? null) : null), [id])
+  const existing = useLiveQuery(async () => {
+    const wallet = id ? await db.wallets.get(id) : undefined
+    return isOwnWallet(wallet) ? wallet : null
+  }, [id])
   const t = useT()
-  if (id && existing === undefined) {
+  if (id && !existing) {
     return (
       <>
         <AppHeader title={t.wallets.editTitle} back />
-        <PageLoading />
+        {existing === null ? <p className="p-8 text-center text-text-muted">{t.wallets.notFound}</p> : <PageLoading />}
       </>
     )
   }
   return <WalletForm key={id ?? 'new'} existing={existing ?? undefined} />
 }
 
-
-function WalletForm({ existing }: { existing?: Wallet }) {
+function WalletForm({ existing }: { existing?: OwnWallet }) {
   const navigate = useNavigate()
   const { state } = useLocation()
   const backToWallet = useBackTo(`/lainnya/dompet/${existing?.id}`)
   const t = useT()
   const m = t.wallets
   const dayChoices = Array.from({ length: 28 }, (_, i) => ({ value: i + 1, label: t.dates.dayOfMonth(i + 1), short: String(i + 1) }))
-  const [type, setType] = useState<WalletType>(existing?.type ?? 'ewallet')
+  const [type, setType] = useState<OwnWallet['type']>(existing?.type ?? 'ewallet')
   const [name, setName] = useState(existing?.name ?? '')
   const [color, setColor] = useState(existing?.color ?? walletTypeInfo('ewallet').color)
   const [icon, setIcon] = useState(existing?.icon ?? walletTypeInfo('ewallet').icon)
@@ -58,7 +59,7 @@ function WalletForm({ existing }: { existing?: Wallet }) {
   const [error, setError] = useState<string | null>(null)
   const touchedLook = existing !== undefined
 
-  const pickType = (next: WalletType) => {
+  const pickType = (next: OwnWallet['type']) => {
     setType(next)
     // Follow the type's default look until the user customises it.
     if (!touchedLook) {

@@ -3,6 +3,7 @@ import { computeBalances } from '../lib/balance'
 import { budgetsForNewPeriod } from '../lib/budget'
 import { todayKey } from '../lib/dates'
 import { mergeData, openingConflicts, type Opening, type OpeningChoice, type OpeningChoices, type OpeningConflict } from '../lib/merge'
+import { isPerson } from '../lib/people'
 import { monthPeriodOf, periodConfig } from '../lib/period'
 import { catchUp, tooManyMissed, type TooManyMissed } from '../lib/recurring'
 import { totalsOf, type Totals } from '../lib/totals'
@@ -26,6 +27,7 @@ export interface RestoreSource extends Partial<Pick<BackupFile, 'exportedAt' | '
 export interface WalletChange {
   id: string
   name: string
+  person: boolean
   archived: boolean
   /** Missing when this phone doesn't have the wallet. */
   now?: number
@@ -142,7 +144,7 @@ export function planRestore(phone: AppData, backup: AppData, mode: RestoreMode, 
           totals: totalsOf(result, today),
           wallets: [...result.wallets, ...phone.wallets.filter(({ id }) => !after.has(id))]
             .sort((a, b) => Number(a.archived) - Number(b.archived) || a.order - b.order)
-            .map(({ id, name, archived }) => ({ id, name, archived, now: now.get(id), after: after.get(id) })),
+            .map((w) => ({ id: w.id, name: w.name, person: isPerson(w), archived: w.archived, now: now.get(w.id), after: after.get(w.id) })),
           caughtUp,
           tooManyMissed: tooMany,
           nothingNew: mode === 'merge' && BACKUP_TABLES.every((table) => changedRows(phone[table], result[table]).length === 0),

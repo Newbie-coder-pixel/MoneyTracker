@@ -1,5 +1,6 @@
 import type { DateKey, RecurringOccurrence, SettingKey, SettingRow, Transaction, Wallet } from '../db/types'
 import { rowKeys, type AppData, type BackupTable } from './backup'
+import { isPerson } from './people'
 import { occurrenceKey } from './recurring'
 
 /** Whose opening balance a wallet gets; the amount and its date always go together. */
@@ -15,6 +16,8 @@ export interface Opening {
 export interface OpeningConflict {
   id: string
   name: string
+  /** Then it is about what was owed already when the person was added (FR-11.2). */
+  person: boolean
   phone: Opening
   backup: Opening
 }
@@ -30,7 +33,7 @@ export function openingConflicts(phone: Wallet[], backup: Wallet[]): OpeningConf
   return phone.flatMap((mine) => {
     const other = theirs.get(mine.id)
     if (!other || (other.initialBalance === mine.initialBalance && other.initialDate === mine.initialDate)) return []
-    return [{ id: mine.id, name: mine.name, phone: opening(mine), backup: opening(other) }]
+    return [{ id: mine.id, name: mine.name, person: isPerson(mine), phone: opening(mine), backup: opening(other) }]
   })
 }
 

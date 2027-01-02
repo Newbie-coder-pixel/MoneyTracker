@@ -61,6 +61,10 @@ export const id = {
     adjustmentOut: 'Penyesuaian keluar',
     transaction: 'Transaksi',
     refundOf: (name?: string) => `Refund ${name ?? ''}`.trim(),
+    // A transfer with someone from "Utang piutang".
+    moneyTo: (name: string) => `Uang ke ${name}`,
+    moneyFrom: (name: string) => `Uang dari ${name}`,
+    moneyBetween: (from: string, to: string) => `Uang dari ${from} ke ${to}`,
   },
 
   dates: {
@@ -177,6 +181,9 @@ export const id = {
     paid: 'Sudah dibayar',
     paidDone: 'Jadwal tanggal ini dilewati. Pastikan pembayarannya sudah dicatat.',
     more: (n: number) => `${n} lainnya`,
+    owedTo: (name: string) => `Utang ke ${name}`,
+    /** Of a plan with a person in it only a part is needed. */
+    partOf: (amount: string) => `Dari ${amount}, sisanya sudah terhitung di utang piutang`,
     kept: 'Disisihkan',
     safeUntil: (date: string) => `Aman sampai ${date}`,
     shortUntil: (date: string) => `Kurang sampai ${date}`,
@@ -187,6 +194,7 @@ export const id = {
     spentToday: 'Dibelanjakan hari ini',
     spentTodayHint: 'Tanpa transaksi rutin dan yang terjadwal',
     spentTodayHintPaid: (amount: string) => `Tanpa transaksi rutin, yang terjadwal, dan ${amount} untuk tagihan yang sudah dibayar`,
+    byPeople: 'Pengeluaran lewat orang lain hanya dihitung kalau mengurangi uang yang aman.',
     leftToday: 'Sisa hari ini',
     overToday: 'Lewat dari jatah hari ini',
     keep: 'Sisihkan',
@@ -291,6 +299,8 @@ export const id = {
     duplicated: 'Diduplikat ke hari ini',
     saveChanges: 'Simpan perubahan',
     duplicate: 'Duplikat',
+    /** After a warning about the copy. */
+    duplicateAnyway: 'Tetap duplikat',
   },
 
   validation: {
@@ -323,6 +333,12 @@ export const id = {
     walletHasScheduled: (date: string) => `Masih ada transaksi terjadwal (${date}) di dompet ini. Ubah atau hapus dulu.`,
     walletArchived: (name: string) => `Dompet ${name} sudah diarsipkan, jadi tidak bisa dipakai untuk transaksi baru.`,
     walletInUse: 'Dompet sudah punya transaksi atau jadwal rutin; arsipkan saja',
+    personNameRequired: 'Tulis namanya dulu.',
+    futureDebtDate: 'Tanggal ini tidak boleh setelah hari ini.',
+    settleFirst: 'Belum lunas. Catat pembayarannya atau ikhlaskan dulu sebelum diarsipkan.',
+    personHasScheduled: (name: string, date: string) => `Masih ada transaksi terjadwal (${date}) dengan ${name}. Ubah atau hapus dulu.`,
+    personArchived: (name: string) => `${name} sudah diarsipkan, jadi tidak bisa dipakai untuk transaksi baru.`,
+    personInUse: (name: string) => `${name} sudah punya transaksi atau jadwal rutin; arsipkan saja`,
     categoryNameRequired: 'Nama kategori wajib diisi',
     newCategoryNameRequired: 'Nama kategori baru wajib diisi',
     notOtherName: 'Tulis nama kategori selain "Lainnya"',
@@ -573,6 +589,74 @@ export const id = {
     added: 'Dompet ditambahkan',
   },
 
+  // "Utang piutang": people who borrow from the user or lend to them (lib/people.ts). `name` is theirs.
+  people: {
+    title: 'Utang piutang',
+    /** Above the people in a list of wallets, and where they are the ones who paid for an expense. */
+    group: 'Orang',
+    paidByGroup: 'Dibayarkan orang lain',
+    owesMe: (name: string, amount: string) => `${name} berutang ke kamu ${amount}`,
+    iOwe: (name: string, amount: string) => `Kamu berutang ke ${name} ${amount}`,
+    isSettled: (name: string) => `Tidak ada utang dengan ${name}`,
+    // Next to the name.
+    owesMeShort: (amount: string) => `berutang ke kamu ${amount}`,
+    iOweShort: (amount: string) => `kamu berutang ${amount}`,
+    settled: 'tidak ada utang',
+    // A payment that is more than what is still owed. `planned` is together with "Terjadwal" transactions.
+    over: (amount: string, planned: boolean) => `${planned ? 'Bersama transaksi terjadwal, lebih' : 'Lebih'} ${amount}.`,
+    thenOwesMe: (name: string, amount: string, planned: boolean) => `Setelah ${planned ? 'semuanya' : 'ini'} ${name} berutang ke kamu ${amount}.`,
+    thenIOwe: (name: string, amount: string, planned: boolean) => `Setelah ${planned ? 'semuanya' : 'ini'} kamu berutang ke ${name} ${amount}.`,
+    pastDebtHidden: (name: string, planned: boolean) => `${planned ? 'Bersama transaksi terjadwal, nominal' : 'Nominal'} ini lebih dari sisa utang dengan ${name}.`,
+    // The list and a person's page.
+    owedToMe: 'Piutang',
+    owedToMeHint: 'Utang orang ke kamu',
+    iOweAll: 'Utang ke orang',
+    iOweAllHint: 'Utangmu yang belum dibayar',
+    empty: 'Belum ada siapa pun. Tambahkan orang yang berutang ke kamu, atau yang kamu utangi.',
+    notFound: 'Orang ini tidak ditemukan.',
+    edit: 'Ubah orang',
+    payLater: 'Bayar nanti',
+    actions: { lend: 'Pinjamkan', receive: 'Terima pembayaran', borrow: 'Pinjam', payBack: 'Bayar utang' },
+    letOff: 'Ikhlaskan',
+    letOffMe: 'Diikhlaskan',
+    noTransactions: (name: string) => `Belum ada transaksi dengan ${name}.`,
+    /** Below the transactions: what was owed when this person was added. */
+    opening: (date: string) => `Utang sebelumnya (${date})`,
+    nowArchived: (name: string) => `${name} diarsipkan`,
+    nowRestored: (name: string) => `${name} dipulihkan`,
+    nowDeleted: (name: string) => `${name} dihapus`,
+    delete: 'Hapus orang ini',
+    // Adding someone, or changing them.
+    addTitle: 'Tambah Orang',
+    editTitle: 'Ubah Orang',
+    namePlaceholder: 'Misal: Riski',
+    sameName: (name: string) => `Sudah ada orang bernama ${name}. Kalau ini orang lain, beri nama yang berbeda supaya tidak tertukar.`,
+    before: 'Sudah ada utang sebelumnya?',
+    beforeNone: 'Tidak ada',
+    beforeOwesMe: (name: string) => `${name || 'Dia'} berutang ke kamu`,
+    beforeIOwe: (name: string) => `Kamu berutang ke ${name || 'dia'}`,
+    beforeAmount: 'Berapa utangnya',
+    beforeAmountMissing: 'Isi berapa utangnya, atau pilih "Tidak ada".',
+    beforeDate: 'Sejak tanggal',
+    beforeDateHint: 'Transaksi sebelum tanggal ini tidak mengubah utangnya.',
+    payLaterHint: 'Untuk pinjaman jangka panjang. Utangmu ke dia tidak mengurangi "Aman dibelanjakan", hanya pembayaran yang sudah dijadwalkan.',
+    added: (name: string) => `${name} ditambahkan`,
+    // In the transaction form.
+    beforeOpening: (name: string, date: string) => `Tanggal ini sebelum utang awal dengan ${name} (${date}), jadi utangnya tidak berubah.`,
+    letOffTitle: (name: string) => `Ikhlaskan · ${name}`,
+    letOffHint: (name: string) => `Utang ${name} yang kamu ikhlaskan dicatat sebagai pengeluaran.`,
+    letOffMeHint: (name: string) => `Utangmu yang diikhlaskan ${name} dicatat sebagai pemasukan.`,
+    letOffMax: (amount: string) => `Paling banyak ${amount}, sisa utangnya.`,
+    nothingToLetOff: (name: string) => `Tidak ada utang dengan ${name} yang bisa diikhlaskan.`,
+    /** What the line "Utang piutang" between two balances is made of, in Riwayat and in the PDF. */
+    movedHint: 'Yang dipinjamkan, dibayar kembali, atau dibayarkan orang lain',
+    archived: (name: string) => `${name} sudah diarsipkan.`,
+    archivedNotSettled: (name: string) => `${name} sudah diarsipkan, tapi belum lunas.`,
+    // Schedules with someone.
+    archivedPickOther: (name: string) => `${name} sudah diarsipkan. Pilih orang atau dompet lain.`,
+    autoHint: 'Langsung dicatat saat jatuh tempo, kecuali kalau lebih dari sisa utangnya: itu menunggu konfirmasimu dulu.',
+  },
+
   categories: {
     title: 'Kategori',
     kindGroup: 'Jenis kategori',
@@ -707,6 +791,7 @@ export const id = {
     counts: {
       transactions: (_n: number) => 'transaksi',
       wallets: (_n: number) => 'dompet',
+      people: (_n: number) => 'orang',
       categories: (_n: number) => 'kategori',
       budgets: (_n: number) => 'budget',
       recurring: (_n: number) => 'jadwal rutin',
@@ -717,6 +802,10 @@ export const id = {
     balanceSame: 'tetap',
     walletNew: 'dompet baru',
     walletGone: 'dihapus',
+    peopleAfter: 'Utang piutang setelahnya',
+    personNew: 'orang baru',
+    owedNothing: 'Belum ada utang sebelumnya',
+    owedResult: (debt: string) => `Hasilnya: ${debt}`,
     openingIntro: 'Saldo awalnya berbeda di HP ini dan di backup. Pilih yang benar:',
     openingFrom: { phone: 'Dari HP ini', backup: 'Dari backup' },
     openingSince: (balance: string, date: string) => `${balance} sejak ${date}`,
@@ -840,6 +929,9 @@ export const id = {
     beforeOpeningHint: 'Transaksi dari sebelum tanggal saldo awal dompetnya. Saldo awal itu sudah mencakup transaksi ini',
     share: 'Porsi',
     balancesOn: (date: string) => `Saldo per dompet hari ini (${date})`,
+    debtsOn: (date: string) => `Utang piutang hari ini (${date})`,
+    /** What a person or the user owed already when the person was added. */
+    owedBefore: 'Utang sebelumnya',
     outsideTag: 'di luar total',
     route: (from: string, to: string) => `${from} ke ${to}`,
     transactions: (n: number) => `Transaksi (${n})`,
@@ -1086,6 +1178,7 @@ export const id = {
     recurringDesc: 'Kos, langganan, cicilan',
     pendingBadge: (n: number) => `${n} perlu cek`,
     walletsDesc: 'Cash, e-wallet, bank, kartu kredit',
+    peopleDesc: 'Siapa berutang ke siapa',
     categoriesDesc: 'Tambah, ubah, urutkan, arsipkan',
     dataSecurity: 'Data & keamanan',
     backupDesc: 'Backup JSON, tabel CSV, laporan PDF',

@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { button, main, onboard, putRows, reach } from './helpers.ts'
+import { button, main, onboard, putRows, reach, typeAmount } from './helpers.ts'
 import { expect, test } from './test.ts'
 
 /** Icons keep their 16 px, labels stay on one line with some room beside them, and the row fits its container. */
@@ -130,6 +130,37 @@ for (const width of [320, 360]) {
         expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth), await line.innerText()).toBeLessThanOrEqual(0)
       }
       for (const paid of await sheet.getByRole('button', { name: /^Sudah dibayar/ }).all()) expect((await paid.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+  })
+
+  test(`"Utang piutang" fits a ${width} px wide phone, whatever someone is called and however much is owed`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 })
+    await onboard(page, 1_000_000)
+    const person = (id: string, name: string, initialBalance: number) => ({ id, name, type: 'person', color: '#16a34a', icon: 'hand-coins', initialBalance, initialDate: '2026-12-01', includeInTotal: false, payLater: true, archived: false, order: 9, createdAt: 1 })
+    await putRows(page, { wallets: [person('words', 'Muhammad Riski Ramadhan Kusumawardhana S', 999_999_999_999), person('word', 'RiskiRamadhanKusumawardhanaSuryaningrat1', -999_999_999_999)] })
+    for (const path of ['/', '/lainnya/utang', '/lainnya/utang/words', '/lainnya/utang/word']) {
+      await page.goto(path)
+      await expect(main(page), path).toContainText('Rp 999.999.999.999')
+      expect(await reach(page), path).toBe(width)
+    }
+    for (const action of await main(page).getByRole('button', { name: /^(Pinjamkan|Terima pembayaran|Pinjam|Bayar utang|Diikhlaskan)$/ }).all()) {
+      expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect(await action.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+    await page.goto('/lainnya/utang/word/ubah')
+    await expect(main(page).locator('input[inputmode="numeric"]')).toHaveValue('999.999.999.999')
+    expect(await reach(page)).toBe(width)
+    // In a list who owes whom is below the name, because both don't fit beside each other.
+    await page.goto('/?add=transfer&to_wallet=word')
+    await typeAmount(page, 1)
+    await button(page, 'Lanjut').click()
+    const sheets = page.locator('dialog[open]')
+    for (const row of [/^Dari /, /^Ke /]) {
+      await page.getByRole('button', { name: row }).click()
+      await expect(page.getByRole('option', { name: /^Muhammad/ })).toContainText('berutang ke kamu')
+      for (const sheet of await sheets.all()) expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      await page.getByRole('button', { name: 'Batal' }).click()
+      await expect(page.getByRole('option')).toHaveCount(0)
     }
   })
 

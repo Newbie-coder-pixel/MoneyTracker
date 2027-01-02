@@ -39,6 +39,7 @@ describe('brokenRowPath', () => {
   it('links to the screen where a row can be corrected, if there is one', async () => {
     expect(await brokenRowPath(broken('transactions', { id: 'a b' }))).toBe('?edit=a%20b')
     expect(await brokenRowPath(broken('wallets', { id: 'w' }))).toBe('/lainnya/dompet/w/ubah')
+    expect(await brokenRowPath(broken('wallets', { id: 'p', type: 'person' }))).toBe('/lainnya/utang/p/ubah')
     expect(await brokenRowPath(broken('recurringOccurrences', { id: 'o' }))).toBeUndefined()
   })
 

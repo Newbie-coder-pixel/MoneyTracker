@@ -2,6 +2,7 @@ import type { DateKey, Recurring, Transaction, TransactionType, Wallet } from '.
 import { t } from '../i18n'
 import { isDateKey, parseDateKey } from './dates'
 import { formatNumber, formatRupiah, MAX_AMOUNT } from './money'
+import { isPerson } from './people'
 
 export interface TransactionInput {
   type: TransactionType
@@ -102,7 +103,7 @@ export function walletProblem({ type, walletId, toWalletId }: WalletUse, wallets
   for (const id of type === 'transfer' ? [walletId, toWalletId] : [walletId]) {
     const wallet = wallets.find((w) => w.id === id)
     if (!wallet) return t().errors.walletNotFound
-    if (wallet.archived) return t().errors.walletArchived(wallet.name)
+    if (wallet.archived) return t().errors[isPerson(wallet) ? 'personArchived' : 'walletArchived'](wallet.name)
   }
   return null
 }

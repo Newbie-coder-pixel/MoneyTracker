@@ -18,6 +18,7 @@ import { budgetLevel, budgetPercent, perDayAllowance } from '../../lib/budget'
 import { formatDayLong, formatDayShort } from '../../lib/dates'
 import { earlySalary } from '../../lib/earlySalary'
 import { compareNewestFirst } from '../../lib/filter'
+import { debtTotals, isPerson } from '../../lib/people'
 import { daysRemaining, monthPeriodOf, periodConfig } from '../../lib/period'
 import { isActiveSchedule, tooManyMissed } from '../../lib/recurring'
 import { safeToSpend } from '../../lib/safeToSpend'
@@ -77,7 +78,8 @@ function useHomeData() {
     return {
       today,
       settings,
-      wallets: wallets.filter((w) => !w.archived),
+      wallets: wallets.filter((w) => !w.archived && !isPerson(w)),
+      debts: debtTotals(wallets, balances),
       balances,
       total: totalBalance(wallets, balances),
       creditDebt: totalCreditDebt(wallets, balances),
@@ -140,6 +142,7 @@ export function HomePage() {
               {t.home.creditDebt} <span className="font-semibold text-expense">{money.rupiah(data.creditDebt)}</span>
             </p>
           )}
+          <DebtLine {...data.debts} />
           <div className="mt-3 flex items-baseline justify-between">
             <h2 className="label-caps">{t.home.wallets}</h2>
             <Link to="/lainnya/dompet" className="-my-3 flex min-h-11 items-center text-[13px] font-semibold text-accent">
@@ -276,8 +279,35 @@ export function HomePage() {
           )}
         </section>
       </main>
-      <SafeToSpendSheet safe={data.safe} categories={categories} open={sumOpen} onClose={() => setSumOpen(false)} />
+      <SafeToSpendSheet safe={data.safe} categories={categories} wallets={walletMap} open={sumOpen} onClose={() => setSumOpen(false)} />
     </>
+  )
+}
+
+/**
+ * What others owe the user and what the user owes them (FR-11.4), each only when there is something. With the eye
+ * closed it only says that there is something, and not which of the two.
+ */
+function DebtLine({ owedToMe, iOwe }: { owedToMe: number; iOwe: number }) {
+  const t = useT()
+  const money = useMoney()
+  if (!owedToMe && !iOwe) return null
+  const part = (label: string, amount: number, look = 'text-text') => (
+    <span className="whitespace-nowrap">
+      {label} <span className={`font-semibold ${look}`}>{money.rupiah(amount)}</span>
+    </span>
+  )
+  return (
+    <Link to="/lainnya/utang" className="-mb-2 flex min-h-11 flex-wrap items-center gap-x-4 text-sm text-text-muted">
+      {money.hidden ? (
+        part(t.people.title, 0)
+      ) : (
+        <>
+          {owedToMe > 0 && part(t.people.owedToMe, owedToMe)}
+          {iOwe > 0 && part(t.people.iOweAll, iOwe, 'text-expense')}
+        </>
+      )}
+    </Link>
   )
 }
 

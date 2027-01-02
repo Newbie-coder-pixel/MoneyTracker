@@ -15,7 +15,8 @@ export const TEXT_LIMIT = 2_000
 /** Where the payday goes when it falls on a Saturday or Sunday. */
 export type WeekendRule = 'before' | 'after' | 'none'
 
-export type WalletType = 'cash' | 'ewallet' | 'bank' | 'credit'
+/** A `person` borrows from the user or lends to them (FR-11.1): above 0 they owe the user, below 0 the user owes them. */
+export type WalletType = 'cash' | 'ewallet' | 'bank' | 'credit' | 'person'
 
 export interface Wallet {
   id: string
@@ -26,11 +27,14 @@ export interface Wallet {
   /** Integer Rupiah. For credit cards a debt is negative. */
   initialBalance: number
   initialDate: DateKey
+  /** Always false for a person. What counts goes by `isInTotal`, which also looks at the type. */
   includeInTotal: boolean
   /** Credit cards only (FR-3.7). */
   creditLimit?: number
   statementDay?: number
   dueDay?: number
+  /** People only: "Bayar nanti". What the user owes them isn't taken off "Aman dibelanjakan", only what is planned to be paid back (FR-11.6). */
+  payLater?: boolean
   archived: boolean
   order: number
   createdAt: number

@@ -16,10 +16,13 @@ import type { Frequency, Recurring, RecurringTemplate } from '../../db/types'
 import { useBackTo } from '../../hooks/useBack'
 import { useDefaulted, useStartedAt, useToday } from '../../hooks/useToday'
 import { isoWeekday, parseDateKey, toDateKey } from '../../lib/dates'
+import { isPerson } from '../../lib/people'
 import { describeSchedule } from '../../lib/recurring'
 import { parseWhole, scheduleProblem, validateTransaction, ValidationError } from '../../lib/validation'
 import { schedulePushUpdate } from '../../pwa/push'
+import { walletOptions } from '../people/walletOptions'
 import { refreshReminders } from '../reminders/refresh'
+import { offeredWallets } from '../transactions/walletDefaults'
 import { useT } from '../../i18n/useT'
 
 export function RecurringFormPage() {
@@ -57,8 +60,8 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
   const t = useT()
   const m = t.recurring
   const categories = useCategories() ?? []
-  const allWallets = useWallets() ?? []
-  const wallets = allWallets.filter((w) => !w.archived)
+  const wallets = useWallets() ?? []
+  const ownWallets = wallets.filter((w) => !w.archived && !isPerson(w))
   const today = useToday()
 
   const [name, setName] = useState(existing?.name ?? '')
@@ -83,10 +86,12 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
   const [error, setError] = useState<string | null>(null)
 
   const kindCategories = categories.filter((c) => c.kind === (type === 'income' ? 'income' : 'expense') && (!c.archived || c.id === categoryId))
-  const effectiveWallet = walletId || wallets[0]?.id || ''
-  const effectiveToWallet = type === 'transfer' ? toWalletId || wallets.find((w) => w.id !== effectiveWallet)?.id : undefined
-  const archivedWallets = allWallets.filter((w) => w.archived && (w.id === effectiveWallet || w.id === effectiveToWallet))
-  const walletOptions = wallets.map((w) => ({ value: w.id, label: w.name, color: w.color }))
+  // A person is never the default, also not for the other side of a transfer (FR-11.4).
+  const effectiveWallet = walletId || ownWallets[0]?.id || ''
+  const effectiveToWallet = type === 'transfer' ? toWalletId || ownWallets.find((w) => w.id !== effectiveWallet)?.id : undefined
+  const chosen = wallets.filter((w) => w.id === effectiveWallet || w.id === effectiveToWallet)
+  const withPerson = chosen.some(isPerson)
+  const options = walletOptions(offeredWallets(wallets, type), type === 'expense' ? t.people.paidByGroup : t.people.group)
   // No silent default: a schedule filed under the wrong category skews every chart.
   const effectiveCategory = type === 'transfer' ? undefined : categoryId || undefined
   const [interval, maxCount] = [parseWhole(every), parseWhole(times)]
@@ -143,6 +148,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
               onClick={() => {
                 setType(k)
                 setCategoryId('')
+                if (k === 'income' && isPerson(wallets.find((w) => w.id === walletId))) setWalletId('')
               }}
               className={`min-h-11 rounded-full text-sm font-semibold ${type === k ? 'glass-ink' : 'text-text-muted'}`}
             >
@@ -167,19 +173,21 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
 
         <div className={type === 'transfer' ? 'grid grid-cols-2 gap-3' : ''}>
           <SelectField
-            label={type === 'transfer' ? t.transaction.fromWallet : t.common.wallet}
+            label={type === 'transfer' ? t.transaction.fromWallet : withPerson ? t.people.group : t.common.wallet}
             placeholder={t.transaction.chooseWallet}
             value={effectiveWallet}
             onChange={setWalletId}
-            options={walletOptions}
+            options={options}
           />
           {type === 'transfer' && (
-            <SelectField label={t.transaction.toWallet} placeholder={t.transaction.chooseWallet} value={effectiveToWallet} onChange={setToWalletId} options={walletOptions} />
+            <SelectField label={t.transaction.toWallet} placeholder={t.transaction.chooseWallet} value={effectiveToWallet} onChange={setToWalletId} options={options} />
           )}
         </div>
-        {archivedWallets.map((w) => (
-          <WarningNote key={w.id}>{m.walletArchived(w.name)}</WarningNote>
-        ))}
+        {chosen
+          .filter((w) => w.archived)
+          .map((w) => (
+            <WarningNote key={w.id}>{isPerson(w) ? t.people.archivedPickOther(w.name) : m.walletArchived(w.name)}</WarningNote>
+          ))}
 
         <Field label={m.noteOptional}>
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} className={inputClass} />
@@ -244,7 +252,7 @@ function RecurringForm({ existing }: { existing?: Recurring }) {
           {(
             [
               ['confirm', m.modeConfirm, m.modeConfirmHint],
-              ['auto', m.modeAuto, m.modeAutoHint],
+              ['auto', m.modeAuto, type === 'transfer' && withPerson ? t.people.autoHint : m.modeAutoHint],
             ] as const
           ).map(([value, label, hint]) => (
             <label key={value} className={`flex items-start gap-3 rounded-xl p-4 ${mode === value ? 'border border-primary bg-surface-muted' : 'border border-border bg-surface'}`}>

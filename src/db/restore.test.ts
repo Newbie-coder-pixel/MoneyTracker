@@ -232,6 +232,7 @@ describe('merge', () => {
       {
         id: 'bca',
         name: 'BCA',
+        person: false,
         phone: { initialBalance: 4_000_000, initialDate: '2026-02-01' },
         backup: { initialBalance: 5_000_000, initialDate: '2026-01-01' },
         result: { phone: 3_870_000, backup: 4_870_000 },
@@ -414,6 +415,66 @@ it('merging the same file a second time changes nothing', async () => {
   expect(again.after).toMatchObject({ caughtUp: 0, nothingNew: true })
   await applyRestore(file, again)
   expect(await readAllData()).toEqual(before)
+})
+
+describe('people (FR-11.7)', () => {
+  const riski: Wallet = { ...bca, id: 'riski', name: 'Riski', type: 'person', color: '#7c3aed', icon: 'hand-coins', initialBalance: 0, initialDate: '2000-01-01', includeInTotal: false, payLater: true, order: 2 }
+  const lend = tx({ id: 'lend', type: 'transfer', categoryId: undefined, amount: 300_000, toWalletId: 'riski' })
+  const repay: Recurring = { ...kos, id: 'repay', name: 'Cicilan Riski', template: { type: 'transfer', amount: 200_000, walletId: 'riski', toWalletId: 'bca', note: '' }, mode: 'auto', dayOfMonth: 5, startDate: '2026-12-05' }
+  const lent = async () => {
+    await db.wallets.add(riski)
+    await db.transactions.bulkAdd([lend, tx({ id: 'lunch', walletId: 'riski', amount: 50_000 })])
+  }
+
+  it('come back with everything about them, and are counted apart from the wallets', async () => {
+    await lent()
+    const before = await readAllData()
+    const file = await backup()
+    await startAfresh()
+    const preview = await restore(file, 'replace')
+    const { wallets, transactions } = JSON.parse(JSON.stringify(before))
+    expect(await readAllData()).toMatchObject({ wallets, transactions })
+    expect(await balances()).toMatchObject({ bca: 4_700_000, riski: 250_000 })
+    expect(preview).toMatchObject({ now: { wallets: 1, people: 0 }, after: { totals: { wallets: 2, people: 1, balance: 4_700_000 } } })
+    expect(preview.after?.wallets.map((w) => [w.id, w.person, w.now, w.after])).toEqual([['wallet-cash', false, 0, 0], ['bca', false, undefined, 4_700_000], ['riski', true, undefined, 250_000]])
+  })
+
+  it('come along in a merge, once', async () => {
+    await lent()
+    const file = await backup()
+    await db.wallets.delete('riski')
+    await db.transactions.clear()
+    await restore(file, 'merge')
+    expect(await balances()).toMatchObject({ bca: 4_700_000, riski: 250_000 })
+    expect((await previewOf(file, 'merge')).after).toMatchObject({ nothingNew: true })
+  })
+
+  it('ask in a merge what was owed before, when that differs, and take the amount with its date', async () => {
+    await lent()
+    const file = await backup()
+    await db.wallets.update('riski', { initialBalance: -80_000, initialDate: '2026-12-15' })
+    const { questions, after } = await previewOf(file, 'merge')
+    expect(after).toBeUndefined()
+    // From the 15th on, what happened before is in the 80.000 already.
+    expect(questions).toMatchObject([{ id: 'riski', person: true, phone: { initialBalance: -80_000 }, backup: { initialBalance: 0, initialDate: '2000-01-01' }, result: { phone: -80_000, backup: 250_000 } }])
+    await restore(file, 'merge', { riski: 'backup' })
+    expect(await balances()).toMatchObject({ riski: 250_000 })
+    expect((await previewOf({ ...file, data: { ...file.data, wallets: [{ ...bca, initialBalance: 1 }] } }, 'merge')).questions).toMatchObject([{ id: 'bca', person: false }])
+  })
+
+  it('have a payment by schedule wait here too, when it is more than they owe by now (FR-11.5)', async () => {
+    await lent()
+    await db.recurring.add({ ...repay, lastProcessedDate: '2026-12-04' })
+    const file = await backup()
+    await startAfresh()
+    // 250.000 is owed: the 200.000 of December is recorded, and the one of January would be 150.000 too much.
+    const preview = await restore(file, 'replace', {}, '2027-01-06').catch(() => null)
+    expect(preview).toBeNull()
+    setToday('2027-01-06')
+    expect((await restore(file, 'replace', {}, '2027-01-06')).after).toMatchObject({ caughtUp: 1 })
+    expect((await db.recurringOccurrences.toArray()).map((o) => [o.date, o.status]).sort()).toEqual([['2026-12-05', 'done'], ['2027-01-05', 'pending']])
+    expect(await balances('2027-01-06')).toMatchObject({ riski: 50_000 })
+  })
 })
 
 describe('a failure in the middle', () => {

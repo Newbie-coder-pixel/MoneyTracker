@@ -158,6 +158,65 @@ describe('the lines from the opening to the closing balance (FR-9.8)', () => {
   })
 })
 
+describe('with people (FR-11.7)', () => {
+  const person = (id: string, initialBalance = 0, initialDate = '2000-01-01', extra: Partial<Wallet> = {}) => wallet(id, initialBalance, initialDate, { type: 'person', includeInTotal: false, ...extra })
+  const wallets = [wallet('bca', 1_000_000), person('riski'), person('dina')]
+  const between = (amount: number, walletId: string, toWalletId: string, date: string) => tx('transfer', amount, walletId, date, { toWalletId })
+  // The example of the user: lent, a part paid back, a lunch that somebody else paid, and the rest let off.
+  const txs = [between(300_000, 'bca', 'riski', '2026-12-02'), between(100_000, 'riski', 'bca', '2026-12-10'), tx('expense', 50_000, 'dina', '2026-12-11'), tx('expense', 200_000, 'riski', '2026-12-20', { categoryId: 'gifts' })]
+  const ofPeople = (report: Report) => report.people.map((row) => [row.person.id, row.balance])
+
+  it('has a line of its own for what they did to the balance, between all wallets and for one of them', () => {
+    const report = buildReport(wallets, txs, december, today)
+    expect(lines(report)).toEqual({ opening: 1_000_000, income: 0, expense: -250_000, people: 50_000, closing: 800_000 })
+    expect(report).toMatchObject({ total: 800_000, balances: [{ wallet: { id: 'bca' }, balance: 800_000 }] })
+    expect(lines(buildReport(wallets, txs, { ...december, walletId: 'bca' }, today))).toEqual({ opening: 1_000_000, income: 0, expense: 0, transferIn: 0, transferOut: 0, people: -200_000, closing: 800_000 })
+    // Not in a period in which nothing of it happened.
+    expect(keys(buildReport(wallets, txs, { start: '2026-12-21', end: '2026-12-31' }, today))).toEqual(['opening', 'income', 'expense', 'closing'])
+  })
+
+  it('says who owes what today, without those who are settled', () => {
+    expect(ofPeople(buildReport(wallets, txs, december, today))).toEqual([['dina', -50_000]])
+    expect(ofPeople(buildReport(wallets, txs, december, '2026-12-15'))).toEqual([['riski', 200_000], ['dina', -50_000]])
+    // Like the balances, they are left out of the report of one wallet.
+    expect(ofPeople(buildReport(wallets, txs, { ...december, walletId: 'bca' }, today))).toEqual([])
+    // Archived with a debt, from a transaction that was deleted later.
+    expect(ofPeople(buildReport([...wallets, person('adi', 20_000, '2026-10-01', { archived: true })], txs, december, today))).toEqual([['dina', -50_000], ['adi', 20_000]])
+  })
+
+  it('is the whole story of one person when that one is selected', () => {
+    const riski = buildReport(wallets, txs, { ...december, walletId: 'riski' }, today)
+    expect(lines(riski)).toEqual({ opening: 0, income: 0, expense: -200_000, transferIn: 300_000, transferOut: -100_000, closing: 0 })
+    expect(riski.rows.map((row) => row.direction)).toEqual([1, -1, -1])
+    expect(riski).toMatchObject({ balances: [], people: [{ person: { id: 'riski' }, balance: 0 }], total: undefined })
+    const dina = buildReport([...wallets.slice(0, 2), person('dina', -30_000, '2026-12-05')], txs, { ...december, walletId: 'dina' }, today)
+    expect(lines(dina)).toEqual({ opening: 0, income: 0, expense: -50_000, transferIn: 0, transferOut: 0, walletsOpened: -30_000, closing: -80_000 })
+  })
+
+  it('has money to a person as money out, and from one as money in', () => {
+    const rows = [...txs, between(10_000, 'riski', 'dina', '2026-12-21')]
+    expect(buildReport(wallets, rows, december, today).rows.map((row) => row.direction)).toEqual([-1, 1, -1, -1, 0])
+    // One person paying another moves no money of the user.
+    expect(lines(buildReport(wallets, rows, december, today))).toMatchObject({ people: 50_000, closing: 800_000 })
+  })
+
+  it('leaves them out of the wallets that were opened, and of those outside the total', () => {
+    const savings = wallet('savings', 2_000_000, '2026-10-01', { includeInTotal: false })
+    const more = [...wallets, savings, person('adi', 75_000, '2026-12-05')]
+    const report = buildReport(more, [...txs, between(40_000, 'savings', 'adi', '2026-12-06')], december, today)
+    expect(lines(report)).toEqual({ opening: 1_000_000, income: 0, expense: -250_000, people: 50_000, closing: 800_000 })
+    expect(report.opened).toEqual([])
+    expect(ofPeople(report)).toEqual([['dina', -50_000], ['adi', 115_000]])
+  })
+
+  it('does not go back to the year 2000 for all time, unless there was a debt then', () => {
+    expect(allTime(wallets, txs, today)).toEqual({ start: '2026-10-01', end: today })
+    expect(allTime(wallets, txs, today, 'riski')).toEqual({ start: '2026-12-02', end: today })
+    expect(allTime(wallets, [], today, 'riski')).toEqual({ start: today, end: today })
+    expect(allTime([...wallets, person('adi', 75_000, '2026-08-17')], txs, today)).toEqual({ start: '2026-08-17', end: today })
+  })
+})
+
 describe('any data', () => {
   /** The same numbers on every run. */
   const random = (seed: number) => () => {
@@ -176,6 +235,12 @@ describe('any data', () => {
       const wallets = Array.from({ length: 1 + Math.floor(next() * 5) }, (_, i) =>
         wallet(`w${i}`, Math.floor(next() * 3_000_000) - 500_000, next() < 0.5 ? '2026-10-01' : day(), { includeInTotal: next() < 0.8, archived: next() < 0.2 }),
       )
+      // Every second time with one or two people, who may have owed something before.
+      for (let i = 0; seed % 2 && i < 1 + Math.floor(next() * 2); i++) {
+        const before = next() < 0.5
+        wallets.push(wallet(`p${i}`, before ? Math.floor(next() * 800_000) - 400_000 : 0, before ? day() : '2000-01-01', { type: 'person', includeInTotal: next() < 0.2, archived: next() < 0.2 }))
+      }
+      const isPerson = (id?: string) => !!id?.startsWith('p')
       const ids = wallets.map((w) => w.id)
       const txs = Array.from({ length: 40 }, () => {
         const type = pick(['expense', 'expense', 'expense', 'income', 'refund', 'adjustment', 'transfer'] as const)
@@ -200,10 +265,15 @@ describe('any data', () => {
 
           const balances = computeBalances(wallets, txs, now)
           for (const { wallet: w, balance } of report.balances) expect(balance, where).toBe(balances.get(w.id))
+          for (const { person: p, balance } of report.people) expect(balance, where).toBe(balances.get(p.id))
+          expect([report.balances.some((row) => isPerson(row.wallet.id)), report.people.some((row) => !isPerson(row.person.id))], where).toEqual([false, false])
           expect(report.total, where).toBe(walletId ? undefined : totalBalance(wallets, balances))
 
           // The line that is worked out as "the rest" is what its name says: what is dated before the opening balance of its wallet.
-          const early = report.rows.filter((row) => !row.scheduled).flatMap(({ tx: { type, amount, date, walletId: from, toWalletId: to } }) => {
+          // With people that is in their own line, which has only what moved money. The report of one person has no such line.
+          expect(lines(report).people ?? 0, where).toBe(isPerson(walletId) ? 0 : riwayat.people)
+          const own = report.rows.filter(({ tx: { walletId: from, toWalletId: to } }) => isPerson(walletId) || !(isPerson(from) || isPerson(to)))
+          const early = own.filter((row) => !row.scheduled).flatMap(({ tx: { type, amount, date, walletId: from, toWalletId: to } }) => {
             const sides = type === 'transfer' ? [[from, -amount], [to, amount]] as const : [[from, type === 'expense' ? -amount : amount]] as const
             return sides.filter(([id]) => (!walletId || id === walletId) && date < wallets.find((w) => w.id === id)!.initialDate).map(([, change]) => change)
           })
@@ -221,7 +291,7 @@ describe('any data', () => {
       }
     }
     // Every kind of line has been in it.
-    expect([...seen].sort()).toEqual(['adjustments', 'beforeOpening', 'closing', 'expense', 'income', 'opening', 'outsideTotal', 'refundsAbove', 'transferIn', 'transferOut', 'walletsOpened'])
+    expect([...seen].sort()).toEqual(['adjustments', 'beforeOpening', 'closing', 'expense', 'income', 'opening', 'outsideTotal', 'people', 'refundsAbove', 'transferIn', 'transferOut', 'walletsOpened'])
   })
 
   it('still adds up with a year that no form accepts any more', () => {

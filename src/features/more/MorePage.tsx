@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Bell, CalendarClock, ChevronRight, DatabaseBackup, PieChart, Settings, Shapes, ShieldCheck, Wallet, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarClock, ChevronRight, DatabaseBackup, HandCoins, PieChart, Settings, Shapes, ShieldCheck, Wallet, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { AppHeader } from '../../components/AppHeader'
 import { Spinner } from '../../components/Spinner'
@@ -79,6 +79,7 @@ export function MorePage() {
               badge: status?.pending ? m.pendingBadge(status.pending) : undefined,
             },
             { to: '/lainnya/dompet', label: t.wallets.title, description: m.walletsDesc, icon: Wallet },
+            { to: '/lainnya/utang', label: t.people.title, description: m.peopleDesc, icon: HandCoins },
             { to: '/lainnya/kategori', label: t.categories.title, description: m.categoriesDesc, icon: Shapes },
           ]}
         />

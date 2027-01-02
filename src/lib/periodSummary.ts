@@ -1,10 +1,12 @@
 import type { DateKey, Transaction, Wallet } from '../db/types'
-import { computeBalances } from './balance'
+import { changeFor, computeBalances } from './balance'
 import { addDays, minKey } from './dates'
+import { isInTotal, isPerson } from './people'
+import { isScheduled } from './scheduled'
 import { sumFlows } from './stats'
 
 type SummaryTx = Pick<Transaction, 'type' | 'amount' | 'walletId' | 'toWalletId' | 'date' | 'categoryId'>
-type SummaryWallet = Pick<Wallet, 'id' | 'initialBalance' | 'initialDate' | 'includeInTotal' | 'archived'>
+type SummaryWallet = Pick<Wallet, 'id' | 'type' | 'initialBalance' | 'initialDate' | 'includeInTotal' | 'archived'>
 
 export interface RangeSummary {
   /** Balance at the end of the day before the range starts. */
@@ -13,9 +15,14 @@ export interface RangeSummary {
   /** Net expense by the shared rule in `lib/stats.ts` (same number as Statistik). */
   expense: number
   /**
+   * What people did to the balance (FR-11.7): lent, paid back, or paid by them without leaving a wallet
+   * of the user, such as a lunch that is in `expense`.
+   */
+  people: number
+  /**
    * Everything else that moved the balance: Sesuaikan Saldo, wallets opened during
    * the range, transfers to/from wallets outside the scope. Makes the card add up:
-   * opening + income − expense + other = closing.
+   * opening + income − expense + people + other = closing.
    */
   other: number
   /** Balance at the end of the range's last day. */
@@ -27,7 +34,7 @@ export interface RangeSummary {
  * on Beranda (included in total, not archived).
  */
 export function walletsInScope<W extends SummaryWallet>(wallets: W[], walletId?: string): W[] {
-  return walletId ? wallets.filter((w) => w.id === walletId) : wallets.filter((w) => w.includeInTotal && !w.archived)
+  return walletId ? wallets.filter((w) => w.id === walletId) : wallets.filter(isInTotal)
 }
 
 /**
@@ -52,9 +59,16 @@ export function summarizeRange(
   const opening = balanceAsOf(inScope, txs, addDays(range.start, -1), today)
   const closing = balanceAsOf(inScope, txs, range.end, today)
 
-  const { income, expense } = sumFlows(
-    txs.filter((tx) => tx.date >= range.start && tx.date <= range.end && (!walletId || tx.walletId === walletId)),
-    today,
-  )
-  return { opening, income, expense, other: closing - opening - income + expense, closing }
+  const inRange = txs.filter((tx) => tx.date >= range.start && tx.date <= range.end)
+  const isCounted = (tx: SummaryTx) => !walletId || tx.walletId === walletId
+  const { income, expense } = sumFlows(inRange.filter(isCounted), today)
+
+  const ids = new Set(wallets.filter(isPerson).map((w) => w.id))
+  const withPeople = inRange.filter((tx) => !isScheduled(tx, today) && (ids.has(tx.walletId) || ids.has(tx.toWalletId ?? '')))
+  const moved = balanceAsOf(inScope.map((w) => ({ ...w, initialBalance: 0 })), withPeople, range.end, today)
+  // What of it is in `income` and `expense`, also when it moved no money in scope: a person paid, or was let off.
+  const isFlow = ({ type }: SummaryTx) => type !== 'transfer' && type !== 'adjustment'
+  const said = withPeople.filter((tx) => isCounted(tx) && isFlow(tx)).reduce((sum, tx) => sum + changeFor(tx.walletId, tx), 0)
+  const people = moved - said
+  return { opening, income, expense, people, other: closing - opening - income + expense - people, closing }
 }

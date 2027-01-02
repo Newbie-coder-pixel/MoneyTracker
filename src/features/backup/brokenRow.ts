@@ -20,7 +20,7 @@ export function brokenRowLabel({ row, index }: BrokenRow, money: Money): string 
 
 /** Where the user can correct it; undefined for a table that has no screen of its own. */
 export async function brokenRowPath({ table, row }: BrokenRow): Promise<string | undefined> {
-  const { id: ownId, linkedId } = fieldsOf(row)
+  const { id: ownId, linkedId, type } = fieldsOf(row)
   // An admin fee is corrected in its transfer, as in Riwayat: saved on its own, it would come loose from it.
   const inTransfer = table === 'transactions' && typeof linkedId === 'string' && (await db.transactions.get(linkedId))
   const id = encodeURIComponent(String(inTransfer ? linkedId : ownId))
@@ -28,7 +28,7 @@ export async function brokenRowPath({ table, row }: BrokenRow): Promise<string |
     case 'transactions':
       return `?edit=${id}`
     case 'wallets':
-      return `/lainnya/dompet/${id}/ubah`
+      return `/lainnya/${type === 'person' ? 'utang' : 'dompet'}/${id}/ubah`
     case 'recurring':
       return `/lainnya/rutin/${id}`
     case 'categories':

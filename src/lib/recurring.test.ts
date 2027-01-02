@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { DateKey, Frequency, Recurring, RecurringOccurrence, Wallet } from '../db/types'
+import type { DateKey, Frequency, Recurring, RecurringOccurrence, Transaction, Wallet } from '../db/types'
 import { upcomingBills } from './bills'
 import { daysInMonth, eachDay, isDateKey, isoWeekday, parseDateKey } from './dates'
 import { catchUp, describeSchedule, dueDates, MAX_MISSED, nextOccurrence, occurrencesBetween, tooManyMissed, waitsUntil, type Schedule } from './recurring'
@@ -41,7 +41,7 @@ describe('catchUp', () => {
   const run = (over: Partial<Recurring>, handled: string[] = []) => {
     let n = 0
     const recurringOccurrences = handled.map((date) => ({ id: date, recurringId: 'kos', date, status: 'skipped' as const, createdAt: 1, updatedAt: 1 }))
-    return catchUp({ recurring: [{ ...kos, ...over }], recurringOccurrences, wallets }, '2026-10-05', () => `new-${++n}`, 9)
+    return catchUp({ recurring: [{ ...kos, ...over }], recurringOccurrences, wallets, transactions: [] }, '2026-10-05', () => `new-${++n}`, 9)
   }
 
   it('records every missed date once, except those already handled', () => {
@@ -71,7 +71,7 @@ describe('catchUp', () => {
     const paused: Recurring = { ...kos, id: 'jeda', paused: true }
     const all = (most: number) => {
       const skipped: RecurringOccurrence = { id: 'x', recurringId: 'kopi', date: '2026-09-22', status: 'skipped', createdAt: 1, updatedAt: 1 }
-      const data = { recurring: [kos, daily, paused], recurringOccurrences: [skipped], wallets }
+      const data = { recurring: [kos, daily, paused], recurringOccurrences: [skipped], wallets, transactions: [] }
       const dates: string[] = []
       for (let step = 1; ; step++) {
         const { transactions, occurrences, schedules, finished } = catchUp(data, '2026-10-05', () => 'id', 9, most)
@@ -91,6 +91,113 @@ describe('catchUp', () => {
       expect(steps.data.recurring).toEqual(once.data.recurring)
       expect(steps.step).toBeGreaterThan(1)
     }
+  })
+})
+
+describe('catchUp with people (FR-11.5)', () => {
+  const today = '2026-10-05'
+  const wallet = (id: string, over: Partial<Wallet> = {}) => ({ id, name: id, type: 'person', initialBalance: 0, initialDate: '2000-01-01', ...over }) as Wallet
+  const wallets = [wallet('bca', { type: 'bank' }), wallet('riski'), wallet('dina')]
+  const monthlyOn = (dayOfMonth: number, walletId: string, toWalletId: string | undefined, amount: number, over: Partial<Recurring> = {}): Recurring => ({
+    ...monthly({ dayOfMonth, startDate: '2026-08-01' }), id: `${walletId} ${toWalletId} ${dayOfMonth}`, name: 'Cicilan', mode: 'auto', paused: false, createdAt: 1, ...over,
+    template: toWalletId ? { type: 'transfer', amount, walletId, toWalletId, note: '' } : { type: 'expense', amount, walletId, categoryId: 'food', note: '' },
+  })
+  const tx = (type: Transaction['type'], amount: number, walletId: string, toWalletId?: string, date = '2026-08-01') => ({ id: `${walletId}${amount}`, type, amount, walletId, toWalletId, date }) as Transaction
+  /** What the user owes Riski: 400.000. */
+  const debt = tx('expense', 400_000, 'riski')
+  /** What becomes of every date, in the order they are handled, and who waits. */
+  const run = (recurring: Recurring[], transactions: Transaction[], over: { wallets?: Wallet[]; most?: number } = {}) => {
+    const result = catchUp({ recurring, recurringOccurrences: [], wallets: over.wallets ?? wallets, transactions }, today, () => 'id', 9, over.most)
+    return result.occurrences.map((o) => `${o.date} ${o.status}`)
+  }
+
+  it('records a repayment as long as it is owed, and lets the one that is too much wait', () => {
+    // 400.000 → 250.000 → 100.000, and the third is 50.000 too much.
+    expect(run([monthlyOn(1, 'bca', 'riski', 150_000)], [debt])).toEqual(['2026-08-01 done', '2026-09-01 done', '2026-10-01 pending'])
+    // Exactly the last one is fine. What comes after it would be a loan.
+    expect(run([monthlyOn(1, 'bca', 'riski', 200_000)], [debt])).toEqual(['2026-08-01 done', '2026-09-01 done', '2026-10-01 pending'])
+    // One that waits changes nothing, so a smaller one of another schedule still fits.
+    const both = [monthlyOn(1, 'bca', 'riski', 300_000), monthlyOn(5, 'bca', 'riski', 50_000, { startDate: '2026-09-05' })]
+    expect(run(both, [debt])).toEqual(['2026-08-01 done', '2026-09-01 pending', '2026-10-01 pending', '2026-09-05 done', '2026-10-05 done'])
+  })
+
+  it('does the same when they pay the user back', () => {
+    const loan = tx('transfer', 400_000, 'bca', 'riski')
+    expect(run([monthlyOn(1, 'riski', 'bca', 150_000)], [loan])).toEqual(['2026-08-01 done', '2026-09-01 done', '2026-10-01 pending'])
+  })
+
+  it('goes by what is owed today, with what was paid by hand since', () => {
+    const paid = tx('transfer', 390_000, 'bca', 'riski', '2026-10-04')
+    expect(run([monthlyOn(1, 'bca', 'riski', 10_000)], [debt, paid])).toEqual(['2026-08-01 done', '2026-09-01 pending', '2026-10-01 pending'])
+    // That is a "Terjadwal" one: it pays nothing yet.
+    expect(run([monthlyOn(1, 'bca', 'riski', 10_000)], [debt, { ...paid, date: '2026-10-06' }])).toEqual(['2026-08-01 done', '2026-09-01 done', '2026-10-01 done'])
+  })
+
+  it('lends more to someone who owes the user already, but does not make the first loan by itself', () => {
+    const lend = monthlyOn(1, 'bca', 'riski', 100_000)
+    expect(run([lend], [tx('transfer', 5_000, 'bca', 'riski')])).toEqual(['2026-08-01 done', '2026-09-01 done', '2026-10-01 done'])
+    expect(run([lend], [])).toEqual(['2026-08-01 pending', '2026-09-01 pending', '2026-10-01 pending'])
+  })
+
+  it('counts what the person pays for the user by schedule first, wherever that is in the list', () => {
+    const repay = monthlyOn(1, 'bca', 'riski', 60_000)
+    const netflix = monthlyOn(3, 'riski', undefined, 60_000)
+    for (const recurring of [[repay, netflix], [netflix, repay]]) {
+      expect(run(recurring, [])).toEqual(['2026-08-03 done', '2026-09-03 done', '2026-10-03 done', '2026-08-01 done', '2026-09-01 done', '2026-10-01 done'])
+    }
+    // An expense never waits for this: it is no payment of a debt.
+    expect(run([netflix], [tx('transfer', 90_000, 'bca', 'riski')])).toEqual(['2026-08-03 done', '2026-09-03 done', '2026-10-03 done'])
+  })
+
+  it('lends before it takes back, so that one schedule does not wait for another that is later in the list', () => {
+    const loan = tx('transfer', 300_000, 'bca', 'riski')
+    const [lend, takeBack] = [monthlyOn(1, 'bca', 'riski', 200_000), monthlyOn(5, 'riski', 'bca', 200_000)]
+    for (const recurring of [[takeBack, lend], [lend, takeBack]]) {
+      expect(run(recurring, [loan])).toEqual(['2026-08-01 done', '2026-09-01 done', '2026-10-01 done', '2026-08-05 done', '2026-09-05 done', '2026-10-05 done'])
+    }
+    // The other way round when it is the user who owes them, which here comes from what they pay by schedule.
+    const [borrow, repay] = [monthlyOn(5, 'riski', 'bca', 90_000), monthlyOn(1, 'bca', 'riski', 100_000)]
+    expect(run([repay, borrow, monthlyOn(3, 'riski', undefined, 30_000)], [])).toEqual(['03', '05', '01'].flatMap((day) => ['08', '09', '10'].map((month) => `2026-${month}-${day} done`)))
+  })
+
+  it('has one person pay the other before the user pays them, because that adds to what the user owes them', () => {
+    const debts = [tx('expense', 50_000, 'riski'), tx('expense', 150_000, 'dina')]
+    const [repay, through] = [monthlyOn(1, 'bca', 'riski', 65_000), monthlyOn(5, 'riski', 'dina', 50_000)]
+    for (const recurring of [[repay, through], [through, repay]]) {
+      expect(run(recurring, debts)).toEqual(['2026-08-05 done', '2026-09-05 done', '2026-10-05 done', '2026-08-01 done', '2026-09-01 done', '2026-10-01 done'])
+    }
+  })
+
+  it('looks at both when one of them pays the other', () => {
+    const owed = tx('expense', 400_000, 'dina')
+    const loan = tx('transfer', 200_000, 'bca', 'riski')
+    // Riski owes enough for one of 150.000.
+    expect(run([monthlyOn(1, 'riski', 'dina', 150_000)], [owed, loan])).toEqual(['2026-08-01 done', '2026-09-01 pending', '2026-10-01 pending'])
+    expect(run([monthlyOn(1, 'riski', 'dina', 50_000)], [owed, loan])).toEqual(['2026-08-01 done', '2026-09-01 done', '2026-10-01 done'])
+  })
+
+  it('waits for someone who is archived, like for a wallet, and looks at no date from before what was owed at the start', () => {
+    const archived = wallets.map((w) => (w.id === 'riski' ? { ...w, archived: true } : w))
+    expect(run([monthlyOn(1, 'bca', 'riski', 1_000)], [debt], { wallets: archived })).toEqual(['2026-08-01 pending', '2026-09-01 pending', '2026-10-01 pending'])
+    const opened = [wallets[0], wallet('riski', { initialBalance: -100_000, initialDate: '2026-09-20' })]
+    expect(run([monthlyOn(1, 'bca', 'riski', 90_000)], [], { wallets: opened })).toEqual(['2026-08-01 done', '2026-09-01 done', '2026-10-01 done'])
+  })
+
+  it('comes to the same in steps, when each step reads what the one before it recorded', () => {
+    const all = (most: number) => {
+      const data = { recurring: [monthlyOn(1, 'bca', 'riski', 160_000), monthlyOn(5, 'riski', 'bca', 10_000), monthlyOn(3, 'riski', undefined, 20_000)], recurringOccurrences: [] as RecurringOccurrence[], wallets, transactions: [debt] }
+      for (let n = 0; ; ) {
+        const { transactions, occurrences, schedules, finished } = catchUp(data, today, () => `${most} ${++n}`, 9, most)
+        data.recurringOccurrences.push(...occurrences)
+        data.transactions.push(...transactions)
+        data.recurring = data.recurring.map((r) => schedules.find((s) => s.id === r.id) ?? r)
+        if (finished) return data.recurringOccurrences.map((o) => `${o.recurringId} ${o.date} ${o.status}`)
+      }
+    }
+    const once = all(Infinity)
+    // 490.000 with what Riski pays and lends, and three times 160.000 fits.
+    expect(once.filter((o) => o.startsWith('bca'))).toEqual(['bca riski 1 2026-08-01 done', 'bca riski 1 2026-09-01 done', 'bca riski 1 2026-10-01 done'])
+    for (const most of [1, 2, 4]) expect(all(most)).toEqual(once)
   })
 })
 

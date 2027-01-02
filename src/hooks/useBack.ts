@@ -8,23 +8,30 @@ import { useLocation, useNavigate } from 'react-router'
 export const FROM_PARENT = { fromParent: true } as const
 
 /**
+ * Goes to another screen after saving or deleting. That is not immediate. The promise settles once
+ * this screen is gone, so a button that awaits it ignores a second tap until then, instead of
+ * saving and leaving once more.
+ */
+export function useLeave(): (go: () => unknown) => Promise<void> {
+  const onGone = useRef<() => void>(undefined)
+  useEffect(() => () => onGone.current?.(), [])
+  return (go) =>
+    new Promise((resolve) => {
+      onGone.current = resolve
+      go()
+    })
+}
+
+/**
  * Leaves a form or detail screen for its parent after saving or deleting. A parent that is right
  * below is gone back to: adding it again would make "Kembali" need two presses. Otherwise (the
  * screen was opened directly, or from somewhere else) the parent takes this screen's place.
- * Going back is not immediate. The promise settles once this screen is gone, so a button that
- * awaits it ignores a second tap until then, instead of saving and going back once more.
  */
 export function useBackTo(parent: string): () => Promise<void> {
   const navigate = useNavigate()
   const { state } = useLocation()
-  const onGone = useRef<() => void>(undefined)
-  useEffect(() => () => onGone.current?.(), [])
-  return () =>
-    new Promise((resolve) => {
-      onGone.current = resolve
-      if ((state as Partial<typeof FROM_PARENT> | null)?.fromParent) navigate(-1)
-      else navigate(parent, { replace: true })
-    })
+  const leave = useLeave()
+  return () => leave(() => ((state as Partial<typeof FROM_PARENT> | null)?.fromParent ? navigate(-1) : navigate(parent, { replace: true })))
 }
 
 /**

@@ -41,6 +41,14 @@ const amountOf = (line: string) => Number(/(-?)Rp ([\d.]+)(?: \| \D+)?$/.exec(li
 const sumOf = (some: string[]) => some.reduce((sum, line) => sum + amountOf(line), 0)
 /** The bills of the next 7 days on Beranda, by name. */
 const bill = (page: Page, name: string) => main(page).locator('section').filter({ hasText: /^Tagihan 7 hari ke depan/ }).getByText(name, { exact: true })
+/** With the eye closed: everything there is, colours too, without the names React makes up. */
+async function look(page: Page) {
+  await expect(card(page)).toHaveText('Aman dibelanjakan hari iniRp ••••••Rp •••••• aman sampai 11 Jan')
+  const shown = await card(page).evaluate((el) => el.closest('section')!.outerHTML)
+  await card(page).click()
+  await expect(sheet(page)).toContainText('Rp ••••••')
+  return [shown, await sheet(page).innerHTML()].map((html) => html.replace(/ (id|aria-[a-z]+)="[^"]*"/g, ''))
+}
 /** A phone that is picked up on another day. */
 async function setDate(page: Page, day: string) {
   await page.clock.setSystemTime(new Date(`${day}T12:00:00+07:00`))
@@ -139,21 +147,82 @@ test('with the eye closed the card and the sheet are the same, however much or l
   await useExample(page)
   await button(page, 'Sembunyikan nominal').click()
   await expect(button(page, 'Tampilkan nominal')).toBeVisible()
-  /** Everything there is, colours too, without the names React makes up. */
-  const look = async () => {
-    await expect(card(page)).toHaveText('Aman dibelanjakan hari iniRp ••••••Rp •••••• aman sampai 11 Jan')
-    const shown = await card(page).evaluate((el) => el.closest('section')!.outerHTML)
-    await card(page).click()
-    await expect(sheet(page)).toContainText('Rp ••••••')
-    return [shown, await sheet(page).innerHTML()].map((html) => html.replace(/ (id|aria-[a-z]+)="[^"]*"/g, ''))
-  }
   const looks: string[][] = []
   for (const state of STATES) {
     await put(page, state)
-    looks.push(await look())
+    looks.push(await look(page))
   }
   for (const [i, seen] of looks.entries()) expect(seen, STATES[i].says).toEqual(looks[0])
   expect(looks[0].join()).not.toMatch(/Kurang|Lewat|Terpakai|Memakai|expense|warning/)
+})
+
+/** Someone in "Utang piutang". Below 0 is what the user owes them. */
+const person = (id: string, name: string, before: number, over: object = {}) => wallet(id, name, before, { type: 'person', includeInTotal: false, ...over })
+/** Rp 300.000 to Riski, planned for the 9th. */
+const REPAYMENT = { ...expense('repayment', 300_000, '2027-01-09', ''), type: 'transfer', categoryId: undefined, toWalletId: 'riski' }
+
+test('what is owed to someone is taken off once, with a line of its own, and not at all with "Bayar nanti"', async ({ page }) => {
+  await useExample(page)
+  const people = { riski: person('riski', 'Riski', -250_000), dina: person('dina', 'Dina', 900_000), kakak: person('kakak', 'Kakak', -5_000_000, { payLater: true }) }
+  await putRows(page, { wallets: Object.values(people), transactions: [REPAYMENT] })
+  await page.goto('/')
+  // Without people it is 1.400.000. Of the payment 50.000 is more than what is owed, and what Dina owes the user counts for nothing.
+  await expect(card(page)).toContainText('Rp 1.100.000 aman sampai 11 Jan')
+  await card(page).click()
+  const all = await lines(page)
+  expect(all.slice(0, 8)).toEqual([
+    'Saldo dompet | Cash, BCA | Rp 3.000.000',
+    'Utang kartu kredit | Visa | -Rp 400.000',
+    'Utang ke Riski | -Rp 250.000',
+    'Kos | 5 Jan · Rutin | -Rp 900.000 | Sudah dibayar',
+    'Servis motor | 8 Jan · Terjadwal | -Rp 100.000',
+    'Uang ke Riski | 9 Jan · Terjadwal. Dari Rp 300.000, sisanya sudah terhitung di utang piutang | -Rp 50.000',
+    'Disisihkan | -Rp 200.000',
+    'Aman sampai 11 Jan | Rp 1.100.000',
+  ])
+  expect(sumOf(all.slice(0, 7))).toBe(amountOf(all[7]))
+
+  // With "Bayar nanti" only the payment that is planned counts, and that one in full.
+  await putRows(page, { wallets: [{ ...people.riski, payLater: true }] })
+  await page.goto('/')
+  await expect(card(page)).toContainText('Rp 1.100.000 aman sampai 11 Jan')
+  await putRows(page, { transactions: [{ ...REPAYMENT, date: '2027-01-12' }] })
+  await page.goto('/')
+  await expect(card(page)).toContainText('Rp 1.400.000 aman sampai 11 Jan')
+})
+
+test('what someone else pays today counts only for what it takes from the money that is safe', async ({ page }) => {
+  await useExample(page)
+  await putRows(page, { wallets: [person('dina', 'Dina', 30_000)], transactions: [{ ...expense('coffee', 50_000, '2027-01-02', 'Kopi'), walletId: 'dina' }] })
+  await page.goto('/')
+  // Dina owed 30.000 of it, so the user owes 20.000 more than before.
+  await expect(card(page)).toContainText('Rp 88.500Rp 1.380.000 aman sampai 11 Jan')
+  await expect(main(page)).toContainText('Hari ini-Rp 85.000')
+  await card(page).click()
+  await expect(sheet(page)).toContainText('Utang ke Dina-Rp 20.000')
+  await expect(sheet(page)).toContainText('Dibelanjakan hari iniTanpa transaksi rutin dan yang terjadwal. Pengeluaran lewat orang lain hanya dihitung kalau mengurangi uang yang aman.-Rp 55.000')
+})
+
+test('with the eye closed the card and the sheet do not say who owes whom', async ({ page }) => {
+  await useExample(page)
+  await putRows(page, { transactions: [REPAYMENT, { ...expense('coffee', 50_000, '2027-01-02', 'Kopi'), walletId: 'dina' }] })
+  await button(page, 'Sembunyikan nominal').click()
+  await expect(button(page, 'Tampilkan nominal')).toBeVisible()
+  const states = [
+    [person('riski', 'Riski', -250_000), person('dina', 'Dina', 0)],
+    [person('riski', 'Riski', 250_000), person('dina', 'Dina', 900_000)],
+    [person('riski', 'Riski', -9_000_000, { payLater: true }), person('dina', 'Dina', 50_000)],
+    [person('riski', 'Riski', -300_000), person('dina', 'Dina', -9_000_000)],
+  ]
+  const looks: string[][] = []
+  for (const wallets of states) {
+    await putRows(page, { wallets })
+    await page.goto('/')
+    looks.push(await look(page))
+  }
+  for (const [i, seen] of looks.entries()) expect(seen, `state ${i + 1}`).toEqual(looks[0])
+  expect(looks[0].join()).toContain('Utang piutang')
+  expect(looks[0].join()).not.toMatch(/Riski|Dina|Kurang|Lewat|Terpakai|Memakai/)
 })
 
 test('"Sisihkan" is set in the sheet, takes effect at once, and is part of the backup', async ({ page }) => {
